@@ -1,0 +1,58 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+dist-temp/
+
+# Environment files (keep .env.example for reference)
+# Copy .env.example to .env and fill in your values
+.env
+
+# SQLite databases (keep structure, not data)
+data/*.db
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+
+# Test coverage
+coverage/
+*.lcov
+
+# Temporary and debug files
+*.tmp
+*.temp
+debug-*.js
+test-*.js
+run-*.js
+verify-*.js
+
+# Browser cache and artifacts
+public/
+
+# Memory and documentation (local files)
+ARCHITECTURAL_RISKS.md
+CHANGE_REPORT.md
+CHATGPT_CORRECTED_ARCHITECTURE_REVIEW.md
+CLAUDE_DESKTOP_ARCHITECTURE_REVIEW.md
+CLOSING_SUMMARY.md
+CONSOLIDATED_ARCHITECTURE_REVIEW.md
+ENGINEERING_REVIEW.md
+FINAL_ARCHITECTURE_DECISION.md
+PATCH_NOTES.md
+RECOMMENDED_IMPLEMENTATION_SEQUENCE.md
+TECHNOLOGY_ALTERNATIVES.md
+VERIFICATION_CHECKLIST.md
+VERIFICATION_REPORT.md

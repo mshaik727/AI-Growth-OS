@@ -1,0 +1,446 @@
+import { Lead, LeadInput, LeadDbRow, LeadModel } from '../models/Lead';
+
+export class LeadDatabase {
+  private db: any;
+
+  constructor(dbPath: string = 'data/leads.db') {
+    this.db = require('better-sqlite3')(dbPath);
+    this.initialize();
+  }
+
+  private initialize(): void {
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS leads (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        email TEXT,
+        phone TEXT,
+        website TEXT,
+        address TEXT,
+        latitude REAL,
+        longitude REAL,
+        category TEXT NOT NULL,
+        description TEXT,
+        source TEXT NOT NULL,
+        metadata TEXT,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        deleted_at TEXT
+      );
+
+      CREATE VIRTUAL TABLE IF NOT EXISTS leads_fts USING fts5(
+        name, address, description, lead_id
+      );
+
+      CREATE TABLE IF NOT EXISTS research_tasks (
+        id TEXT PRIMARY KEY,
+        query TEXT NOT NULL,
+        location TEXT NOT NULL,
+        category TEXT,
+        max_leads INTEGER DEFAULT 50,
+        status TEXT DEFAULT 'pending',
+        results_json TEXT,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        completed_at TEXT
+      );
+
+      CREATE TABLE IF NOT EXISTS provider_quotas (
+        provider TEXT PRIMARY KEY,
+        daily_limit INTEGER NOT NULL,
+        used_today INTEGER DEFAULT 0,
+        last_reset TEXT
+      );
+
+      CREATE TABLE IF NOT EXISTS provider_usage (
+        provider TEXT NOT NULL,
+        endpoint TEXT NOT NULL,
+        count INTEGER DEFAULT 1,
+        date TEXT NOT NULL,
+        PRIMARY KEY (provider, endpoint, date)
+      );
+
+      INSERT OR IGNORE INTO provider_quotas (provider, daily_limit) VALUES
+        ('google_places', 15000),
+        ('geoapify', 5000),
+        ('openstreetmap', 0),
+        ('bright_data_serp', 1000),
+        ('langsearch', 10000),
+        ('bright_data_scraper', 2000),
+        ('locationiq', 5000);
+
+      CREATE TABLE IF NOT EXISTS quota_reservations (
+        id TEXT PRIMARY KEY,
+        model_name TEXT NOT NULL,
+        timestamp INTEGER NOT NULL,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE TABLE IF NOT EXISTS openrouter_models (
+        model_id TEXT PRIMARY KEY,
+        provider TEXT NOT NULL,
+        display_name TEXT NOT NULL,
+        is_free INTEGER DEFAULT 0,
+        daily_limit INTEGER NOT NULL DEFAULT 50,
+        rate_limit_per_minute INTEGER NOT NULL DEFAULT 20,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+      );
+
+      INSERT OR IGNORE INTO openrouter_models (model_id, provider, display_name, is_free, daily_limit, rate_limit_per_minute) VALUES
+        ('qwen/qwen3.8-27b:free', 'Qwen', 'Qwen3.8-27B (Free)', 1, 50, 20),
+        ('google/gemma-4-31b-it:free', 'Google', 'Gemma 4 31B IT (Free)', 1, 50, 20);
+
+      CREATE INDEX IF NOT EXISTS idx_leads_category ON leads(category);
+      CREATE INDEX IF NOT EXISTS idx_leads_source ON leads(source);
+      CREATE INDEX IF NOT EXISTS idx_leads_location ON leads(latitude, longitude);
+
+      CREATE INDEX IF NOT EXISTS idx_quota_reservations_timestamp ON quota_reservations(timestamp);
+      CREATE INDEX IF NOT EXISTS idx_quota_reservations_model ON quota_reservations(model_name);
+    `);
+  }
+
+  addLead(input: LeadInput): Lead {
+    const dbRow = LeadModel.toDbRow(input);
+
+    const stmt = this.db.prepare(`
+      INSERT INTO leads (id, name, email, phone, website, address, latitude, longitude, category, description, source, metadata, created_at, updated_at, deleted_at)
+      VALUES (@id, @name, @email, @phone, @website, @address, @latitude, @longitude, @category, @description, @source, @metadata, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL)
+    `);
+
+    try {
+      const info = stmt.run(dbRow);
+
+      if (info.changes > 0) {
+        const ftsStmt = this.db.prepare(`
+          INSERT INTO leads_fts(name, address, description, lead_id)
+          VALUES (?, ?, ?, ?)
+        `);
+        ftsStmt.run(dbRow.name, dbRow.address ?? '', dbRow.description ?? '', dbRow.id);
+        return LeadModel.fromDbRow(dbRow as LeadDbRow);
+      }
+      throw new Error('Failed to insert lead');
+    } catch (e) {
+      console.error('Error adding lead:', e);
+      throw e;
+    }
+  }
+
+  searchLeads(query: string, limit: number = 50, offset: number = 0): Lead[] {
+    const searchStmt = this.db.prepare(`
+      SELECT l.* FROM leads l
+      WHERE l.id IN (
+        SELECT lead_id FROM leads_fts
+        WHERE leads_fts MATCH ?
+      )
+      AND l.deleted_at IS NULL
+      ORDER BY l.created_at DESC
+      LIMIT ? OFFSET ?
+    `);
+
+    const rows = searchStmt.all(query.replace(/'/g, "''"), limit, offset);
+    return rows.map((row: LeadDbRow) => LeadModel.fromDbRow(row));
+  }
+
+  getLeadsByCategory(category: string, limit: number = 50): Lead[] {
+    const stmt = this.db.prepare(`
+      SELECT * FROM leads
+      WHERE category = ? AND deleted_at IS NULL
+      ORDER BY created_at DESC
+      LIMIT ?
+    `);
+    const rows = stmt.all(category, limit);
+    return rows.map((row: LeadDbRow) => LeadModel.fromDbRow(row));
+  }
+
+  getLeadById(id: string): Lead | undefined {
+    const stmt = this.db.prepare('SELECT * FROM leads WHERE id = ?');
+    const row = stmt.get(id);
+    if (!row) return undefined;
+    return LeadModel.fromDbRow(row as LeadDbRow);
+  }
+
+  updateLead(id: string, updates: Partial<any>): boolean {
+    const fields: string[] = [];
+    const values: any[] = [];
+
+    if (updates.email !== undefined) { fields.push('email = ?'); values.push(updates.email); }
+    if (updates.phone !== undefined) { fields.push('phone = ?'); values.push(updates.phone); }
+    if (updates.website !== undefined) { fields.push('website = ?'); values.push(updates.website); }
+    if (updates.address !== undefined) { fields.push('address = ?'); values.push(updates.address); }
+    if (updates.latitude !== undefined) { fields.push('latitude = ?'); values.push(updates.latitude); }
+    if (updates.longitude !== undefined) { fields.push('longitude = ?'); values.push(updates.longitude); }
+    if (updates.name !== undefined) { fields.push('name = ?'); values.push(updates.name); }
+    if (updates.description !== undefined) { fields.push('description = ?'); values.push(updates.description); }
+
+    if (fields.length === 0) return false;
+
+    values.push(id);
+    const stmt = this.db.prepare(`
+      UPDATE leads SET ${fields.join(', ')}, updated_at = CURRENT_TIMESTAMP WHERE id = ?
+    `);
+
+    try {
+      const info = stmt.run(...values);
+      if (info.changes > 0) {
+        return true;
+      }
+      return false;
+    } catch (e) {
+      console.error('Error updating lead:', e);
+      return false;
+    }
+  }
+
+  deleteLead(id: string): boolean {
+    const stmt = this.db.prepare('UPDATE leads SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?');
+    try {
+      const info = stmt.run(id);
+      return info.changes > 0;
+    } catch (e) {
+      console.error('Error deleting lead:', e);
+      return false;
+    }
+  }
+
+  createResearchTask(task: {
+    id: string;
+    query: string;
+    location: string;
+    category?: string;
+    maxLeads?: number;
+  }): boolean {
+    const stmt = this.db.prepare(`
+      INSERT INTO research_tasks (id, query, location, category, max_leads, status, created_at)
+      VALUES (@id, @query, @location, @category, @maxLeads, 'pending', CURRENT_TIMESTAMP)
+    `);
+
+    try {
+      const info = stmt.run({
+        id: task.id,
+        query: task.query,
+        location: task.location,
+        category: task.category || null,
+        maxLeads: task.maxLeads || 50,
+      });
+      return info.changes > 0;
+    } catch (e) {
+      console.error('Error creating research task:', e);
+      return false;
+    }
+  }
+
+  updateResearchTaskStatus(id: string, status: 'pending' | 'processing' | 'completed' | 'failed', results?: unknown): boolean {
+    const stmt = this.db.prepare(`
+      UPDATE research_tasks
+      SET status = ?, results_json = ?, completed_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `);
+
+    try {
+      const resultsJson = results ? JSON.stringify(results) : null;
+      const info = stmt.run(status, resultsJson, id);
+      return info.changes > 0;
+    } catch (e) {
+      console.error('Error updating research task:', e);
+      return false;
+    }
+  }
+
+  getResearchTask(id: string): {
+    id: string;
+    query: string;
+    location: string;
+    category?: string | null;
+    max_leads: number;
+    status: 'pending' | 'processing' | 'completed' | 'failed';
+    results_json?: string | null;
+    created_at: string;
+    completed_at?: string | null;
+  } | undefined {
+    const stmt = this.db.prepare('SELECT * FROM research_tasks WHERE id = ?');
+    return stmt.get(id);
+  }
+
+  getPendingResearchTasks(limit: number = 10): {
+    id: string;
+    query: string;
+    location: string;
+    category?: string | null;
+    max_leads: number;
+    status: 'pending' | 'processing' | 'completed' | 'failed';
+    results_json?: string | null;
+    created_at: string;
+    completed_at?: string | null;
+  }[] {
+    const stmt = this.db.prepare(`
+      SELECT * FROM research_tasks
+      WHERE status = 'pending'
+      ORDER BY created_at ASC
+      LIMIT ?
+    `);
+    return stmt.all(limit);
+  }
+
+  incrementProviderUsage(provider: string, endpoint: string, date?: string): void {
+    const dateStr = date || new Date().toISOString().split('T')[0];
+    const stmt = this.db.prepare(`
+      INSERT INTO provider_usage (provider, endpoint, count, date)
+      VALUES (?, ?, 1, ?)
+      ON CONFLICT(provider, endpoint, date) DO UPDATE SET count = count + 1
+    `);
+    stmt.run(provider, endpoint, dateStr);
+  }
+
+  getProviderUsage(provider: string, date?: string): number {
+    const dateStr = date || new Date().toISOString().split('T')[0];
+    const stmt = this.db.prepare('SELECT SUM(count) as total FROM provider_usage WHERE provider = ? AND date = ?');
+    const result = stmt.get(provider, dateStr);
+    return result?.total || 0;
+  }
+
+  getModelInfo(modelId: string): { model_id: string; provider: string; display_name: string; is_free: number; daily_limit: number; rate_limit_per_minute: number } | undefined {
+    const stmt = this.db.prepare('SELECT * FROM openrouter_models WHERE model_id = ?');
+    return stmt.get(modelId);
+  }
+
+  getOpenRouterModels(): Array<{ model_id: string; provider: string; display_name: string; is_free: number; daily_limit: number; rate_limit_per_minute: number }> {
+    const stmt = this.db.prepare('SELECT * FROM openrouter_models ORDER BY provider, model_id');
+    return stmt.all();
+  }
+
+  countReservationsInWindow(modelName: string, windowMs: number): number {
+    const cutoff = Date.now() - windowMs;
+    const stmt = this.db.prepare('SELECT COUNT(*) as count FROM quota_reservations WHERE timestamp >= ?');
+    const result = stmt.get(cutoff);
+    return result?.count || 0;
+  }
+
+  countReservationsTodayUTC(modelName?: string): number {
+    const now = Date.now();
+    const startOfUTDDay = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate())).getTime();
+    const endOfDay = startOfUTDDay + 86400000;
+
+    if (modelName) {
+      const stmt = this.db.prepare('SELECT COUNT(*) as count FROM quota_reservations WHERE model_name = ? AND timestamp >= ? AND timestamp < ?');
+      const result = stmt.get(modelName, startOfUTDDay, endOfDay);
+      return result?.count || 0;
+    } else {
+      const stmt = this.db.prepare('SELECT COUNT(*) as count FROM quota_reservations WHERE timestamp >= ? AND timestamp < ?');
+      const result = stmt.get(startOfUTDDay, endOfDay);
+      return result?.count || 0;
+    }
+  }
+
+  private isFreeModel(modelName: string): boolean {
+    const modelInfo = this.getModelInfo(modelName);
+    return modelInfo?.is_free === 1;
+  }
+
+  reserveQuotaSlotAtomic(modelName: string): boolean {
+    const modelInfo = this.getModelInfo(modelName);
+    if (!modelInfo || !modelInfo.is_free) {
+      return false;
+    }
+
+    const now = Date.now();
+    const startOfDay = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate())).getTime();
+    const endOfDay = startOfDay + 86400000;
+    const perMinuteCutoff = now - 60000;
+
+    try {
+      const reservationFn = this.db.transaction((_modelName: string, _now: number, _startOfDay: number, _endOfDay: number, _perMinuteCutoff: number) => {
+        // For free models, quota is shared across all free models
+        const dailyStmt = this.db.prepare('SELECT COUNT(*) as count FROM quota_reservations WHERE timestamp >= ? AND timestamp < ?');
+        const dailyResult = dailyStmt.get(_startOfDay, _endOfDay);
+        const dailyCount = dailyResult?.count || 0;
+
+        if (dailyCount >= 50) {
+          return false;
+        }
+
+        const perMinuteStmt = this.db.prepare('SELECT COUNT(*) as count FROM quota_reservations WHERE timestamp > ? AND timestamp <= ?');
+        const perMinuteResult = perMinuteStmt.get(_perMinuteCutoff, _now);
+        const perMinuteCount = perMinuteResult?.count || 0;
+
+        if (perMinuteCount >= 20) {
+          return false;
+        }
+
+        const insertStmt = this.db.prepare('INSERT INTO quota_reservations (id, model_name, timestamp) VALUES (?, ?, ?)');
+        const info = insertStmt.run(`${_modelName}-${_now}-${Math.random()}`, _modelName, _now);
+        return info.changes > 0;
+      });
+
+      const result = reservationFn(modelName, now, startOfDay, endOfDay, perMinuteCutoff);
+      return result;
+    } catch (e) {
+      console.error('Error reserving quota slot:', e);
+      return false;
+    }
+  }
+
+  clearReservationsForModel(modelName: string): number {
+    const stmt = this.db.prepare('DELETE FROM quota_reservations WHERE model_name = ?');
+    const info = stmt.run(modelName);
+    return info.changes;
+  }
+
+  getQuotaInfo(modelId: string): {
+    dailyLimit: number;
+    usedToday: number;
+    remaining: number;
+    resetsAt: Date;
+  } {
+    const modelInfo = this.getModelInfo(modelId);
+    if (!modelInfo) {
+      return {
+        dailyLimit: 0,
+        usedToday: 0,
+        remaining: 0,
+        resetsAt: new Date(),
+      };
+    }
+
+    // For free models, quota is shared across all free models
+    const isFree = modelInfo.is_free === 1;
+    const usedToday = isFree ? this.countReservationsTodayUTC() : 0;
+    const dailyLimit = isFree ? 50 : modelInfo.daily_limit;
+    const remaining = Math.max(0, dailyLimit - usedToday);
+    const resetsAt = new Date();
+    resetsAt.setUTCHours(23, 59, 59, 999);
+
+    return {
+      dailyLimit,
+      usedToday,
+      remaining,
+      resetsAt,
+    };
+  }
+
+  close(): void {
+    this.db.close();
+  }
+}
+
+let instance: LeadDatabase | null = null;
+
+export const getDatabase = (): LeadDatabase => {
+  if (!instance) {
+    instance = new LeadDatabase();
+  }
+  return instance;
+};
+
+export const setTestDatabase = (dbPath: string): LeadDatabase => {
+  if (instance) {
+    instance.close();
+  }
+  instance = new LeadDatabase(dbPath);
+  return instance;
+};
+
+export const resetDatabase = (): void => {
+  if (instance) {
+    instance.close();
+  }
+  instance = null;
+};

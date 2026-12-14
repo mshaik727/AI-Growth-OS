@@ -1,0 +1,40 @@
+{
+  "name": "ai-growth-os",
+  "version": "0.1.0",
+  "description": "AI Search & Research Engine",
+  "main": "index.js",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.tests.json",
+    "test": "npm run test:openrouter && npm run test:research && npm run test:routes",
+    "test:openrouter": "tsx src/services/OpenRouterService.test.ts && tsx src/services/OpenRouterService.comprehensive.test.ts && tsx src/services/OpenRouterService.circuit.test.ts",
+    "test:research": "tsx src/services/ResearchOrchestrationService.test.ts",
+    "test:routes": "tsx src/api/__tests__/routes.e2e.test.ts"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "ts-node": "^10.9.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.4.3",
+    "@fastify/formbody": "^9.0.2",
+    "@mozilla/readability": "^0.6.0",
+    "@types/http-proxy": "^1.17.17",
+    "better-sqlite3": "^13.2.0",
+    "cheerio": "^1.2.0",
+    "cockatiel": "^3.2.1",
+    "fastify": "^5.12.9",
+    "http-proxy": "^1.18.1",
+    "ipaddr.js": "^2.5.0",
+    "playwright": "^1.66.0",
+    "sqlite-vec": "^0.1.9",
+    "sqlite3": "^6.0.1",
+    "uuid": "^14.0.3",
+    "zod": "^4.6.7"
+  }
+}

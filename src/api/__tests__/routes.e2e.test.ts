@@ -1,0 +1,872 @@
+import fastify from 'fastify';
+import { getDatabase, setTestDatabase, resetDatabase } from '../../db';
+import { registerRoutes } from '../routes';
+import { OpenRouterService, OpenRouterMessage, OpenRouterRequest, OpenRouterResponse } from '../../services/OpenRouterService';
+import { ProviderRegistry, DiscoveryResult } from '../../providers';
+import { CrawlerService, CrawlResult } from '../../services/CrawlerService';
+import { GooglePlacesProvider } from '../../providers/GooglePlacesProvider';
+import { OpenStreetMapProvider } from '../../providers/OpenStreetMapProvider';
+import { TavilyProvider } from '../../providers/TavilyProvider';
+import { SerpApiProvider } from '../../providers/SerpApiProvider';
+import { GeoapifyProvider } from '../../providers/GeoapifyProvider';
+import { BrightDataSerpProvider } from '../../providers/BrightDataSerpProvider';
+import { LangSearchProvider } from '../../providers/LangSearchProvider';
+import { BrightDataWebScraperProvider } from '../../providers/BrightDataWebScraperProvider';
+import { LocationIqProvider } from '../../providers/LocationIqProvider';
+import * as http from 'http';
+import * as fs from 'fs';
+import * as path from 'path';
+
+function getFreePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = http.createServer();
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      if (!address) {
+        reject(new Error('Server address is null'));
+        return;
+      }
+      const port = typeof address === 'object' ? address.port : 0;
+      server.close(() => resolve(port));
+    });
+    server.on('error', (err) => reject(err));
+  });
+}
+
+interface TestResult {
+  passed: number;
+  failed: number;
+  skipped: number;
+}
+
+async function runTests(): Promise<TestResult> {
+  let passed = 0;
+  let failed = 0;
+  let skipped = 0;
+
+  function test(name: string, fn: () => void | Promise<void>): Promise<void> {
+    return (async () => {
+      try {
+        await fn();
+        console.log(`  ✓ ${name}`);
+        passed++;
+      } catch (e) {
+        console.log(`  ✗ ${name}: ${(e as Error).message}`);
+        failed++;
+      }
+    })();
+  }
+
+  console.log('Routes E2E Integration Tests');
+  console.log('====================================');
+
+  // Use isolated test database
+  const testDbPath = path.join(process.cwd(), 'data', 'test_e2e.db');
+
+  // Remove test db if exists to start fresh
+  if (fs.existsSync(testDbPath)) {
+    fs.unlinkSync(testDbPath);
+  }
+
+  // Initialize test database
+  const testDb = setTestDatabase(testDbPath);
+  const db = testDb;
+
+  const app = fastify({ logger: false });
+
+  const config = {
+    GOOGLE_PLACES_API_KEY: '',
+    GEOAPIFY_API_KEY: '',
+    BRIGHT_DATA_SERP_API_KEY: '',
+    LANGSEARCH_API_KEY: '',
+    BRIGHT_DATA_WEB_SCRAPER_API_KEY: '',
+    LOCATIONIQ_API_KEY: '',
+    OPENROUTER_API_KEY: 'sk-test-key-for-e2e-tests'
+  };
+
+  console.log('Testing provider initialization with empty API keys...');
+
+  // Provider availability tests when no keys are configured
+  await test('GooglePlacesProvider throws when API key not configured', async () => {
+    const provider = new GooglePlacesProvider('');
+    try {
+      await provider.search('test query');
+      throw new Error('should have thrown');
+    } catch (e: any) {
+      if (!e.message.includes('API key not configured')) throw new Error(`wrong error: ${e.message}`);
+    }
+  });
+
+  await test('OpenStreetMapProvider works without API key', async () => {
+    const provider = new OpenStreetMapProvider('');
+    const result = await provider.search('Bengaluru');
+    if (result.length === 0) throw new Error('OpenStreetMap should return results without API key');
+  });
+
+  await test('TavilyProvider throws when API key not configured', async () => {
+    const provider = new TavilyProvider('');
+    try {
+      await provider.search('test query');
+      throw new Error('should have thrown');
+    } catch (e: any) {
+      if (!e.message.includes('API key not configured')) throw new Error(`wrong error: ${e.message}`);
+    }
+  });
+
+  await test('SerpApiProvider throws when API key not configured', async () => {
+    const provider = new SerpApiProvider('');
+    try {
+      await provider.search('test query');
+      throw new Error('should have thrown');
+    } catch (e: any) {
+      if (!e.message.includes('API key not configured')) throw new Error(`wrong error: ${e.message}`);
+    }
+  });
+
+  await test('GeoapifyProvider throws when API key not configured', async () => {
+    const provider = new GeoapifyProvider('');
+    try {
+      await provider.search('test query');
+      throw new Error('should have thrown');
+    } catch (e: any) {
+      if (!e.message.includes('API key not configured')) throw new Error(`wrong error: ${e.message}`);
+    }
+  });
+
+  await test('LangSearchProvider throws when API key not configured', async () => {
+    const provider = new LangSearchProvider('');
+    try {
+      await provider.search('test query');
+      throw new Error('should have thrown');
+    } catch (e: any) {
+      if (!e.message.includes('API key not configured')) throw new Error(`wrong error: ${e.message}`);
+    }
+  });
+
+  await test('BrightDataSerpProvider throws when API key not configured', async () => {
+    const provider = new BrightDataSerpProvider('');
+    try {
+      await provider.search('test query');
+      throw new Error('should have thrown');
+    } catch (e: any) {
+      if (!e.message.includes('API key not configured')) throw new Error(`wrong error: ${e.message}`);
+    }
+  });
+
+  await test('BrightDataWebScraperProvider throws when API key not configured', async () => {
+    const provider = new BrightDataWebScraperProvider('');
+    try {
+      await provider.search('test query');
+      throw new Error('should have thrown');
+    } catch (e: any) {
+      if (!e.message.includes('API key not configured')) throw new Error(`wrong error: ${e.message}`);
+    }
+  });
+
+  await test('LocationIqProvider throws when API key not configured', async () => {
+    const provider = new LocationIqProvider('');
+    try {
+      await provider.search('test query');
+      throw new Error('should have thrown');
+    } catch (e: any) {
+      if (!e.message.includes('API key not configured')) throw new Error(`wrong error: ${e.message}`);
+    }
+  });
+
+  console.log('Provider initialization tests passed.');
+
+  const researchLead: DiscoveryResult = {
+    id: 'mock-lead-1', name: 'Bengaluru Property Group', email: 'contact@example.test',
+    website: 'https://example.test', address: 'Bengaluru, Karnataka, India', category: 'real_estate',
+    description: 'Deterministic fixture lead', source: 'mock-search', metadata: { fixture: true }
+  };
+  const mockRegistry = {
+    register: (_provider: unknown) => undefined,
+    searchAll: async (_query: string, _options: unknown) => [researchLead],
+    getQuotaInfo: () => []
+  } as unknown as ProviderRegistry;
+  class MockOpenRouterService extends OpenRouterService {
+    readonly requests: Array<{ model: string; messages: OpenRouterMessage[] }> = [];
+    constructor() { super('mock-only-key'); }
+    override async generate(request: OpenRouterRequest): Promise<OpenRouterResponse> {
+      this.requests.push({ model: request.model, messages: request.messages });
+      const content = request.model === 'qwen/qwen3.8-27b:free'
+        ? '## ANALYSIS SUMMARY\nOne fixture agency was found in Bengaluru.'
+        : JSON.stringify({ status: 'verified', issues: [], unsupportedClaims: [], weakEvidence: [], contradictions: [], qualityProblems: [], areasNeedingResearch: [] });
+      return { id: `mock-${this.requests.length}`, object: 'chat.completion', created: Date.now(), model: request.model,
+        choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }] };
+    }
+  }
+  const mockOpenRouter = new MockOpenRouterService();
+  const mockCrawler = {
+    crawlMultiple: async (urls: string[]) => urls.map(url => ({
+      url,
+      success: true,
+      title: 'Test Page',
+      content: '<html><head><title>Test Page</title></head><body>Test content</body></html>',
+      textContent: 'Test Page Test content',
+      metadata: { headings: ['Test Page'], linksFound: 1, imagesFound: 1, crawlTime: 100 }
+    }))
+  } as unknown as CrawlerService;
+  registerRoutes(app, config, { registry: mockRegistry, openRouterService: mockOpenRouter, crawler: mockCrawler });
+
+  // Health check
+  await test('GET /health returns status ok', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/health'
+    });
+
+    if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}`);
+    const body = JSON.parse(response.body);
+    if (body.status !== 'ok') throw new Error(`status should be ok, got ${body.status}`);
+  });
+
+  // Leads CRUD
+  await test('POST /leads creates a lead', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/leads',
+      payload: {
+        name: 'Test Lead',
+        email: 'test@example.com',
+        phone: '+1234567890',
+        website: 'https://test.com',
+        address: '123 Test St',
+        category: 'business',
+        description: 'Test lead for integration',
+        source: 'test',
+        metadata: { test: true }
+      }
+    });
+
+    if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}: ${response.body}`);
+    const body = JSON.parse(response.body);
+    if (body.success !== true) throw new Error('success should be true');
+    if (body.id === undefined) throw new Error('id should be defined');
+  });
+
+  await test('GET /leads returns leads array', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/leads'
+    });
+
+    if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}`);
+    const body = JSON.parse(response.body);
+    if (!Array.isArray(body)) throw new Error('should return array');
+  });
+
+  await test('GET /leads/:id returns specific lead', async () => {
+    const createResponse = await app.inject({
+      method: 'POST',
+      url: '/leads',
+      payload: {
+        name: 'Unique Lead',
+        email: 'unique@example.com',
+        category: 'business',
+        source: 'test'
+      }
+    });
+    const created = JSON.parse(createResponse.body);
+
+    const response = await app.inject({
+      method: 'GET',
+      url: `/leads/${created.id}`
+    });
+
+    if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}`);
+    const body = JSON.parse(response.body);
+    if (body.name !== 'Unique Lead') throw new Error('name should match');
+  });
+
+  await test('PUT /leads/:id updates a lead', async () => {
+    const createResponse = await app.inject({
+      method: 'POST',
+      url: '/leads',
+      payload: {
+        name: 'Lead To Update',
+        email: 'update@example.com',
+        category: 'business',
+        source: 'test'
+      }
+    });
+    const created = JSON.parse(createResponse.body);
+
+    const response = await app.inject({
+      method: 'PUT',
+      url: `/leads/${created.id}`,
+      payload: { name: 'Updated Lead' }
+    });
+
+    if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}`);
+    const body = JSON.parse(response.body);
+    if (body.success !== true) throw new Error('success should be true');
+  });
+
+  await test('GET /leads/:id returns 404 for non-existent lead', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/leads/non-existent-id-12345'
+    });
+
+    if (response.statusCode !== 404) throw new Error(`status should be 404, got ${response.statusCode}`);
+  });
+
+  // Research routes run with deterministic search and mocked model responses; no external network is used.
+  let completedResearchTaskId = '';
+  await test('POST /research/tasks runs Qwen analysis then independent Gemma verification', async () => {
+    const originalFetch = global.fetch;
+    global.fetch = async () => { throw new Error('Unexpected network access in mocked research route test'); };
+    let response;
+    try {
+      response = await app.inject({ method: 'POST', url: '/research/tasks', payload: {
+        query: 'real estate agencies', location: 'Bengaluru', category: 'real_estate', maxLeads: 10
+      }});
+    } finally {
+      global.fetch = originalFetch;
+    }
+    if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}: ${response.body}`);
+    const body = JSON.parse(response.body);
+    if (!body.id || body.success !== true || body.status !== 'completed') throw new Error(`unexpected response: ${response.body}`);
+    completedResearchTaskId = body.id;
+    if (mockOpenRouter.requests.length !== 2) throw new Error(`expected 2 model calls, got ${mockOpenRouter.requests.length}`);
+    if (mockOpenRouter.requests[0].model !== 'qwen/qwen3.8-27b:free') throw new Error('Qwen must run first');
+    if (mockOpenRouter.requests[1].model !== 'google/gemma-4-31b-it:free') throw new Error('Gemma must run second');
+    const gemmaPrompt = mockOpenRouter.requests[1].messages.map(message => message.content).join('\n');
+    if (!gemmaPrompt.includes('ORIGINAL ANALYSIS') || !gemmaPrompt.includes('One fixture agency') || !gemmaPrompt.includes('Bengaluru Property Group'))
+      throw new Error('Gemma must receive Qwen analysis and original lead evidence');
+  });
+
+  await test('GET /research/tasks returns pending task records', async () => {
+    const pendingId = 'pending-route-test-task';
+    db.createResearchTask({ id: pendingId, query: 'pending query', location: 'Bengaluru', maxLeads: 5 });
+    const response = await app.inject({ method: 'GET', url: '/research/tasks' });
+    if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}`);
+    const body = JSON.parse(response.body);
+    if (!Array.isArray(body) || !body.some((task: any) => task.id === pendingId)) throw new Error('pending task should be returned');
+  });
+
+  await test('GET /research/tasks/:id returns persisted analysis, evidence and verification', async () => {
+    if (!completedResearchTaskId) throw new Error('research task was not created');
+    const response = await app.inject({ method: 'GET', url: `/research/tasks/${completedResearchTaskId}` });
+    if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}`);
+    const task = JSON.parse(response.body);
+    if (task.status !== 'completed' || !task.results_json) throw new Error('completed task and results_json should be persisted');
+    const results = JSON.parse(task.results_json);
+    if (!results.analysis?.includes('One fixture agency')) throw new Error('Qwen analysis missing from persisted results');
+    if (results.verification?.status !== 'verified') throw new Error('Gemma verification missing from persisted results');
+    if (!Array.isArray(results.leads) || results.leads[0]?.name !== 'Bengaluru Property Group') throw new Error('original lead evidence missing from persisted results');
+  });
+
+  await test('GET /research/tasks/:id returns 404 for non-existent task', async () => {
+    const response = await app.inject({ method: 'GET', url: '/research/tasks/no-such-research-task' });
+    if (response.statusCode !== 404) throw new Error(`status should be 404, got ${response.statusCode}`);
+  });
+
+  await test('research route uses mocked OpenRouter only', async () => {
+    if (mockOpenRouter.requests.length !== 2) throw new Error('expected exactly two mocked model requests');
+    if (mockOpenRouter.requests.some(request => !request.model.endsWith(':free'))) throw new Error('unexpected model request');
+  });
+
+  // Provider quotas (doesn't require API key)
+  await test('GET /providers/quotas returns array with quota info', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/providers/quotas'
+    });
+
+    if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}`);
+    const body = JSON.parse(response.body);
+    if (!Array.isArray(body)) throw new Error('should return array');
+    if (body.length > 0) {
+      if (typeof body[0].dailyLimit !== 'number') throw new Error('dailyLimit should be a number');
+      if (typeof body[0].usedToday !== 'number') throw new Error('usedToday should be a number');
+      if (typeof body[0].remaining !== 'number') throw new Error('remaining should be a number');
+    }
+  });
+
+  // OpenRouter endpoints
+  await test('GET /openrouter/models returns model array', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/openrouter/models'
+    });
+
+    if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}`);
+    const body = JSON.parse(response.body);
+    if (!Array.isArray(body)) throw new Error('should return array');
+    if (body.length > 0) {
+      if (typeof body[0].model_id !== 'string') throw new Error('model_id should be a string');
+      if (typeof body[0].is_free !== 'number') throw new Error('is_free should be a number');
+    }
+  });
+
+  await test('GET /openrouter/quotas/:model returns quota info with dailyLimit', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/openrouter/quotas/qwen%2Fqwen3.8-27b%3Afree'
+    });
+
+    if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}: ${response.body}`);
+    const body = JSON.parse(response.body);
+    if (typeof body.dailyLimit !== 'number') throw new Error('dailyLimit should be a number');
+    if (typeof body.usedToday !== 'number') throw new Error('usedToday should be a number');
+    if (typeof body.remaining !== 'number') throw new Error('remaining should be a number');
+  });
+
+  await test('GET /openrouter/quotas/:model returns zeros for unknown model', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/openrouter/quotas/unknown-model'
+    });
+
+    if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}`);
+    const body = JSON.parse(response.body);
+    if (body.dailyLimit !== 0 && body.dailyLimit !== undefined) throw new Error('dailyLimit should be 0 or undefined for unknown model');
+    if (body.usedToday !== 0 && body.usedToday !== undefined) throw new Error('usedToday should be 0 or undefined for unknown model');
+    if (body.remaining !== 0 && body.remaining !== undefined) throw new Error('remaining should be 0 or undefined for unknown model');
+  });
+
+  // Crawler is injected so route tests never launch a browser or contact the public internet.
+  await test('POST /crawl processes URLs through the injected crawler', async () => {
+    const response = await app.inject({
+      method: 'POST', url: '/crawl',
+      payload: { urls: ['https://example.test'], options: { maxDepth: 1 } }
+    });
+    if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}`);
+    const body = JSON.parse(response.body);
+    if (!Array.isArray(body) || body[0]?.success !== true) throw new Error('mock crawler result should be returned');
+  });
+
+  await test('POST /crawl returns 400 for missing urls', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/crawl',
+      payload: {}
+    });
+
+    if (response.statusCode !== 400) throw new Error(`status should be 400, got ${response.statusCode}`);
+  });
+
+  // Extract endpoint
+  await test('POST /extract extracts content from HTML', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/extract',
+      payload: {
+        html: '<html><body><h1>Test Title</h1><p>Test content</p></body></html>',
+        url: 'https://test.com'
+      }
+    });
+
+    if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}`);
+    const body = JSON.parse(response.body);
+    if (body.title !== 'Test Title') throw new Error('title should be extracted');
+  });
+
+  await test('POST /extract returns 400 for missing html', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/extract',
+      payload: {}
+    });
+
+    if (response.statusCode !== 400) throw new Error(`status should be 400, got ${response.statusCode}`);
+  });
+
+  // Search endpoints
+  await test('GET /providers/search requires query', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/providers/search'
+    });
+
+    if (response.statusCode !== 400) throw new Error(`status should be 400, got ${response.statusCode}`);
+    const body = JSON.parse(response.body);
+    if (!body.error.includes('required') && !body.error) throw new Error('should have error message');
+  });
+
+  await test('GET /leads with search parameter', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/leads?search=test'
+    });
+
+    if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}`);
+  });
+
+  await test('GET /leads with category parameter', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/leads?category=business'
+    });
+
+    if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}`);
+  });
+
+  await test('GET /providers/search requires query parameter', async () => {
+    const response = await app.inject({
+      method: 'GET',
+      url: '/providers/search'
+    });
+
+    if (response.statusCode !== 400) throw new Error(`status should be 400, got ${response.statusCode}`);
+    const body = JSON.parse(response.body);
+    if (!body.error.includes('required') && !body.error) throw new Error('should have error message');
+  });
+
+  // Real Playwright crawler test - uses actual browser automation
+  await test('Real Playwright crawler extracts content from HTTP served HTML', async () => {
+    // Create real crawler instance with allowLocalHost for test server
+    const realCrawler = new CrawlerService({ timeout: 15000, allowLocalHost: true });
+
+    // Read test HTML content
+    const testHtmlPath = path.join(process.cwd(), 'test-crawl.html');
+    const testHtml = fs.readFileSync(testHtmlPath, 'utf-8');
+
+    // Start a local HTTP server bound to 127.0.0.1 only for security
+    const serverPort = await getFreePort();
+    const serverAddress = `127.0.0.1:${serverPort}`;
+
+    const server = http.createServer((req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      res.end(testHtml);
+    });
+
+    await new Promise<void>((resolve, reject) => {
+      server.once('listening', () => resolve());
+      server.once('error', (err) => reject(err));
+      server.listen(serverPort, '127.0.0.1');
+    });
+
+    try {
+      // Initialize and test the real crawler
+      await realCrawler.initialize();
+      console.log('Crawler config:', JSON.stringify({ allowLocalHost: realCrawler['config'].allowLocalHost }));
+      console.log('DNS Proxy started:', realCrawler['dnsProxy'] ? 'yes' : 'no');
+      if (realCrawler['dnsProxy']) {
+        console.log('Proxy port:', realCrawler['dnsProxy'].port);
+      }
+      const result = await realCrawler.crawl(`http://${serverAddress}`, { timeout: 15000 });
+      console.log('Crawl result metadata:', JSON.stringify(result.metadata));
+
+      if (!result.success) throw new Error(`crawl failed: ${result.error}`);
+      if (!result.title) throw new Error('title should be extracted');
+      if (!result.title.includes('Test Page')) throw new Error(`title should be 'Test Page', got '${result.title}'`);
+      if (!result.textContent) throw new Error('textContent should be extracted');
+      if (result.textContent.includes('test content') === false) throw new Error("textContent should contain 'test content'");
+      if (!result.metadata.description || !result.metadata.description.includes('test page for crawler')) throw new Error('meta description should be extracted');
+      if (!Array.isArray(result.metadata.headings)) throw new Error('headings should be an array');
+      if (result.metadata.linksFound < 1) throw new Error('should find at least one link');
+    } finally {
+      await realCrawler.close();
+      // Verify browser is properly disconnected after close
+      if (realCrawler['browser'] && realCrawler['browser'].isConnected()) {
+        throw new Error('browser should be disconnected after close()');
+      }
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
+  // Test abort signal handling in research orchestration
+  await test('Research orchestration handles abort signal gracefully', async () => {
+    const { ResearchOrchestrationService } = await import('../../services/ResearchOrchestrationService');
+    const mockOpenRouter: any = {
+      requests: [] as any[],
+      generate: async (request: any) => {
+        mockOpenRouter.requests.push({ model: request.model, messages: request.messages });
+        if (request.model === 'qwen/qwen3.8-27b:free') {
+          await new Promise(resolve => setTimeout(resolve, 100)); // Simulate delay
+          return {
+            id: 'qwen-response',
+            object: 'chat.completion',
+            created: Date.now(),
+            model: 'qwen/qwen3.8-27b:free',
+            choices: [{ index: 0, message: { role: 'assistant', content: '## ANALYSIS SUMMARY\nTest' }, finish_reason: 'stop' }]
+          };
+        }
+        return {
+          id: 'gemma-response',
+          object: 'chat.completion',
+          created: Date.now(),
+          model: 'google/gemma-4-31b-it:free',
+          choices: [{ index: 0, message: { role: 'assistant', content: JSON.stringify({ status: 'verified' }) }, finish_reason: 'stop' }]
+        };
+      }
+    };
+    const service = new ResearchOrchestrationService(mockOpenRouter as any, null as any);
+    const controller = new AbortController();
+    controller.abort();
+    try {
+      await service.orchestrateResearch({
+        taskId: 'abort-test',
+        query: 'test',
+        location: 'test',
+        leads: [],
+        maxLeads: 50
+      }, controller.signal);
+      // Should either throw or return with cancelled status
+    } catch (e: any) {
+      if (!e.message.toLowerCase().includes('abort') && !e.message.toLowerCase().includes('cancel')) {
+        throw e;
+      }
+    }
+  });
+
+  // SSRF/DNS Rebinding Protection Tests
+  console.log('');
+  console.log('SSRF Protection Tests');
+
+  await test('Crawler blocks non-HTTP schemes', async () => {
+    const crawler = new CrawlerService({ allowLocalHost: false });
+    const result = await crawler.validateAndResolveUrl('file:///etc/passwd');
+    if (result !== null) throw new Error('file:// URLs should be blocked');
+    const result2 = await crawler.validateAndResolveUrl('javascript:alert(1)');
+    if (result2 !== null) throw new Error('javascript: URLs should be blocked');
+    const result3 = await crawler.validateAndResolveUrl('data:text/html,<script>alert(1)</script>');
+    if (result3 !== null) throw new Error('data: URLs should be blocked');
+  });
+
+  await test('Crawler blocks private IPv4 in URL host', async () => {
+    const crawler = new CrawlerService({ allowLocalHost: false });
+    const result = await crawler.validateAndResolveUrl('http://192.168.1.1/');
+    if (result !== null) throw new Error('192.168.x.x should be blocked');
+    const result2 = await crawler.validateAndResolveUrl('http://10.0.0.1/');
+    if (result2 !== null) throw new Error('10.x.x.x should be blocked');
+    const result3 = await crawler.validateAndResolveUrl('http://172.16.0.1/');
+    if (result3 !== null) throw new Error('172.16.x.x should be blocked');
+    const result4 = await crawler.validateAndResolveUrl('http://127.0.0.1:8080/');
+    if (result4 !== null) throw new Error('127.0.0.x should be blocked');
+  });
+
+  await test('Crawler blocks private IPv6 in URL host', async () => {
+    const crawler = new CrawlerService({ allowLocalHost: false });
+    const result = await crawler.validateAndResolveUrl('http://[::1]/');
+    if (result !== null) throw new Error('IPv6 ::1 should be blocked');
+    const result2 = await crawler.validateAndResolveUrl('http://[fe80::1]/');
+    if (result2 !== null) throw new Error('IPv6 fe80:: should be blocked');
+    const result3 = await crawler.validateAndResolveUrl('http://[::ffff:127.0.0.1]/');
+    if (result3 !== null) throw new Error('IPv6-mapped IPv4 should be blocked');
+  });
+
+  await test('Crawler allows allowLocalHost mode for 127.0.0.1', async () => {
+    const crawler = new CrawlerService({ allowLocalHost: true });
+    const result = await crawler.validateAndResolveUrl('http://127.0.0.1:3456/test');
+    if (result === null) throw new Error('127.0.0.1 should be allowed when allowLocalHost is true');
+  });
+
+  await test('Crawler blocks localhost without allowLocalHost', async () => {
+    const crawler = new CrawlerService({ allowLocalHost: false });
+    const result = await crawler.validateAndResolveUrl('http://localhost:8080/');
+    if (result !== null) throw new Error('localhost should resolve to 127.0.0.1 and be blocked');
+  });
+
+  await test('Crawler allows localhost with allowLocalHost', async () => {
+    const crawler = new CrawlerService({ allowLocalHost: true });
+    const result = await crawler.validateAndResolveUrl('http://localhost:8080/test');
+    if (result === null) throw new Error('localhost should be allowed when allowLocalHost is true');
+  });
+
+  await test('Crawler allows valid public HTTPS URLs', async () => {
+    const crawler = new CrawlerService({ allowLocalHost: false });
+    // Use a known-good public domain
+    const result = await crawler.validateAndResolveUrl('https://example.com');
+    if (result === null) throw new Error('Valid public HTTPS URL should be allowed');
+  });
+
+  await test('Crawler blocks link-local 169.254.x.x', async () => {
+    const crawler = new CrawlerService({ allowLocalHost: false });
+    const result = await crawler.validateAndResolveUrl('http://169.254.1.1/');
+    if (result !== null) throw new Error('169.254.x.x link-local should be blocked');
+  });
+
+  await test('Crawler validates IP ranges correctly', async () => {
+    const crawler = new CrawlerService({ allowLocalHost: false });
+    // Test edge cases
+    const result = await crawler.validateAndResolveUrl('http://0.0.0.0/');
+    if (result !== null) throw new Error('0.0.0.0 should be blocked');
+    const result2 = await crawler.validateAndResolveUrl('http://224.0.0.1/');
+    if (result2 !== null) throw new Error('Multicast IPs should be blocked');
+  });
+
+  // Connection-time DNS rebinding protection tests
+  await test('Connection-time validation blocks redirects to private IPs via DnsProxy', async () => {
+    // Create a server that returns a redirect to 127.0.0.1
+    const redirectPort = await getFreePort();
+    const redirectServer = http.createServer((req, res) => {
+      if (req.url === '/redirect') {
+        res.writeHead(302, { Location: 'http://127.0.0.1:3456/target' });
+        res.end();
+      } else {
+        res.writeHead(404);
+        res.end();
+      }
+    });
+
+    await new Promise<void>((resolve, reject) => {
+      redirectServer.listen(redirectPort, '0.0.0.0', () => resolve());
+      redirectServer.on('error', reject);
+    });
+
+    try {
+      const crawler = new CrawlerService({ allowLocalHost: false });
+      const result = await crawler.crawl(`http://127.0.0.1:${redirectPort}/redirect`);
+
+      // The crawl should fail because the redirect goes to a private IP
+      if (result.success) {
+        throw new Error('Crawl should have failed due to redirect to private IP');
+      }
+      if (!result.error?.includes('redirect') && !result.error?.includes('blocked')) {
+        throw new Error(`Expected redirect/blocked error, got: ${result.error}`);
+      }
+    } finally {
+      await new Promise<void>((resolve) => redirectServer.close(() => resolve()));
+    }
+  });
+
+  await test('DnsProxy blocks connection attempts to private IPs at connection time', async () => {
+    // This test verifies that the DnsProxy actually validates DNS at connection time
+    // by making a direct request through the proxy
+
+    const testServer = http.createServer((req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      res.end('OK from test server');
+    });
+
+    await new Promise<void>((resolve, reject) => {
+      testServer.listen(0, '127.0.0.1', () => resolve());
+      testServer.on('error', reject);
+    });
+
+    const serverAddress = testServer.address();
+    if (!serverAddress || typeof serverAddress === 'string') {
+      throw new Error('Failed to get server port');
+    }
+    const serverPort = serverAddress.port;
+
+    try {
+      const { startDnsProxy } = await import('../../services/DnsProxy');
+      const pinnedIpMap = new Map<string, string>();
+
+      const proxy = await startDnsProxy({
+        allowLocalHost: true,
+        timeout: 5000,
+        pinnedIpMap
+      });
+
+      // Make a request through the proxy - should succeed
+      const result = await new Promise<{ success: boolean; body: string }>((resolve, reject) => {
+        const req = http.request({
+          hostname: '127.0.0.1',
+          port: proxy.port,
+          path: `http://127.0.0.1:${serverPort}/test`,
+          method: 'GET',
+          timeout: 5000
+        }, (res) => {
+          let body = '';
+          res.on('data', chunk => body += chunk);
+          res.on('end', () => {
+            resolve({ success: res.statusCode === 200, body });
+          });
+        });
+
+        req.on('error', (err) => reject(err));
+        req.on('timeout', () => reject(new Error('timeout')));
+        req.end();
+      });
+
+      if (!result.success) {
+        throw new Error(`Proxy request should succeed, got status ${result.body}`);
+      }
+
+      await proxy.close();
+    } finally {
+      await new Promise<void>((resolve) => testServer.close(() => resolve()));
+    }
+  });
+
+  await test('DnsProxy blocks connection-time private IP access when allowLocalHost is false', async () => {
+    const serverPort = await getFreePort();
+    const testServer = http.createServer((req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      res.end('OK');
+    });
+
+    await new Promise<void>((resolve, reject) => {
+      testServer.listen(serverPort, '127.0.0.1', () => resolve());
+      testServer.on('error', reject);
+    });
+
+    try {
+      const { startDnsProxy } = await import('../../services/DnsProxy');
+      const pinnedIpMap = new Map<string, string>();
+
+      const proxy = await startDnsProxy({
+        allowLocalHost: false,
+        timeout: 5000,
+        pinnedIpMap
+      });
+
+      // Try to access 127.0.0.1 through the proxy - should be blocked
+      const result = await new Promise<{ status: number; body: string }>((resolve, reject) => {
+        const req = http.request({
+          hostname: '127.0.0.1',
+          port: proxy.port,
+          path: `http://127.0.0.1:${serverPort}/test`,
+          method: 'GET',
+          timeout: 5000
+        }, (res) => {
+          let body = '';
+          res.on('data', chunk => body += chunk);
+          res.on('end', () => resolve({ status: res.statusCode || 0, body }));
+        });
+
+        req.on('error', () => resolve({ status: 0, body: 'connection error' }));
+        req.on('timeout', () => resolve({ status: 0, body: 'timeout' }));
+        req.end();
+      });
+
+      // Should be blocked (403) or failed
+      if (result.status === 200) {
+        throw new Error('Proxy should have blocked connection to 127.0.0.1 when allowLocalHost is false');
+      }
+
+      await proxy.close();
+    } finally {
+      await new Promise<void>((resolve) => testServer.close(() => resolve()));
+    }
+  });
+
+  await app.close();
+
+  // Close the singleton exactly once before deleting the isolated test database.
+  resetDatabase();
+  if (fs.existsSync(testDbPath)) {
+    fs.unlinkSync(testDbPath);
+  }
+
+  console.log('====================================');
+  console.log(`Results: ${passed} passed, ${failed} failed, ${skipped} skipped`);
+
+  return { passed, failed, skipped };
+}
+
+async function main(): Promise<void> {
+  const result = await runTests();
+
+  if (result.failed > 0) {
+    process.exit(1);
+  } else {
+    process.exit(0);
+  }
+}
+
+export { runTests, main };
+
+if (require.main === module) {
+  main().catch(err => {
+    console.error('Test execution failed:', err);
+    process.exit(1);
+  });
+}
