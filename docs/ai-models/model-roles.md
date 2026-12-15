@@ -6,8 +6,8 @@ AI Growth OS employs a two-model system with clearly defined, non-overlapping re
 
 | Model | Role | Model ID | Primary Use |
 |-------|------|----------|-------------|
-| Qwen | Reasoning & Orchestration | qwen-max (or configured) | Primary analysis, planning, complex tasks |
-| Gemma | Analysis & Verification | gemma-2b-it | Fact checking, result validation, independent corroboration |
+| Qwen | Reasoning & Orchestration | qwen/qwen3.8-27b:free (or configured) | Primary analysis, planning, complex tasks |
+| Gemma | Analysis & Verification | google/gemma-4-31b-it:free | Fact checking, result validation, independent corroboration |
 
 ## Qwen - Reasoning & Orchestration
 
@@ -186,26 +186,28 @@ try {
 
 ```bash
 # Qwen settings
-Qwen_MODEL=qwen-max
+Qwen_MODEL=qwen/qwen3.8-27b:free
 Qwen_TEMPERATURE=0.3
 Qwen_MAX_TOKENS=4000
 Qwen_TIMEOUT=30000
 
 # Gemma settings
-Gemma_MODEL=gemma-2b-it
+Gemma_MODEL=google/gemma-4-31b-it:free
 Gemma_TEMPERATURE=0.1
 Gemma_MAX_TOKENS=2000
 Gemma_TIMEOUT=15000
 ```
 
-### Model Switching
+### Model Configuration
 
-Models can be reconfigured at runtime through environment variables:
+Runtime model selection uses hardcoded compile-time constants in `src/services/ResearchOrchestrationService.ts:44-45`.
 
-```bash
-export Qwen_MODEL=qwen-7b-chat  # Development mode
-export Gemma_MODEL=gemma-7b-it
-```
+- **Runtime Qwen model**: `qwen/qwen3.8-27b:free`
+- **Runtime Gemma model**: `google/gemma-4-31b-it:free`
+
+Both models are currently selected through hardcoded constants in `src/services/ResearchOrchestrationService.ts:44-45`, directly for API calls. The `Qwen_MODEL` and `Gemma_MODEL` environment variables do not control runtime model selection.
+
+Environment-variable-based model switching is not currently implemented.
 
 ## Monitoring Model Performance
 

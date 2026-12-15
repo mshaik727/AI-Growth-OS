@@ -92,16 +92,12 @@ test('Real Playwright crawler extracts content from HTTP served HTML', async () 
 ```
 src/
 ├── api/__tests__/
-│   ├── routes.unit.test.ts      # API route unit tests
-│   ├── routes.e2e.test.ts       # E2E integration tests (46 tests)
-│   └── openrouter.test.ts       # Model API tests
-├── services/__tests__/
-│   ├── DnsProxy.test.ts         # DNS proxy unit tests
-│   ├── CrawlerService.test.ts   # Crawler unit tests
-│   └── AIService.test.ts        # AI service tests
-└── __tests__/
-    ├── security.test.ts         # Security-focused tests
-    └── integration.test.ts      # Cross-component tests
+│   └── routes.e2e.test.ts       # E2E integration tests (46 tests)
+├── services/
+│   ├── OpenRouterService.test.ts            # OpenRouter basic tests (7 tests)
+│   ├── OpenRouterService.comprehensive.test.ts # Comprehensive OpenRouter tests (23 tests)
+│   ├── OpenRouterService.circuit.test.ts    # Circuit breaker tests (7 tests)
+│   └── ResearchOrchestrationService.test.ts # Research orchestration tests (12 tests)
 ```
 
 ## Security Testing
@@ -143,32 +139,32 @@ test('DNS rebinding attack is prevented', async () => {
 
 ## Test Execution
 
-### Unit Tests
+### OpenRouter Tests
 
 ```bash
-npm run test:unit
-# 28 tests pass
+npm run test:openrouter
+# 37 tests pass
 ```
 
-### Integration Tests
+### Research Orchestration Tests
 
 ```bash
-npm run test:integration
-# 46 tests pass (including 12 SSRF tests)
+npm run test:research
+# 12 tests pass
 ```
 
-### End-to-End Tests
+### Routes E2E Tests
 
 ```bash
-npm run test:e2e
-# 6 tests pass
+npm run test:routes
+# 46 tests pass (including SSRF protection & crawler tests)
 ```
 
 ### Full Test Suite
 
 ```bash
 npm test
-# 80 tests total - ALL PASS
+# 95 tests total - ALL PASS
 ```
 
 ## CI/CD Pipeline

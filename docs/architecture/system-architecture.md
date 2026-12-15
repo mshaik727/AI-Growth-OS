@@ -362,8 +362,8 @@ DNS_TIMEOUT_MS=5000
 MAX_RESPONSE_SIZE=10485760
 
 # AI Models
-Qwen_MODEL=qwen-max
-Gemma_MODEL=gemma-2b-it
+Qwen_MODEL=qwen/qwen3.8-27b:free
+Gemma_MODEL=google/gemma-4-31b-it:free
 
 # OpenRouter
 OPENROUTER_BASE_URL=https://openrouter.ai/api/v1

@@ -32,8 +32,8 @@ OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
 OPENROUTER_TIMEOUT=30000
 
 # Model Selection
-Qwen_MODEL=qwen-max
-Gemma_MODEL=gemma-2b-it
+Qwen_MODEL=qwen/qwen3.8-27b:free
+Gemma_MODEL=google/gemma-4-31b-it:free
 
 # Response Parameters
 Qwen_TEMPERATURE=0.3

@@ -1,8 +1,10 @@
 # Source Provenance
 
-## Overview
+## PLANNED — DESIGN SPECIFICATION ONLY — NOT IMPLEMENTED
 
 Source provenance tracking ensures all data can be traced back to its origin. This enables verification, compliance, and quality assessment.
+
+**Note:** This is a design specification document. No actual src/ implementation exists for the API routes, DB schema migrations, or service handlers described herein. See the validation evidence below.
 
 ## Provenance Tracking Model
 

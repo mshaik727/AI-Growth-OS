@@ -104,14 +104,19 @@ function extractWithQwen(content: string): LeadCandidate[] {
 }
 ```
 
-### Method 3: Structured Data
+### Method 3: Structured Data (Documentation Only)
 
 ```typescript
+// extractFromStructuredData: Documentation-only function signature.
+// Parses HTML for contact sections, JSON-LD for organizational data,
+// and vCards/other contact formats. No src/ implementation exists.
+// TODO: Implement or remove if not needed.
 function extractFromStructuredData(content: string): LeadCandidate[] {
   // Parse HTML for contact sections
   // Parse JSON-LD for organizational data
   // Parse vCards and other contact formats
 }
+```
 ```
 
 ## Validation Process
@@ -331,11 +336,15 @@ interface LeadVerificationReport {
 }
 ```
 
-### Manual Review Queue
+### Manual Review Queue (Documentation Only)
 
 Leads with confidence 0.5-0.8 are flagged for manual review:
 
 ```typescript
+// getReviewQueue: Documentation-only function signature.
+// Queries leads DB for confidence 0.5-0.8 with pending verification_status.
+// No src/ implementation exists.
+// TODO: Implement or remove if not needed.
 function getReviewQueue(): LeadCandidate[] {
   return db.prepare(`
     SELECT * FROM leads
