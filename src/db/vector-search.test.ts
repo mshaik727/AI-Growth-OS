@@ -69,7 +69,7 @@ try {
     const hybrid = appDb.searchLeadsHybrid('dentist', dentistVector, modelId, 3);
     assert.equal(hybrid[0]?.id, dentist.id);
     assert.equal(hybrid[1]?.id, clinic.id);
-    assert.ok(hybrid.some(lead => lead.id === restaurant.id) === false || hybrid.length === 3);
+    assert.equal(hybrid[2]?.id, restaurant.id, 'hybrid RRF should retain the third semantic match');
 
     assert.throws(
       () => appDb.searchLeadVectors(dentistVector, 'different-model', 3),
