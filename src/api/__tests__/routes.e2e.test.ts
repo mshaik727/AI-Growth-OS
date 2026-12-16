@@ -232,6 +232,7 @@ async function runTests(): Promise<TestResult> {
       });
       registerRoutes(embeddingApp, {
         CLOUDFLARE_EMBEDDINGS_ENABLED: true,
+        CLOUDFLARE_WORKERS_FREE_PLAN_CONFIRMED: true,
         CLOUDFLARE_ACCOUNT_ID: 'test-account',
         CLOUDFLARE_API_TOKEN: 'test-token',
         CLOUDFLARE_EMBEDDING_DAILY_CHAR_BUDGET: 100000
@@ -291,13 +292,29 @@ async function runTests(): Promise<TestResult> {
     await gateApp.close();
   });
 
-  await test('provider registry activates only explicitly allowlisted providers', async () => {
+  await test('provider registry requires allowlist and explicit Free-plan confirmation', async () => {
+    const unconfirmedApp = fastify({ logger: false });
+    registerRoutes(unconfirmedApp, {
+      ...config,
+      GEOAPIFY_API_KEY: 'test-key',
+      GEOAPIFY_FREE_PLAN_CONFIRMED: false,
+      APPROVED_ZERO_COST_PROVIDERS: 'geoapify'
+    });
+    const unconfirmed = await unconfirmedApp.inject({ method: 'GET', url: '/providers/quotas' });
+    if (JSON.parse(unconfirmed.body).length !== 0) throw new Error('provider must remain disabled without Free-plan confirmation');
+    await unconfirmedApp.close();
+
     const gateApp = fastify({ logger: false });
-    registerRoutes(gateApp, { ...config, GEOAPIFY_API_KEY: 'test-key', APPROVED_ZERO_COST_PROVIDERS: 'geoapify' });
+    registerRoutes(gateApp, {
+      ...config,
+      GEOAPIFY_API_KEY: 'test-key',
+      GEOAPIFY_FREE_PLAN_CONFIRMED: true,
+      APPROVED_ZERO_COST_PROVIDERS: 'geoapify'
+    });
     const response = await gateApp.inject({ method: 'GET', url: '/providers/quotas' });
     const providers = JSON.parse(response.body);
     if (!providers.some((provider: any) => provider.name === 'geoapify')) {
-      throw new Error('explicitly allowlisted provider should be registered');
+      throw new Error('explicitly allowlisted and confirmed Free-plan provider should be registered');
     }
     await gateApp.close();
   });
