@@ -52,6 +52,23 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     return { status: 'ok', timestamp: new Date().toISOString() };
   });
 
+  app.post('/leads/reindex-embeddings', async (request, reply) => {
+    if (!embeddingService.isEnabled()) {
+      return reply.code(503).send({ error: 'Semantic embeddings are disabled until a verified Free plan is explicitly enabled' });
+    }
+    const body = (request.body || {}) as { limit?: number; ids?: string[] };
+    const limit = Math.min(64, Math.max(1, Number.parseInt(String(body.limit || 64), 10) || 64));
+    const ids = Array.isArray(body.ids) ? body.ids.filter(id => typeof id === 'string').slice(0, 64) : undefined;
+    const pending = db.getLeadsMissingEmbeddings(limit, ids);
+    const processed = await embedLeadBatchSafely(pending, db, embeddingService, app);
+    return {
+      requested: pending.length,
+      processed,
+      remaining: db.countLeadsMissingEmbeddings(),
+      model: embeddingService.modelId
+    };
+  });
+
   app.get('/leads', async (request, reply) => {
     const { category, search, limit = 50, offset = 0 } = request.query as any;
 
@@ -556,8 +573,9 @@ async function embedLeadSafely(lead: Lead, db: LeadDatabase, embeddingService: C
   await embedLeadBatchSafely([lead], db, embeddingService, app);
 }
 
-async function embedLeadBatchSafely(leads: Lead[], db: LeadDatabase, embeddingService: CloudflareEmbeddingService, app: FastifyInstance): Promise<void> {
-  if (!embeddingService.isEnabled() || leads.length === 0) return;
+async function embedLeadBatchSafely(leads: Lead[], db: LeadDatabase, embeddingService: CloudflareEmbeddingService, app: FastifyInstance): Promise<number> {
+  if (!embeddingService.isEnabled() || leads.length === 0) return 0;
+  let processed = 0;
   const items = leads.map(lead => ({ lead, text: buildLeadEmbeddingText(lead) })).filter(item => item.text.length > 0);
   const batchSize = 64;
 
@@ -567,7 +585,10 @@ async function embedLeadBatchSafely(leads: Lead[], db: LeadDatabase, embeddingSe
       const vectors = await embeddingService.embed(batch.map(item => item.text));
       vectors.forEach((vector, vectorIndex) => {
         const lead = batch[vectorIndex]?.lead;
-        if (lead && vector) db.storeLeadEmbedding(lead.id, vector, embeddingService.modelId);
+        if (lead && vector) {
+          db.storeLeadEmbedding(lead.id, vector, embeddingService.modelId);
+          processed++;
+        }
       });
     } catch (error) {
       // Never log lead text or contact data. FTS5 remains the local fallback.
@@ -579,6 +600,7 @@ async function embedLeadBatchSafely(leads: Lead[], db: LeadDatabase, embeddingSe
       await new Promise(resolve => setTimeout(resolve, 250));
     }
   }
+  return processed;
 }
 
 function normalizeEvidenceUrl(value: string): string {
