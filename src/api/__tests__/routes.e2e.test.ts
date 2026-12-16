@@ -84,7 +84,39 @@ async function runTests(): Promise<TestResult> {
     OPENROUTER_API_KEY: 'sk-test-key-for-e2e-tests'
   };
 
+
   console.log('Testing provider initialization with empty API keys...');
+
+  await test('provider registry is deny-by-default even when API keys are present', async () => {
+    const gateApp = fastify({ logger: false });
+    registerRoutes(gateApp, {
+      ...config,
+      GOOGLE_PLACES_API_KEY: 'configured-but-not-approved',
+      GEOAPIFY_API_KEY: 'configured-but-not-approved',
+      BRIGHT_DATA_SERP_API_KEY: 'configured-but-not-approved',
+      LANGSEARCH_API_KEY: 'configured-but-not-approved',
+      BRIGHT_DATA_WEB_SCRAPER_API_KEY: 'configured-but-not-approved',
+      LOCATIONIQ_API_KEY: 'configured-but-not-approved',
+      SERPAPI_API_KEY: 'configured-but-not-approved',
+      APPROVED_ZERO_COST_PROVIDERS: ''
+    });
+    const response = await gateApp.inject({ method: 'GET', url: '/providers/quotas' });
+    if (response.statusCode !== 200) throw new Error('provider quota endpoint should respond');
+    if (JSON.parse(response.body).length !== 0) throw new Error('API keys alone must not activate providers');
+    await gateApp.close();
+  });
+
+  await test('provider registry activates only explicitly allowlisted providers', async () => {
+    const gateApp = fastify({ logger: false });
+    registerRoutes(gateApp, { ...config, APPROVED_ZERO_COST_PROVIDERS: 'openstreetmap' });
+    const response = await gateApp.inject({ method: 'GET', url: '/providers/quotas' });
+    const providers = JSON.parse(response.body);
+    if (!providers.some((provider: any) => provider.name === 'openstreetmap')) {
+      throw new Error('explicitly allowlisted provider should be registered');
+    }
+    await gateApp.close();
+  });
+
 
   // Provider availability tests when no keys are configured
   await test('GooglePlacesProvider throws when API key not configured', async () => {
@@ -192,7 +224,7 @@ async function runTests(): Promise<TestResult> {
       this.requests.push({ model: request.model, messages: request.messages });
       const content = request.model === 'qwen/qwen3.8-27b:free'
         ? '## ANALYSIS SUMMARY\nOne fixture agency was found in Bengaluru.'
-        : JSON.stringify({ status: 'verified', issues: [], unsupportedClaims: [], weakEvidence: [], contradictions: [], qualityProblems: [], areasNeedingResearch: [] });
+        : JSON.stringify({ status: 'needs_revision', issues: ['Source-level evidence is unavailable to the AI reviewer.'], unsupportedClaims: [], weakEvidence: [], contradictions: [], qualityProblems: [], areasNeedingResearch: [] });
       return { id: `mock-${this.requests.length}`, object: 'chat.completion', created: Date.now(), model: request.model,
         choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }] };
     }
@@ -398,7 +430,7 @@ async function runTests(): Promise<TestResult> {
 
   // Research routes run with deterministic search and mocked model responses; no external network is used.
   let completedResearchTaskId = '';
-  await test('POST /research/tasks runs Qwen analysis then independent Gemma verification', async () => {
+  await test('POST /research/tasks runs Qwen analysis then Gemma aggregate quality review', async () => {
     const originalFetch = global.fetch;
     global.fetch = async () => { throw new Error('Unexpected network access in mocked research route test'); };
     let response;
@@ -434,8 +466,18 @@ async function runTests(): Promise<TestResult> {
     if (mockOpenRouter.requests[0].model !== 'qwen/qwen3.8-27b:free') throw new Error('Qwen must run first');
     if (mockOpenRouter.requests[1].model !== 'google/gemma-4-31b-it:free') throw new Error('Gemma must run second');
     const gemmaPrompt = mockOpenRouter.requests[1].messages.map(message => message.content).join('\n');
-    if (!gemmaPrompt.includes('ORIGINAL ANALYSIS') || !gemmaPrompt.includes('One fixture agency') || !gemmaPrompt.includes('Bengaluru Property Group'))
-      throw new Error('Gemma must receive Qwen analysis and original lead evidence');
+    if (!gemmaPrompt.includes('ORIGINAL ANALYSIS') || !gemmaPrompt.includes('One fixture agency') || !gemmaPrompt.includes('AI QUALITY REVIEW')) {
+      throw new Error('Gemma must receive Qwen analysis with an accurate quality-review label');
+    }
+    if (gemmaPrompt.includes('Bengaluru Property Group') || gemmaPrompt.includes('contact@example.test') ||
+      gemmaPrompt.includes('+91-8000000000') || gemmaPrompt.includes('https://example.test')) {
+      throw new Error('individual lead identity and contact details must not be sent to external AI');
+    }
+    const qwenPrompt = mockOpenRouter.requests[0].messages.map(message => message.content).join('\\n');
+    if (qwenPrompt.includes('real estate agencies') || qwenPrompt.includes('Bengaluru') ||
+      qwenPrompt.includes('Bengaluru Property Group') || qwenPrompt.includes('contact@example.test')) {
+      throw new Error('user query, location and individual lead data must not be sent to external AI');
+    }
   });
 
   await test('GET /research/tasks returns pending task records', async () => {
@@ -455,7 +497,7 @@ async function runTests(): Promise<TestResult> {
     if (task.status !== 'completed' || !task.results_json) throw new Error('completed task and results_json should be persisted');
     const results = JSON.parse(task.results_json);
     if (!results.analysis?.includes('One fixture agency')) throw new Error('Qwen analysis missing from persisted results');
-    if (results.verification?.status !== 'verified') throw new Error('Gemma verification missing from persisted results');
+    if (results.verification?.status !== 'needs_revision') throw new Error('AI quality review must not be presented as factual verification');
     if (!Array.isArray(results.leads) || results.leads[0]?.name !== 'Bengaluru Property Group') throw new Error('original lead evidence missing from persisted results');
   });
 
