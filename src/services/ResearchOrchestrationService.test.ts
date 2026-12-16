@@ -161,7 +161,7 @@ async function runTests(): Promise<void> {
 
       assert(result.status === 'needs_revision', 'AI review must never certify factual verification');
       assert(result.issues.some((issue: string) => issue.includes('cannot certify factual accuracy')), 'must explain verification limitation');
-      assert(result.issues.length === 1, 'issues should be parsed');
+      assert(result.issues.length === 2, 'parsed issues plus mandatory factual-verification limitation should be returned');
       assert(result.unsupportedClaims.length === 1, 'unsupportedClaims should be parsed');
       assert(result.weakEvidence.length === 1, 'weakEvidence should be parsed');
       assert(result.contradictions.length === 1, 'contradictions should be parsed');
