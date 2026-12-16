@@ -967,8 +967,8 @@ async function runTests(): Promise<TestResult> {
     if (!body.error.includes('required') && !body.error) throw new Error('should have error message');
   });
 
-  // Real Playwright crawler test - uses actual browser automation
-  await test('Real Playwright crawler extracts content from HTTP served HTML', async () => {
+  // Real bounded streaming crawler test - uses a local HTTP server
+  await test('Streaming crawler extracts content from HTTP served HTML', async () => {
     // Create real crawler instance with allowLocalHost for test server
     const realCrawler = new CrawlerService({ timeout: 15000, allowLocalHost: true });
 
@@ -992,15 +992,7 @@ async function runTests(): Promise<TestResult> {
     });
 
     try {
-      // Initialize and test the real crawler
-      await realCrawler.initialize();
-      console.log('Crawler config:', JSON.stringify({ allowLocalHost: realCrawler['config'].allowLocalHost }));
-      console.log('DNS Proxy started:', realCrawler['dnsProxy'] ? 'yes' : 'no');
-      if (realCrawler['dnsProxy']) {
-        console.log('Proxy port:', realCrawler['dnsProxy'].port);
-      }
       const result = await realCrawler.crawl(`http://${serverAddress}`, { timeout: 15000 });
-      console.log('Crawl result metadata:', JSON.stringify(result.metadata));
 
       if (!result.success) throw new Error(`crawl failed: ${result.error}`);
       if (!result.title) throw new Error('title should be extracted');
@@ -1012,10 +1004,6 @@ async function runTests(): Promise<TestResult> {
       if (result.metadata.linksFound < 1) throw new Error('should find at least one link');
     } finally {
       await realCrawler.close();
-      // Verify browser is properly disconnected after close
-      if (realCrawler['browser'] && realCrawler['browser'].isConnected()) {
-        throw new Error('browser should be disconnected after close()');
-      }
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
