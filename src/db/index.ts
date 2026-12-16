@@ -709,6 +709,11 @@ export class LeadDatabase {
     results_json?: string | null;
     created_at: string;
     completed_at?: string | null;
+    updated_at?: string | null;
+    started_at?: string | null;
+    lease_expires_at?: string | null;
+    attempt_count?: number;
+    last_error?: string | null;
   } | undefined {
     const stmt = this.db.prepare('SELECT * FROM research_tasks WHERE id = ?');
     return stmt.get(id);
@@ -724,6 +729,11 @@ export class LeadDatabase {
     results_json?: string | null;
     created_at: string;
     completed_at?: string | null;
+    updated_at?: string | null;
+    started_at?: string | null;
+    lease_expires_at?: string | null;
+    attempt_count?: number;
+    last_error?: string | null;
   }[] {
     const stmt = this.db.prepare(`
       SELECT * FROM research_tasks
