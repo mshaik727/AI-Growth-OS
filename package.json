@@ -2,7 +2,7 @@
   "name": "ai-growth-os",
   "version": "0.1.0",
   "description": "AI Search & Research Engine",
-  "main": "index.js",
+  "main": "dist/server.js",
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.tests.json",
     "test": "npm run test:openrouter && npm run test:research && npm run test:routes && npm run test:extractor && npm run test:db && npm run test:security && npm run test:vector",
@@ -12,7 +12,10 @@
     "test:extractor": "tsx src/services/ContentExtractor.test.ts",
     "test:db": "tsx src/db/LeadDatabase.migration.test.ts",
     "test:security": "tsx src/server.security.test.ts",
-    "test:vector": "tsx src/db/vector-search.test.ts"
+    "test:vector": "tsx src/db/vector-search.test.ts",
+    "dev": "tsx src/server.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js"
   },
   "keywords": [],
   "author": "",
