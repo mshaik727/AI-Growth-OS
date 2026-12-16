@@ -15,6 +15,8 @@ export class GeoapifyProvider implements DiscoveryProvider {
   private apiKey: string;
   private baseUrl = 'https://api.geoapify.com';
   private readonly dailyLimit = 3000;
+  private readonly now: () => Date;
+  private quotaDate: string;
   private quota: ProviderQuotaInfo = {
     dailyLimit: 3000,
     usedToday: 0,
@@ -22,9 +24,26 @@ export class GeoapifyProvider implements DiscoveryProvider {
     resetsAt: new Date(new Date().setHours(24, 0, 0, 0))
   };
 
-  constructor(apiKey?: string) {
+  constructor(apiKey?: string, now: () => Date = () => new Date()) {
     this.apiKey = apiKey || '';
+    this.now = now;
+    this.quotaDate = this.currentUtcDate();
     this.loadQuota();
+  }
+
+  private currentUtcDate(): string {
+    return this.now().toISOString().slice(0, 10);
+  }
+
+  private nextUtcReset(date: string): Date {
+    const reset = new Date(date + 'T00:00:00.000Z');
+    reset.setUTCDate(reset.getUTCDate() + 1);
+    return reset;
+  }
+
+  /** Refresh the in-memory view when the UTC daily quota window rolls over. */
+  private refreshQuota(): void {
+    if (this.currentUtcDate() !== this.quotaDate) this.loadQuota();
   }
 
   async search(query: string, options: SearchOptions = {}): Promise<DiscoveryResult[]> {
@@ -196,12 +215,14 @@ export class GeoapifyProvider implements DiscoveryProvider {
   }
 
   getQuotaInfo(): ProviderQuotaInfo {
+    this.refreshQuota();
     return { ...this.quota, resetsAt: new Date(this.quota.resetsAt) };
   }
 
   incrementUsage(endpoint = 'search', credits = 1): void {
+    this.refreshQuota();
     const amount = Math.max(1, Math.floor(credits));
-    const today = new Date().toISOString().split('T')[0];
+    const today = this.currentUtcDate();
     const reserved = getDatabase().reserveProviderUsageBudget(this.name, endpoint, today, amount, this.dailyLimit);
     if (!reserved) throw new Error('Geoapify local credit budget exhausted; no paid fallback is configured');
     this.quota.usedToday += amount;
@@ -209,14 +230,16 @@ export class GeoapifyProvider implements DiscoveryProvider {
   }
 
   private loadQuota(): void {
-    const today = new Date().toISOString().split('T')[0];
+    const today = this.currentUtcDate();
+    this.quotaDate = today;
     const usage = getDatabase().getProviderUsage(this.name, today);
     this.quota.usedToday = usage;
     this.quota.remaining = Math.max(0, this.dailyLimit - usage);
-    this.quota.resetsAt = new Date(new Date().setHours(24, 0, 0, 0));
+    this.quota.resetsAt = this.nextUtcReset(today);
   }
 
   isAvailable(): boolean {
+    this.refreshQuota();
     // Each search needs one geocoding request and one Places request.
     return Boolean(this.apiKey) && this.quota.remaining >= 2;
   }
