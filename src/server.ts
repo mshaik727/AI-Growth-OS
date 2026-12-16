@@ -4,6 +4,11 @@ import fastifyCors from '@fastify/cors';
 import { registerRoutes } from './api/routes';
 import { getDatabase } from './db';
 
+const allowedOrigins = (process.env.CORS_ALLOWED_ORIGINS || '')
+  .split(',')
+  .map(origin => origin.trim())
+  .filter(Boolean);
+
 const config = {
   PORT: process.env.PORT || 3000,
   HOST: process.env.HOST || 'localhost',
@@ -22,10 +27,14 @@ async function createServer() {
   });
 
   try {
+    // CORS is deny-by-default. Configure exact browser origins through
+    // CORS_ALLOWED_ORIGINS (comma-separated); never reflect arbitrary origins.
+    // Credentialed cross-origin requests remain disabled until an authenticated
+    // session design explicitly requires them.
     await app.register(fastifyCors, {
-      origin: true,
-      methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-      credentials: true
+      origin: allowedOrigins.length > 0 ? allowedOrigins : false,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      credentials: false,
     });
 
     await app.register(fastifyFormbody);
