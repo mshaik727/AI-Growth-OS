@@ -99,7 +99,6 @@ async function validateDnsResolution(
   return addresses;
 }
 
-/** DNS-validated HTTP request using raw http/https modules with connection-time enforcement */
 /** DNS-validated HTTP request that enforces a byte limit while streaming. */
 async function dnsValidatedHttp<T>(
   url: string,
@@ -140,9 +139,11 @@ async function dnsValidatedHttp<T>(
 
   return new Promise((resolve, reject) => {
     let settled = false;
+    let deadline: NodeJS.Timeout | undefined;
     const finishError = (error: Error, request?: http.ClientRequest) => {
       if (settled) return;
       settled = true;
+      if (deadline) clearTimeout(deadline);
       request?.destroy();
       reject(error);
     };
@@ -207,6 +208,7 @@ async function dnsValidatedHttp<T>(
       response.on('end', () => {
         if (settled) return;
         settled = true;
+        if (deadline) clearTimeout(deadline);
         resolve({
           status: response.statusCode || 0,
           headers,
@@ -216,7 +218,8 @@ async function dnsValidatedHttp<T>(
       });
     });
 
-    request.on('timeout', () => finishError(new Error('Request timeout'), request));
+    deadline = setTimeout(() => finishError(new Error('Request exceeded the total time limit'), request), options.timeout);
+    request.on('timeout', () => finishError(new Error('Request idle timeout'), request));
     request.on('error', (error: Error) => finishError(error));
     request.end();
   });
@@ -240,8 +243,8 @@ export class CrawlerService {
       userAgent: config.userAgent || 'AI-Growth-OS/1.0 (Research Crawler)',
       useFetchFallback: config.useFetchFallback ?? false,
       allowLocalHost: config.allowLocalHost ?? false,
-      maxResponseSize: Math.max(1024, Math.min(config.maxResponseSize || 2 * 1024 * 1024, 10 * 1024 * 1024)),
-      ...config
+      ...config,
+      maxResponseSize: Math.max(1024, Math.min(config.maxResponseSize || 2 * 1024 * 1024, 10 * 1024 * 1024))
     };
     this.pinnedIpMap = new Map<string, string>();
   }
