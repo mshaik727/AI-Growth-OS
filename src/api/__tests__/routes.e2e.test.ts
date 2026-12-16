@@ -209,6 +209,35 @@ async function runTests(): Promise<TestResult> {
   });
 
 
+
+  await test('Cloudflare embeddings remain disabled without explicit Workers Free-plan confirmation', async () => {
+    const gatedApp = fastify({ logger: false });
+    const originalFetch = global.fetch;
+    let providerCalled = false;
+    global.fetch = async () => {
+      providerCalled = true;
+      return new Response('{}', { status: 200 });
+    };
+    try {
+      registerRoutes(gatedApp, {
+        CLOUDFLARE_EMBEDDINGS_ENABLED: true,
+        CLOUDFLARE_WORKERS_FREE_PLAN_CONFIRMED: false,
+        CLOUDFLARE_ACCOUNT_ID: 'test-account',
+        CLOUDFLARE_API_TOKEN: 'test-token'
+      }, { registry: new ProviderRegistry() });
+      await gatedApp.inject({
+        method: 'POST',
+        url: '/leads',
+        payload: { name: 'Gate Test Dental', category: 'dentist', description: 'Public dental services' }
+      });
+      await gatedApp.inject({ method: 'GET', url: '/leads?search=dentist' });
+      if (providerCalled) throw new Error('Cloudflare must not be called without Free-plan confirmation');
+    } finally {
+      global.fetch = originalFetch;
+      await gatedApp.close();
+    }
+  });
+
   await test('opt-in semantic search sends only minimized public lead text to Cloudflare', async () => {
     const embeddingApp = fastify({ logger: false });
     const originalFetch = global.fetch;
