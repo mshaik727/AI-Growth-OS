@@ -17,7 +17,7 @@ The current evidence-based gate is [PROJECT_READINESS_STATUS.md](PROJECT_READINE
 | Source provenance | Partial runtime metadata exists; full persistent provenance/audit model remains planned |
 | Security | Local-only default and optional token guard implemented in code; CI pending; no roles or tenant isolation |
 | Testing | Regression tests added; current integration CI pending |
-| Dependency safety | 5 prior npm audit findings (4 moderate, 1 high); package-level triage pending |
+| Dependency safety | Patched transitive dependencies; `npm audit` reported 0 vulnerabilities and `npm ci` passed on the tested integration commit; rerun on final head |
 | Frontend / operations | No integrated dashboard or verified production build |
 
 ## Documentation rules
