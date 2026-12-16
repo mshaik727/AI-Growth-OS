@@ -85,6 +85,76 @@ async function runTests(): Promise<TestResult> {
   };
 
 
+
+  await test('Geoapify uses the official geocoding and Places API endpoints', async () => {
+    const originalFetch = global.fetch;
+    const requestedUrls: URL[] = [];
+    global.fetch = async (input: any) => {
+      const url = new URL(String(input));
+      requestedUrls.push(url);
+      if (url.pathname === '/v1/geocode/search') {
+        return new Response(JSON.stringify({
+          results: [{ place_id: 'place-bengaluru', lat: 12.9716, lon: 77.5946 }]
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return new Response(JSON.stringify({
+        features: [{
+          type: 'Feature',
+          properties: {
+            place_id: 'geo-dental-1',
+            name: 'Example Dental Clinic',
+            formatted: 'Example Dental Clinic, Bengaluru, India',
+            lat: 12.97,
+            lon: 77.59,
+            categories: ['healthcare.dentist'],
+            datasource: { attribution: '© OpenStreetMap contributors', license: 'Open Database License' }
+          },
+          geometry: { type: 'Point', coordinates: [77.59, 12.97] }
+        }]
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    };
+
+    try {
+      const provider = new GeoapifyProvider('test-geoapify-key');
+      const results = await provider.search('dentists in Bengaluru', {
+        location: 'Bengaluru, India',
+        category: 'dentist',
+        limit: 20
+      });
+      if (requestedUrls.length !== 2) throw new Error('expected one geocoding and one Places API request');
+      if (requestedUrls[0].pathname !== '/v1/geocode/search') throw new Error('must use official Geoapify geocoding endpoint');
+      if (requestedUrls[1].pathname !== '/v2/places') throw new Error('must use official Geoapify Places endpoint');
+      if (requestedUrls[1].searchParams.get('categories') !== 'healthcare.dentist') throw new Error('must map dentist query to official category');
+      if (requestedUrls[1].searchParams.get('filter') !== 'place:place-bengaluru') throw new Error('must constrain Places search to resolved city boundary');
+      if (results.length !== 1 || results[0].name !== 'Example Dental Clinic') throw new Error('must parse Geoapify feature into a business result');
+      if (results[0].metadata.attribution !== '© OpenStreetMap contributors') throw new Error('must preserve required source attribution');
+      if (provider.getQuotaInfo().usedToday < 2) throw new Error('must account for both external requests');
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
+  await test('Geoapify rejects unsupported categories before network access', async () => {
+    const originalFetch = global.fetch;
+    let called = false;
+    global.fetch = async () => {
+      called = true;
+      return new Response('{}', { status: 200 });
+    };
+    try {
+      const provider = new GeoapifyProvider('test-geoapify-key');
+      let rejected = false;
+      try {
+        await provider.search('unknown business category', { location: 'Bengaluru, India' });
+      } catch {
+        rejected = true;
+      }
+      if (!rejected || called) throw new Error('unsupported category must fail closed without a network request');
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
   console.log('Testing provider initialization with empty API keys...');
 
   await test('provider registry is deny-by-default even when API keys are present', async () => {
