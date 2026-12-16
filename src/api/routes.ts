@@ -204,9 +204,9 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     try {
       await processing;
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown research worker failure';
-      db.updateResearchTaskStatus(claimed.id, 'failed', undefined, message);
-      app.log.error({ taskId: claimed.id, error: message }, 'Research task worker failed');
+      const errorType = error instanceof Error ? error.name : 'UnknownError';
+      db.updateResearchTaskStatus(claimed.id, 'failed', undefined, 'Research task failed (' + errorType + ')');
+      app.log.error({ taskId: claimed.id, errorType }, 'Research task worker failed');
     } finally {
       if (researchLeaseHeartbeat) clearInterval(researchLeaseHeartbeat);
       researchLeaseHeartbeat = undefined;
