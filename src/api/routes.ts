@@ -6,6 +6,7 @@ import { CrawlerService } from '../services/CrawlerService';
 import { ContentExtractor } from '../services/ContentExtractor';
 import { OpenRouterService } from '../services/OpenRouterService';
 import { ResearchOrchestrationService, ResearchResult } from '../services/ResearchOrchestrationService';
+import { CloudflareEmbeddingService } from '../services/CloudflareEmbeddingService';
 import { Lead, LeadInput, LeadModel, normalizeLeadSource, MetadataValidationError } from '../models/Lead';
 import { createHash, randomUUID } from 'crypto';
 
@@ -14,6 +15,7 @@ export interface RouteDependencies {
   openRouterService?: OpenRouterService;
   crawler?: CrawlerService;
   extractor?: ContentExtractor;
+  embeddingService?: CloudflareEmbeddingService;
 }
 
 export function registerRoutes(app: FastifyInstance, config: any = {}, dependencies: RouteDependencies = {}) {
@@ -22,6 +24,12 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
   const crawler = dependencies.crawler || new CrawlerService();
   const extractor = dependencies.extractor || new ContentExtractor();
   const openRouterService = dependencies.openRouterService || new OpenRouterService(config.OPENROUTER_API_KEY);
+  const embeddingService = dependencies.embeddingService || new CloudflareEmbeddingService({
+    enabled: config.CLOUDFLARE_EMBEDDINGS_ENABLED === true || config.CLOUDFLARE_EMBEDDINGS_ENABLED === 'true',
+    accountId: config.CLOUDFLARE_ACCOUNT_ID,
+    apiToken: config.CLOUDFLARE_API_TOKEN,
+    dailyCharacterBudget: config.CLOUDFLARE_EMBEDDING_DAILY_CHAR_BUDGET
+  });
 
   // Provider activation is deny-by-default. An API key alone must never enable
   // a service because it may incur charges. Only explicitly approved provider
@@ -48,8 +56,17 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     const { category, search, limit = 50, offset = 0 } = request.query as any;
 
     if (search) {
-      const results = db.searchLeads(search, parseInt(limit), parseInt(offset));
-      return results;
+      const safeLimit = Math.min(100, Math.max(1, Number.parseInt(String(limit), 10) || 50));
+      const safeOffset = Math.max(0, Number.parseInt(String(offset), 10) || 0);
+      if (embeddingService.isEnabled() && isSafeSearchForEmbedding(String(search))) {
+        try {
+          const [queryVector] = await embeddingService.embed([String(search)]);
+          if (queryVector) return db.searchLeadsHybrid(String(search), queryVector, embeddingService.modelId, safeLimit);
+        } catch (error) {
+          app.log.warn({ error: error instanceof Error ? error.message : 'Embedding search unavailable' }, 'Using local FTS5 search');
+        }
+      }
+      return db.searchLeads(String(search), safeLimit, safeOffset);
     }
 
     if (category) {
@@ -135,6 +152,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
       };
 
       const savedLead = db.addLead(leadInput);
+      await embedLeadSafely(savedLead, db, embeddingService, app);
       return { id: savedLead.id, success: true, lead: savedLead };
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Unknown error';
@@ -152,6 +170,8 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
       return reply.status(404).send({ error: 'Lead not found' });
     }
 
+    const updatedLead = db.getLeadById(id);
+    if (updatedLead) await embedLeadSafely(updatedLead, db, embeddingService, app);
     return { id, success: true };
   });
 
@@ -199,7 +219,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     }
 
     try {
-      await processResearchTask(id, db, registry, openRouterService, crawler, extractor);
+      await processResearchTask(id, db, registry, openRouterService, crawler, extractor, embeddingService, app);
     } catch (error) {
       console.error('Research task processing error:', error);
     }
@@ -304,7 +324,9 @@ async function processResearchTask(
   registry: ProviderRegistry,
   openRouterService: OpenRouterService,
   crawler: CrawlerService,
-  extractor: ContentExtractor
+  extractor: ContentExtractor,
+  embeddingService?: CloudflareEmbeddingService,
+  app?: FastifyInstance
 ) {
   db.updateResearchTaskStatus(id, 'processing');
 
@@ -477,7 +499,8 @@ async function processResearchTask(
         } as Record<string, unknown>,
       };
 
-      db.addLeadWithEvidence(leadInput, buildLeadEvidence(id, result.source ?? source, result.metadata));
+      const savedLead = db.addLeadWithEvidence(leadInput, buildLeadEvidence(id, result.source ?? source, result.metadata));
+      if (embeddingService && app) await embedLeadSafely(savedLead, db, embeddingService, app);
     }
 
     // Step 5: Update task with completion status and auditable evidence summaries.
@@ -486,7 +509,7 @@ async function processResearchTask(
       analysis: researchResult?.analysis ?? null,
       verification: researchResult?.verification ?? null,
       sources: researchResult?.sources ?? Array.from(new Set(normalizedCandidates.map((lead) => lead.source).filter(Boolean))),
-      researchStatus: researchResult ? 'verified_analysis' : (quotaError ? 'quota_limited_raw_results' : 'analysis_unavailable')
+      researchStatus: researchResult ? 'ai_analysis_and_quality_review' : (quotaError ? 'quota_limited_raw_results' : 'analysis_unavailable')
     };
 
     db.updateResearchTaskStatus(id, 'completed', finalResults);
@@ -494,6 +517,40 @@ async function processResearchTask(
   } catch (error) {
     console.error('Research task error:', error);
     db.updateResearchTaskStatus(id, 'failed');
+  }
+}
+function isSafeSearchForEmbedding(query: string): boolean {
+  if (!query.trim() || query.length > 500) return false;
+  const hasEmail = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i.test(query);
+  const hasUrl = /https?:\\/\\/|www\\./i.test(query);
+  const hasPhone = /\\+?\\d[\\d\\s().-]{7,}\\d/.test(query);
+  const hasStreetAddress = /\\b\\d{1,6}\\s+[\\p{L}\\d .'-]{2,50}\\s+(street|st|road|rd|avenue|ave|lane|ln|boulevard|blvd)\\b/iu.test(query);
+  return !hasEmail && !hasUrl && !hasPhone && !hasStreetAddress;
+}
+
+function buildLeadEmbeddingText(lead: Pick<Lead, 'category' | 'description'>): string {
+  const description = String(lead.description || '')
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, ' ')
+    .replace(/https?:\\/\\/\\S+|www\\.\\S+/gi, ' ')
+    .replace(/\\+?\\d[\\d\\s().-]{7,}\\d/g, ' ')
+    .replace(/\\b\\d{1,6}\\s+[\\p{L}\\d .'-]{2,50}\\s+(street|st|road|rd|avenue|ave|lane|ln|boulevard|blvd)\\b/giu, ' ')
+    .replace(/\\s+/g, ' ')
+    .trim()
+    .slice(0, 6000);
+  const parts = [lead.category ? 'Category: ' + lead.category : '', description ? 'Description: ' + description : ''].filter(Boolean);
+  return parts.join('\\n').slice(0, 8000);
+}
+
+async function embedLeadSafely(lead: Lead, db: LeadDatabase, embeddingService: CloudflareEmbeddingService, app: FastifyInstance): Promise<void> {
+  if (!embeddingService.isEnabled()) return;
+  const text = buildLeadEmbeddingText(lead);
+  if (!text) return;
+  try {
+    const vectors = await embeddingService.embed([text]);
+    const vector = vectors[0];
+    if (vector) db.storeLeadEmbedding(lead.id, vector, embeddingService.modelId);
+  } catch (error) {
+    app.log.warn({ error: error instanceof Error ? error.message : 'Embedding unavailable' }, 'Lead embedding deferred');
   }
 }
 function normalizeEvidenceUrl(value: string): string {
