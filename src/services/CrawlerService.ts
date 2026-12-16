@@ -540,7 +540,8 @@ export class CrawlerService {
         timeout,
         userAgent: this.config.userAgent,
         method: 'GET',
-        pinnedIpMap: this.pinnedIpMap
+        pinnedIpMap: this.pinnedIpMap,
+        maxResponseSize
       });
 
       if (response.status < 200 || response.status >= 300) {
