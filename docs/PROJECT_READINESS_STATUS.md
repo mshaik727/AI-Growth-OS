@@ -4,94 +4,95 @@
 **Repository:** `mshaik727/AI-Growth-OS`  
 **Working PR:** [#4 — Phase 1 foundation and safety hardening](https://github.com/mshaik727/AI-Growth-OS/pull/4)  
 **Working branch:** `fix/phase1-safety-hardening`  
+**Latest verified source commit:** `975192cc26132c37ac28873f5c862ef43623f14e`  
 **Decision:** **PHASE 1 NOT ACCEPTED — PHASE 2 BLOCKED.**
 
-## 1. Git safety and current refs
+## 1. Git and release safety
 
-| Ref | Verified SHA | State |
-|---|---|---|
-| `main` | `0c82ede3830eee194673ba4ec329d88fbd934834` | Unchanged during this work |
-| `integration/phase1-reconciled` | `437e70c7a5d4a7a381d6090959cbb7e67bd36eaa` | PR #4 base |
-| `fix/phase1-safety-hardening` | `2c330218a4125fddf4e7c13a47b2ef55783d0ff8` | PR #4 head |
+- PR #4 is open, draft and unmerged; it targets `integration/phase1-reconciled`.
+- `main` remains at `0c82ede3830eee194673ba4ec329d88fbd934834` in the last recorded repository comparison.
+- The implementation branch is ahead of its integration base; changes remain isolated to the working branch and review PR.
+- No merge, deployment, force-push, branch deletion, destructive database operation, paid-service activation or billing change is authorized.
+- Preserve the original feature branches and the Founder’s local database.
 
-PR #4 is open, draft, and unmerged. No merge, deployment, force-push, branch deletion, or paid-service activation was performed. The original PRs and branches were preserved.
+## 2. Latest automated verification
 
-## 2. Automated validation
+**Latest source-head CI:** [run 49891208805](https://github.com/mshaik727/AI-Growth-OS/actions/runs/49891208805)  
+**Source commit:** `975192cc26132c37ac28873f5c862ef43623f14e`  
+**Result:** **PASS — both Linux and Windows jobs completed successfully.**
 
-**Latest fully green commit:** `283693bcb0934bbfcbbe3fed1b2c5b8e04777775`  
-**CI run:** [pull-request run 49887660633](https://github.com/mshaik727/AI-Growth-OS/actions/runs/49887660633). Both Linux and Windows jobs completed successfully.
-
-Both Windows and Linux jobs passed on that commit:
-- Strict lockfile dependency installation.
-- `npm audit` (zero reported vulnerabilities).
+Linux job passed:
+- Strict dependency installation from the committed lockfile.
+- Dependency security audit.
+- Playwright Chromium installation (CI dependency setup).
 - TypeScript checks for application and tests.
-- Production TypeScript build.
-- Production-server startup smoke test.
-- Full automated test suites on Linux.
-- Windows native SQLite / sqlite-vec loading and application vector-search checks.
+- Production build.
+- Production server startup smoke test.
+- Full automated test suites, including crawler streaming byte-limit regressions.
 
-The worker integration test was added in commit `2c330218a4125fddf4e7c13a47b2ef55783d0ff8`. The subsequent documentation snapshot commit `283693bcb0934bbfcbbe3fed1b2c5b8e04777775` passed both Linux and Windows CI, so the worker test and current source code are **VERIFIED BY CI**. The latest PR run completed both jobs successfully.
+Windows job passed:
+- Dependency installation.
+- TypeScript checks.
+- Production build.
+- Production server startup smoke test.
+- Native SQLite and sqlite-vec loading/vector-extension smoke test.
 
-## 3. Implemented capabilities (source reviewed; distinguish from live acceptance)
+This verifies the tested GitHub Actions environment on the recorded commit. It does not replace a clean install and end-to-end acceptance run on the Founder’s own Windows checkout or prove live external provider eligibility.
 
-| Capability | Current status | Important limits |
+## 3. Implemented capabilities and limits
+
+| Capability | Status | Limit / acceptance note |
 |---|---|---|
-| TypeScript/Fastify API and SQLite persistence | Implemented | Local single-user boundary only |
-| SQLite FTS5 search | Implemented | Keyword search; no dashboard |
-| sqlite-vec extension loaded by application DB | Implemented and Windows CI tested | Embedding model and live vector population depend on opt-in external service |
-| Persistent lead vectors and model-version mapping | Implemented | Existing records need bounded reindexing when embeddings are enabled |
-| Hybrid FTS5 + vector retrieval with RRF | Implemented and automated tests passed on prior green head | Live account/model run not performed |
-| Lead update/delete invalidates stale vector | Implemented and automated tests passed on prior green head | Latest head CI pending |
-| Durable SQLite research-task queue | Implemented | Lease, retry/recovery and worker tests exist; new worker execution test is awaiting CI |
-| Research discovery → bounded website crawl → structured-data extraction → dedupe → lead persistence | Implemented in code | Current tests are primarily deterministic/mocked; no live-provider end-to-end acceptance |
-| Manual lead review queue | Implemented | No identity/role authorization; do not expose to untrusted users |
-| Append-only evidence table | Implemented | Field-level evidence pointers, redirect chain, extractor version and security-decision audit remain incomplete |
-| Runtime request validation | Added for key lead, research, crawl, extract, provider-search and model routes | Must keep schemas synchronized with route behavior; not a complete authorization boundary |
-| CORS and non-loopback bearer-token guard | Implemented in code | Must be checked on the Founder’s actual Windows environment |
-| Production build and startup smoke test | Passed in prior green CI | Latest commit revalidation pending |
-| User-facing dashboard | Not implemented | API-only MVP would need explicit product approval |
-| Users, roles, tenant/workspace isolation | Not implemented | Network/multi-user use is blocked |
+| TypeScript/Fastify API and SQLite persistence | Implemented; CI build/start pass | Local single-user boundary only |
+| SQLite FTS5 search | Implemented | No integrated dashboard |
+| sqlite-vec extension and persistent vector mapping | Implemented; Windows CI smoke test passes | Live embedding provider remains disabled |
+| Hybrid FTS5 + vector retrieval with RRF | Implemented; automated tests exist | Live provider/model acceptance remains outstanding |
+| Durable SQLite research-task queue | Implemented; worker tests included in green CI | Full operational acceptance on Founder machine remains outstanding |
+| Discovery → bounded crawl → structured extraction → dedupe → persistence | Implemented in source | Automated tests are largely deterministic/mocked; live-provider end-to-end acceptance remains outstanding |
+| Evidence store and review queue | Implemented | Evidence completeness gaps remain (see below) |
+| Runtime validation on key API routes | Implemented | Not a substitute for complete authentication/authorization |
+| CORS and non-loopback bearer-token guard | Implemented in source | Must be verified on Founder’s Windows environment |
+| Bounded streaming crawler | Implemented; Linux regression tests pass in run 49891208805 | Server-delivered HTML only; no JavaScript rendering; redirects are not followed |
+| Production build/start | Linux and Windows CI pass on latest source commit | Founder-machine clean-start still required |
+| User-facing dashboard | Not implemented | Requires product decision: dashboard or API-only MVP |
+| Users, roles and tenant/workspace isolation | Not implemented | Do not expose as a multi-user/network service |
 
-## 4. Zero-cost service gates
+## 4. Zero-cost provider gates
 
 ### Geoapify Places
-- Provider registration requires both an explicit provider allowlist entry and `GEOAPIFY_FREE_PLAN_CONFIRMED=true`, as well as an API key.
-- The local application budget is 3,000 credits/day and reservations are persisted and atomic.
-- Geoapify's official pricing page currently states 3,000 credits/day on Free, no credit card required, up to 5 requests/second, and required Geoapify/data-source attribution. Its FAQ says Free can be used commercially within plan limits. It also describes quota limits as soft and reserves the right to contact users about upgrades if usage consistently exceeds quota.
-- This does **not** authorize an upgrade. Do not switch the account to a paid plan. Keep the provider disabled until the Founder confirms the account is on the Free plan and attribution is displayed.
-- References: [Geoapify pricing](https://www.geoapify.com/pricing/), [Places API pricing details](https://apidocs.geoapify.com/docs/places/places).
+- Provider registration requires an explicit allowlist, API key and `GEOAPIFY_FREE_PLAN_CONFIRMED=true`.
+- Local application credit reservations are persistent and atomic, but are not proof of provider-side free-plan status.
+- Provider remains disabled until the Founder verifies the account is on the Free plan, confirms current terms/limits, and confirms required attribution is displayed.
+- Do not upgrade, add billing details or allow paid usage.
 
 ### Cloudflare Workers AI embeddings
 - Embeddings are disabled by default and require both `CLOUDFLARE_EMBEDDINGS_ENABLED=true` and `CLOUDFLARE_WORKERS_FREE_PLAN_CONFIRMED=true`.
-- Local character-budget reservation is an application guard, **not** a guarantee that provider neuron usage remains within the Free allocation.
-- Cloudflare's official pricing documentation currently states 10,000 Neurons/day on Workers Free; usage beyond that requires Workers Paid and is priced at $0.011 per 1,000 Neurons. A Paid Workers account can incur charges beyond the included free allocation.
-- Do not enable this integration until the account plan and model's free eligibility are verified. Never upgrade or add billing details to enable it.
-- Reference: [Cloudflare Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/).
+- Local character reservations are application-side safeguards, not proof of actual provider neuron consumption or account eligibility.
+- Keep disabled until the account plan, selected model eligibility and real usage accounting are verified without adding billing or upgrading.
 
-### General policy
-- A `:free` model name or an application-side flag is not proof of free service terms.
-- No automatic paid fallback is configured or permitted.
-- When the verified free quota is exhausted, requests must stop/fail; no plan upgrade or paid substitution.
-- Do not send individual lead names, emails, phone numbers, websites, street addresses, coordinates or raw metadata to external embedding/research models. Query/location text is also withheld from the research-model prompts.
+### General zero-cost rules
+- A model name ending in `:free` or an application flag is not evidence of free service terms.
+- No paid fallback or automatic upgrade is permitted.
+- Stop when verified free capacity is exhausted.
+- Do not send individual lead identities/contact details or raw private lead records to external models.
 
-## 5. Remaining Phase 1 blockers
+## 5. Remaining Phase 1 acceptance blockers
 
-1. **Latest CI:** complete and inspect run 49887446513 for commit `2c330218...`; fix any failures before proceeding.
-2. **Crawler memory safety:** the fetch implementation currently accumulates the response before checking its configured size; the Playwright path checks rendered HTML after navigation. Enforce response-size limits during streaming/at the network boundary, including browser navigation, before calling the crawler hardened.
-3. **Live zero-cost provider acceptance:** verify Geoapify account is Free, test bounded Bengaluru public-data queries, validate returned fields/attribution and observed credit consumption. Keep disabled until then.
-4. **Live embeddings acceptance:** verify Cloudflare account remains Workers Free and selected model eligibility; measure actual neuron usage; demonstrate hard stop at free allocation. Keep disabled until then.
-5. **Reindex acceptance:** test bounded reindex on a copy/test DB, including interruption/restart, quota exhaustion, and no duplicate/stale vectors.
-6. **Evidence completeness:** add redirect chain, per-field evidence pointers, extractor/version identifiers, and crawler security decisions.
-7. **API hardening:** review all endpoints for complete runtime schemas, request-size limits, authentication coverage and consistent error handling.
-8. **Windows founder-machine acceptance:** clean install/build/start and end-to-end API tests on the actual Windows checkout; preserve existing local database and working tree.
-9. **Product acceptance:** provide a minimal dashboard or obtain explicit approval for an API-only Phase 1 product.
-10. **Documentation reconciliation:** compare architecture, model and integration documents against this exact branch and mark unverified claims.
-11. **Release governance:** no merge to `main`, deployment, paid activation, billing changes or destructive database operation without the required explicit approval.
+1. **Live Geoapify acceptance:** Founder must verify the Free account in the provider dashboard. Then run a tightly bounded public-data query, inspect result quality, attribution and actual credit consumption. Keep provider disabled until verified.
+2. **Live embedding acceptance:** Founder must verify Workers Free status and model eligibility. Then measure actual neuron usage and demonstrate hard-stop behavior without paid billing. Keep embeddings disabled until verified.
+3. **Reindex acceptance:** Run bounded embedding reindex on a disposable test database; test interruption/restart, quota exhaustion, idempotency, and stale/duplicate vector handling.
+4. **Evidence completeness:** Add and test redirect-chain representation (if redirects are later supported), per-field evidence pointers, extractor/version identifiers, and explicit crawler security-decision audit records. Do not weaken the current no-redirect policy to implement evidence.
+5. **API security review:** Complete endpoint-by-endpoint runtime-schema, request-size, authentication, error-handling and authorization review. User/role/tenant isolation is absent; maintain local-only/single-user operation until designed and tested.
+6. **Founder Windows acceptance:** On the actual project checkout, verify the working tree and database first; then perform clean dependency install, build, startup and end-to-end API checks without overwriting or migrating the protected original database.
+7. **Product acceptance:** Founder decision required on a minimal dashboard versus an API-only Phase 1 MVP. No dashboard has been implemented.
+8. **Documentation reconciliation:** Audit all architecture, model, provider and integration documents against the exact source commit; mark unsupported claims as unverified and align all status documents.
+9. **Final acceptance review:** Re-run all gates and produce a signed-off evidence matrix before considering Phase 1 complete.
 
-## 6. Phase decision
+## 6. Phase and release decision
 
-**Phase 1: IN PROGRESS — NOT ACCEPTED.**  
-**Phase 2 (Lead Generation): BLOCKED until Phase 1 acceptance.**  
-**Merge to main / deployment / paid services: NOT AUTHORIZED.**
+- **Phase 1:** IN PROGRESS — NOT ACCEPTED.
+- **Phase 2 (Lead Generation):** BLOCKED until Phase 1 is accepted.
+- **Merge to `main`, deployment, public exposure, paid services, billing changes and destructive database operations:** NOT AUTHORIZED.
+- CI success is necessary but not sufficient for Phase 1 acceptance.
 
-This is a remote GitHub source and CI review. It does not update or prove the state of the Founder’s local Windows checkout or local database.
+This report describes the remote GitHub branch and its CI evidence. It does not assert access to, or a successful test of, the Founder’s local Windows checkout, provider accounts or local database.
