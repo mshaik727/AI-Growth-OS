@@ -82,30 +82,31 @@ export class GeoapifyProvider implements DiscoveryProvider {
   }
 
   private resolveCategory(query: string, requestedCategory?: string): string {
-    const value = `${requestedCategory || ''} ${query || ''}`.toLowerCase().replace(/[_-]+/g, ' ');
+    const value = (requestedCategory || '') + ' ' + (query || '');
+    const normalized = value.toLowerCase().replace(/[_-]+/g, ' ');
     const mappings: Array<[RegExp, string]> = [
-      [/\\b(dentist|dentists|dental|dental clinic|dental clinics)\\b/, 'healthcare.dentist'],
-      [/\\b(pharmacy|pharmacies|chemist|chemists)\\b/, 'healthcare.pharmacy'],
-      [/\\b(hospital|hospitals)\\b/, 'healthcare.hospital'],
-      [/\\b(clinic|clinics|medical clinic|medical clinics)\\b/, 'healthcare.clinic_or_praxis'],
-      [/\\b(doctor|doctors|physician|physicians)\\b/, 'healthcare.clinic_or_praxis'],
-      [/\\b(restaurant|restaurants)\\b/, 'catering.restaurant'],
-      [/\\b(cafe|cafes|coffee shop|coffee shops)\\b/, 'catering.cafe'],
-      [/\\b(hotel|hotels)\\b/, 'accommodation.hotel'],
-      [/\\b(school|schools)\\b/, 'education.school'],
-      [/\\b(accountant|accountants|accounting firm|accounting firms)\\b/, 'office.accountant'],
-      [/\\b(lawyer|lawyers|law firm|law firms|attorney|attorneys)\\b/, 'office.lawyer'],
-      [/\\b(real estate agent|real estate agents|realtor|realtors)\\b/, 'office.estate_agent'],
-      [/\\b(salon|beauty salon|hair salon|hair salons)\\b/, 'service.beauty.hairdresser'],
-      [/\\b(veterinary|vet|vets|veterinarian|veterinarians)\\b/, 'pet.veterinary'],
-      [/\\b(auto repair|car repair|mechanic|mechanics)\\b/, 'service.vehicle.repair']
+      [/\b(dentist|dentists|dental|dental clinic|dental clinics)\b/, 'healthcare.dentist'],
+      [/\b(pharmacy|pharmacies|chemist|chemists)\b/, 'healthcare.pharmacy'],
+      [/\b(hospital|hospitals)\b/, 'healthcare.hospital'],
+      [/\b(clinic|clinics|medical clinic|medical clinics)\b/, 'healthcare.clinic_or_praxis'],
+      [/\b(doctor|doctors|physician|physicians)\b/, 'healthcare.clinic_or_praxis'],
+      [/\b(restaurant|restaurants)\b/, 'catering.restaurant'],
+      [/\b(cafe|cafes|coffee shop|coffee shops)\b/, 'catering.cafe'],
+      [/\b(hotel|hotels)\b/, 'accommodation.hotel'],
+      [/\b(school|schools)\b/, 'education.school'],
+      [/\b(accountant|accountants|accounting firm|accounting firms)\b/, 'office.accountant'],
+      [/\b(lawyer|lawyers|law firm|law firms|attorney|attorneys)\b/, 'office.lawyer'],
+      [/\b(real estate agent|real estate agents|realtor|realtors)\b/, 'office.estate_agent'],
+      [/\b(salon|beauty salon|hair salon|hair salons)\b/, 'service.beauty.hairdresser'],
+      [/\b(veterinary|vet|vets|veterinarian|veterinarians)\b/, 'pet.veterinary'],
+      [/\b(auto repair|car repair|mechanic|mechanics)\b/, 'service.vehicle.repair']
     ];
     for (const [pattern, category] of mappings) {
-      if (pattern.test(value)) return category;
+      if (pattern.test(normalized)) return category;
     }
 
     const explicit = requestedCategory?.trim().toLowerCase();
-    if (explicit && /^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)*$/.test(explicit)) {
+    if (explicit && /^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*$/.test(explicit)) {
       return explicit;
     }
     throw new Error('Unsupported Geoapify business category. Provide a supported category such as dentist, clinic, restaurant or hotel.');
