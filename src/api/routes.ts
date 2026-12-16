@@ -521,24 +521,24 @@ async function processResearchTask(
 }
 function isSafeSearchForEmbedding(query: string): boolean {
   if (!query.trim() || query.length > 500) return false;
-  const hasEmail = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/i.test(query);
-  const hasUrl = /https?:\\/\\/|www\\./i.test(query);
-  const hasPhone = /\\+?\\d[\\d\\s().-]{7,}\\d/.test(query);
-  const hasStreetAddress = /\\b\\d{1,6}\\s+[\\p{L}\\d .'-]{2,50}\\s+(street|st|road|rd|avenue|ave|lane|ln|boulevard|blvd)\\b/iu.test(query);
+  const hasEmail = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(query);
+  const hasUrl = /https?:\/\/|www\./i.test(query);
+  const hasPhone = /\+?\d[\d\s().-]{7,}\d/.test(query);
+  const hasStreetAddress = /\b\d{1,6}\s+[\p{L}\d .'-]{2,50}\s+(street|st|road|rd|avenue|ave|lane|ln|boulevard|blvd)\b/iu.test(query);
   return !hasEmail && !hasUrl && !hasPhone && !hasStreetAddress;
 }
 
 function buildLeadEmbeddingText(lead: Pick<Lead, 'category' | 'description'>): string {
   const description = String(lead.description || '')
-    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, ' ')
-    .replace(/https?:\\/\\/\\S+|www\\.\\S+/gi, ' ')
-    .replace(/\\+?\\d[\\d\\s().-]{7,}\\d/g, ' ')
-    .replace(/\\b\\d{1,6}\\s+[\\p{L}\\d .'-]{2,50}\\s+(street|st|road|rd|avenue|ave|lane|ln|boulevard|blvd)\\b/giu, ' ')
-    .replace(/\\s+/g, ' ')
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, ' ')
+    .replace(/https?:\/\/\S+|www\.\S+/gi, ' ')
+    .replace(/\+?\d[\d\s().-]{7,}\d/g, ' ')
+    .replace(/\b\d{1,6}\s+[\p{L}\d .'-]{2,50}\s+(street|st|road|rd|avenue|ave|lane|ln|boulevard|blvd)\b/giu, ' ')
+    .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 6000);
   const parts = [lead.category ? 'Category: ' + lead.category : '', description ? 'Description: ' + description : ''].filter(Boolean);
-  return parts.join('\\n').slice(0, 8000);
+  return parts.join('\n').slice(0, 8000);
 }
 
 async function embedLeadSafely(lead: Lead, db: LeadDatabase, embeddingService: CloudflareEmbeddingService, app: FastifyInstance): Promise<void> {
@@ -550,9 +550,11 @@ async function embedLeadSafely(lead: Lead, db: LeadDatabase, embeddingService: C
     const vector = vectors[0];
     if (vector) db.storeLeadEmbedding(lead.id, vector, embeddingService.modelId);
   } catch (error) {
+    // Never log lead text or contact data. FTS5 remains the local fallback.
     app.log.warn({ error: error instanceof Error ? error.message : 'Embedding unavailable' }, 'Lead embedding deferred');
   }
 }
+
 function normalizeEvidenceUrl(value: string): string {
   try {
     const url = new URL(value);
