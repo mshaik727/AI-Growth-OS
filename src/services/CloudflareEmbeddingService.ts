@@ -29,8 +29,8 @@ export class CloudflareEmbeddingService {
     this.accountId = config.accountId || '';
     this.apiToken = config.apiToken || '';
     this.dailyCharacterBudget = Math.max(1, Math.min(
-      5_000_000,
-      Math.floor(config.dailyCharacterBudget || 5_000_000)
+      3_000_000,
+      Math.floor(config.dailyCharacterBudget || 3_000_000)
     ));
   }
 
