@@ -2,6 +2,7 @@ import fastify from 'fastify';
 import { getDatabase, setTestDatabase, resetDatabase } from '../../db';
 import { registerRoutes } from '../routes';
 import { OpenRouterService, OpenRouterMessage, OpenRouterRequest, OpenRouterResponse } from '../../services/OpenRouterService';
+import { CloudflareEmbeddingService } from '../../services/CloudflareEmbeddingService';
 import { ProviderRegistry, DiscoveryResult } from '../../providers';
 import { CrawlerService, CrawlResult } from '../../services/CrawlerService';
 import { GooglePlacesProvider } from '../../providers/GooglePlacesProvider';
@@ -153,6 +154,68 @@ async function runTests(): Promise<TestResult> {
       if (!rejected || called) throw new Error('unsupported category must fail closed without a network request');
     } finally {
       global.fetch = originalFetch;
+    }
+  });
+
+
+  await test('opt-in semantic search sends only minimized public lead text to Cloudflare', async () => {
+    const embeddingApp = fastify({ logger: false });
+    const originalFetch = global.fetch;
+    const outboundTexts: string[][] = [];
+    global.fetch = async (_input: any, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body || '{}'));
+      outboundTexts.push(body.text);
+      const vector = new Array(1024).fill(0);
+      vector[0] = 1;
+      return new Response(JSON.stringify({
+        success: true,
+        result: { shape: [body.text.length, 1024], data: body.text.map(() => vector), pooling: 'mean' }
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    };
+    try {
+      const embeddingService = new CloudflareEmbeddingService({
+        enabled: true,
+        accountId: 'test-account',
+        apiToken: 'test-token',
+        dailyCharacterBudget: 100000
+      });
+      registerRoutes(embeddingApp, {
+        CLOUDFLARE_EMBEDDINGS_ENABLED: true,
+        CLOUDFLARE_ACCOUNT_ID: 'test-account',
+        CLOUDFLARE_API_TOKEN: 'test-token',
+        CLOUDFLARE_EMBEDDING_DAILY_CHAR_BUDGET: 100000
+      }, { registry: new ProviderRegistry(), embeddingService });
+
+      const created = await embeddingApp.inject({
+        method: 'POST',
+        url: '/leads',
+        payload: {
+          name: 'Private Dental Clinic Name',
+          email: 'owner@example.test',
+          phone: '+91 9876543210',
+          website: 'https://private.example.test',
+          address: '123 Main Street, Bengaluru',
+          category: 'dentist',
+          description: 'Family dental care. Contact owner@example.test or +91 9876543210. Visit https://private.example.test at 123 Main Street.'
+        }
+      });
+      if (created.statusCode !== 200) throw new Error('lead creation should succeed');
+      const firstOutbound = outboundTexts[0]?.[0] || '';
+      if (!firstOutbound.includes('Category: dentist')) throw new Error('category should be embedded');
+      for (const sensitive of ['Private Dental Clinic Name', 'owner@example.test', '+91 9876543210', 'private.example.test', '123 Main Street']) {
+        if (firstOutbound.includes(sensitive)) throw new Error('sensitive lead field leaked into embedding request: ' + sensitive);
+      }
+
+      const search = await embeddingApp.inject({ method: 'GET', url: '/leads?search=dentist' });
+      if (search.statusCode !== 200) throw new Error('hybrid search should succeed');
+      const found = JSON.parse(search.body);
+      if (!Array.isArray(found) || found.length !== 1) throw new Error('semantic search should find the embedded lead');
+      if (outboundTexts.length !== 2 || outboundTexts[1][0] !== 'dentist') {
+        throw new Error('safe search query should be embedded for hybrid retrieval');
+      }
+    } finally {
+      global.fetch = originalFetch;
+      await embeddingApp.close();
     }
   });
 
