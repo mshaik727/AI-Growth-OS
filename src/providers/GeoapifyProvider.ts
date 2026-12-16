@@ -28,57 +28,64 @@ export class GeoapifyProvider implements DiscoveryProvider {
   }
 
   async search(query: string, options: SearchOptions = {}): Promise<DiscoveryResult[]> {
-    if (!this.apiKey) {
-      throw new Error('Geoapify API key not configured');
-    }
-    if (!options.location?.trim()) {
-      throw new Error('Geoapify Places search requires a location');
-    }
-    if (!this.isAvailable()) {
-      throw new Error('Geoapify local request budget exhausted');
-    }
+    if (!this.apiKey) throw new Error('Geoapify API key not configured');
+    if (!options.location?.trim()) throw new Error('Geoapify Places search requires a location');
+    if (!this.isAvailable()) throw new Error('Geoapify local credit budget exhausted');
 
     const category = this.resolveCategory(query, options.category);
-    const geocodeUrl = new URL(`${this.baseUrl}/v1/geocode/search`);
+    const geocodeUrl = new URL(this.baseUrl + '/v1/geocode/search');
     geocodeUrl.searchParams.set('text', options.location.trim());
     geocodeUrl.searchParams.set('format', 'json');
     geocodeUrl.searchParams.set('limit', '1');
     geocodeUrl.searchParams.set('apiKey', this.apiKey);
     if (options.language) geocodeUrl.searchParams.set('lang', options.language);
 
-    // Reserve a local request unit before contacting the provider. The
-    // provider's dashboard remains the authoritative quota source.
-    this.incrementUsage('geocoding');
+    // Geoapify geocoding costs one credit. Reserve locally before the call.
+    this.incrementUsage('geocoding', 1);
     const geocodeResponse = await fetch(geocodeUrl.toString());
-    if (!geocodeResponse.ok) {
-      throw new Error(`Geoapify geocoding error: HTTP ${geocodeResponse.status}`);
-    }
+    if (!geocodeResponse.ok) throw new Error('Geoapify geocoding error: HTTP ' + geocodeResponse.status);
     const geocodeData = await geocodeResponse.json() as any;
     const place = Array.isArray(geocodeData.results) ? geocodeData.results[0] : undefined;
-    if (!place?.place_id) {
-      throw new Error('Geoapify could not resolve the requested search location');
+    if (!place?.place_id) throw new Error('Geoapify could not resolve the requested search location');
+
+    const targetLimit = Math.min(2500, Math.max(1, Math.floor(options.limit || 20)));
+    const startOffset = Math.max(0, Math.floor(options.offset || 0));
+    const results: DiscoveryResult[] = [];
+    let pageOffset = startOffset;
+
+    while (results.length < targetLimit) {
+      const pageLimit = Math.min(500, targetLimit - results.length);
+      const reservedCredits = Math.ceil(pageLimit / 20);
+      if (this.quota.remaining < reservedCredits) {
+        if (results.length === 0) throw new Error('Geoapify local credit budget exhausted before Places lookup');
+        break;
+      }
+
+      const placesUrl = new URL(this.baseUrl + '/v2/places');
+      placesUrl.searchParams.set('categories', category);
+      placesUrl.searchParams.set('filter', 'place:' + place.place_id);
+      placesUrl.searchParams.set('limit', String(pageLimit));
+      placesUrl.searchParams.set('offset', String(pageOffset));
+      placesUrl.searchParams.set('apiKey', this.apiKey);
+      if (options.language) placesUrl.searchParams.set('lang', options.language);
+
+      // Places costs one credit per 20 returned records. Reserve against the
+      // maximum page size before sending; over-counting is intentional and safe.
+      this.incrementUsage('places', reservedCredits);
+      const placesResponse = await fetch(placesUrl.toString());
+      if (!placesResponse.ok) throw new Error('Geoapify Places API error: HTTP ' + placesResponse.status);
+      const placesData = await placesResponse.json() as any;
+      const features = Array.isArray(placesData.features) ? placesData.features : [];
+      results.push(...this.parseResults(features, category));
+      pageOffset += features.length;
+      if (features.length < pageLimit || features.length === 0) break;
+      if (results.length < targetLimit) {
+        // Stay below Geoapify Free plan's published 5 requests/second ceiling.
+        await new Promise(resolve => setTimeout(resolve, 250));
+      }
     }
 
-    if (this.quota.remaining <= 0) {
-      throw new Error('Geoapify local request budget exhausted before Places lookup');
-    }
-
-    const placesUrl = new URL(`${this.baseUrl}/v2/places`);
-    placesUrl.searchParams.set('categories', category);
-    placesUrl.searchParams.set('filter', `place:${place.place_id}`);
-    // Geoapify charges one Places credit per 20 returned places. Keep this
-    // adapter at 20 per request until multi-page credit accounting is tested.
-    placesUrl.searchParams.set('limit', String(Math.min(20, Math.max(1, Math.floor(options.limit || 20)))));
-    placesUrl.searchParams.set('apiKey', this.apiKey);
-    if (options.language) placesUrl.searchParams.set('lang', options.language);
-
-    this.incrementUsage('places');
-    const placesResponse = await fetch(placesUrl.toString());
-    if (!placesResponse.ok) {
-      throw new Error(`Geoapify Places API error: HTTP ${placesResponse.status}`);
-    }
-    const placesData = await placesResponse.json() as any;
-    return this.parseResults(Array.isArray(placesData.features) ? placesData.features : [], category);
+    return results.slice(0, targetLimit);
   }
 
   private resolveCategory(query: string, requestedCategory?: string): string {
@@ -149,10 +156,11 @@ export class GeoapifyProvider implements DiscoveryProvider {
     return { ...this.quota, resetsAt: new Date(this.quota.resetsAt) };
   }
 
-  incrementUsage(endpoint = 'search'): void {
-    this.quota.usedToday++;
+  incrementUsage(endpoint = 'search', credits = 1): void {
+    const amount = Math.max(1, Math.floor(credits));
+    this.quota.usedToday += amount;
     this.quota.remaining = Math.max(0, this.dailyLimit - this.quota.usedToday);
-    getDatabase().incrementProviderUsage(this.name, endpoint);
+    getDatabase().incrementProviderUsage(this.name, endpoint, undefined, amount);
   }
 
   private loadQuota(): void {
