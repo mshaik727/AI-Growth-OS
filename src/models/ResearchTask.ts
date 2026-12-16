@@ -10,6 +10,10 @@ export interface ResearchTask {
   results?: Lead[];
   createdAt: Date;
   completedAt?: Date;
+  startedAt?: Date;
+  leaseExpiresAt?: Date;
+  attemptCount?: number;
+  lastError?: string;
 }
 
 export interface Lead {
@@ -52,6 +56,10 @@ export class ResearchTaskModel {
       results: row.results_json ? JSON.parse(row.results_json) : undefined,
       createdAt: new Date(row.created_at),
       completedAt: row.completed_at ? new Date(row.completed_at) : undefined,
+      startedAt: row.started_at ? new Date(row.started_at) : undefined,
+      leaseExpiresAt: row.lease_expires_at ? new Date(row.lease_expires_at) : undefined,
+      attemptCount: Number(row.attempt_count || 0),
+      lastError: row.last_error || undefined,
     };
   }
 
@@ -67,6 +75,11 @@ export class ResearchTaskModel {
       results_json: null,
       created_at: now,
       completed_at: null,
+      updated_at: now,
+      started_at: null,
+      lease_expires_at: null,
+      attempt_count: 0,
+      last_error: null,
     };
   }
 }
