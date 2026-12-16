@@ -61,7 +61,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
       if (embeddingService.isEnabled() && isSafeSearchForEmbedding(String(search))) {
         try {
           const [queryVector] = await embeddingService.embed([String(search)]);
-          if (queryVector) return db.searchLeadsHybrid(String(search), queryVector, embeddingService.modelId, safeLimit);
+          if (queryVector) return db.searchLeadsHybrid(String(search), queryVector, embeddingService.modelId, safeLimit, safeOffset);
         } catch (error) {
           app.log.warn({ error: error instanceof Error ? error.message : 'Embedding search unavailable' }, 'Using local FTS5 search');
         }
