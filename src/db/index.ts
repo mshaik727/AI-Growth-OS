@@ -92,6 +92,12 @@ export class LeadDatabase {
       );
       CREATE INDEX IF NOT EXISTS idx_lead_evidence_lead_fetched
         ON lead_evidence(lead_id, fetched_at);
+      CREATE TRIGGER IF NOT EXISTS trg_lead_evidence_immutable_update
+        BEFORE UPDATE ON lead_evidence
+        BEGIN SELECT RAISE(ABORT, 'lead_evidence is append-only'); END;
+      CREATE TRIGGER IF NOT EXISTS trg_lead_evidence_immutable_delete
+        BEFORE DELETE ON lead_evidence
+        BEGIN SELECT RAISE(ABORT, 'lead_evidence is append-only'); END;
 
       CREATE TABLE IF NOT EXISTS provider_quotas (
         provider TEXT PRIMARY KEY,
