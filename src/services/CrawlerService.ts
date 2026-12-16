@@ -331,7 +331,8 @@ export class CrawlerService {
 
   private async crawlWithFetch(url: string, options: CrawlConfig = {}): Promise<CrawlResult> {
     const startTime = Date.now();
-    const timeout = options.timeout || this.config.timeout || 30000;
+    const requestedTimeout = options.timeout || this.config.timeout || 30000;
+    const timeout = Math.max(1000, Math.min(requestedTimeout, 120000));
     const configuredLimit = this.config.maxResponseSize || 2 * 1024 * 1024;
     const requestedLimit = options.maxResponseSize || configuredLimit;
     const maxResponseSize = Math.max(1024, Math.min(configuredLimit, requestedLimit, 10 * 1024 * 1024));
@@ -465,11 +466,14 @@ export class CrawlerService {
 
   async crawlMultiple(urls: string[], options: CrawlConfig = {}): Promise<CrawlResult[]> {
     const results: CrawlResult[] = [];
-    const batchSize = options.batchSize || 5;
-    const delay = options.delay || 1000;
+    const configuredMaxPages = this.config.maxPages || 50;
+    const maxPages = Math.max(1, Math.min(configuredMaxPages, 100));
+    const boundedUrls = urls.slice(0, maxPages);
+    const batchSize = Math.max(1, Math.min(Math.floor(options.batchSize || 5), 5));
+    const delay = Math.max(0, Math.min(Math.floor(options.delay ?? 1000), 5000));
 
-    for (let i = 0; i < urls.length; i += batchSize) {
-      const batch = urls.slice(i, i + batchSize);
+    for (let i = 0; i < boundedUrls.length; i += batchSize) {
+      const batch = boundedUrls.slice(i, i + batchSize);
       const batchResults = await Promise.allSettled(
         batch.map(url => this.crawl(url, options))
       );
@@ -480,7 +484,7 @@ export class CrawlerService {
         }
       }
 
-      if (i + batchSize < urls.length) {
+      if (i + batchSize < boundedUrls.length) {
         await new Promise(resolve => setTimeout(resolve, delay));
       }
     }
