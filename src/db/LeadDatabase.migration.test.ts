@@ -55,6 +55,27 @@ try {
   assert.equal(database.deleteLead('internalidtoken'), true);
   assert.equal(database.searchLeads('Renamed').some(lead => lead.id === 'internalidtoken'), false);
 
+  const evidenceLead = database.addLeadWithEvidence(
+    { name: 'Evidence Clinic', category: 'dental', source: 'manual' },
+    {
+      taskId: 'evidence-task-1',
+      provider: 'test-provider',
+      discoveryUrl: 'https://example.test',
+      fetchedUrl: 'https://example.test/about',
+      fetchedAt: '2026-12-16T00:00:00.000Z',
+      crawlSuccess: true,
+      pageTitle: 'Evidence Clinic',
+      contentSha256: 'a'.repeat(64),
+      structuredEntities: [{ type: 'LocalBusiness', name: 'Evidence Clinic' }],
+    }
+  );
+  const evidenceRows = database.getLeadEvidenceByLeadId(evidenceLead.id);
+  assert.equal(evidenceRows.length, 1);
+  assert.equal(evidenceRows[0].taskId, 'evidence-task-1');
+  assert.equal(evidenceRows[0].contentSha256, 'a'.repeat(64));
+  assert.throws(() => inspect.prepare('UPDATE lead_evidence SET provider = ? WHERE id = ?').run('tampered', evidenceRows[0].id), /append-only/);
+  assert.throws(() => inspect.prepare('DELETE FROM lead_evidence WHERE id = ?').run(evidenceRows[0].id), /append-only/);
+
   const newlyAdded = database.addLead({
     name: 'Atomic Search Clinic',
     category: 'dental',
