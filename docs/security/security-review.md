@@ -1,268 +1,42 @@
+> **CURRENT SECURITY STATUS — LIMITED MVP PROTECTION, NOT PRODUCTION APPROVAL.**  
+> The API now refuses non-loopback binding unless `API_ACCESS_TOKEN` is configured, and enforces a constant-time Bearer-token comparison when configured. Default `HOST=localhost` keeps the single-user MVP local to the machine. This is not a substitute for user identity, roles, workspace/tenant isolation, CSRF protection, secret rotation, or a production security review. Do not expose the service to untrusted users. CORS is not authentication.
+>
+> The detailed notes below are historical implementation notes. They are not a current independent penetration test or a blanket compliance certification. Refer to [the current readiness gate](../PROJECT_READINESS_STATUS.md).
+
 # Security Review
 
-## Review Date
-
-**Date:** 2026-12-15  
-**Reviewer:** AI Growth OS Security Team  
-**Status:** COMPLETED
-
-## Executive Summary
-
-The security architecture has been reviewed and validated. Key findings:
-
-| Area | Status | Notes |
-|------|--------|-------|
-| SSRF Protection | ✅ COMPLIANT | Connection-time DNS validation implemented |
-| API Key Handling | ✅ COMPLIANT | Environment variables, never logged |
-| Data Protection | ✅ COMPLIANT | Database isolation, no secrets in code |
-| Input Validation | ✅ COMPLIANT | IP validation, port restrictions |
-| Zero-Paid-API | ✅ COMPLIANT | No paid fallbacks implemented |
-
-## Detailed Review Findings
-
-### 1. DNS-Validating Proxy (CRITICAL)
-
-**File:** `src/services/DnsProxy.ts`
-
-#### Finding: Connection-Time DNS Validation
-**Status:** ✅ VERIFIED
-
-The implementation correctly performs DNS resolution and IP validation immediately before socket creation:
-
-```typescript
-// Correct flow:
-const addresses = await resolveAllAddresses(hostname);
-for (const addr of addresses) {
-  if (!isPublicIp(addr)) throw new Error('Private IP');
-}
-net.connect({ host: validatedAddress });  // Connect immediately
-```
-
-**Evidence:** Test suite includes 12 SSRF/DNS rebinding tests covering:
-- Private IP blocking (10.x, 192.168.x, 127.x, 169.254.x)
-- DNS rebinding simulation
-- IPv6 validation
-- Timeout handling
-
-#### Finding: IP Classification using ipaddr.js
-**Status:** ✅ VERIFIED
-
-The `ipaddr.js` library is correctly used for IP classification instead of regex:
-
-```typescript
-function isPublicIp(ip: string): boolean {
-  const parsed = ipaddr.parse(ip);
-  return parsed.range() === 'unicast';
-}
-```
-
-**Evidence:** All test cases pass with accurate IP classification.
-
-#### Finding: IPv6 Support
-**Status:** ✅ VERIFIED
-
-The implementation properly handles IPv6 addresses, including bracket notation:
-
-```typescript
-if (hostname.startsWith('[') && hostname.endsWith(']')) {
-  hostname = hostname.slice(1, -1);  // Strip brackets for parsing
-}
-```
-
-### 2. Input Validation
-
-#### Finding: URL Validation
-**Status:** ✅ VERIFIED
-
-All URLs undergo validation:
-
-```typescript
-const parsed = new URL(url);
-validateProtocol(parsed.protocol);
-validateHostname(parsed.hostname);
-```
-
-#### Finding: Port Restriction
-**Status:** ✅ VERIFIED
-
-Dangerous ports (SMTP, IMAP, etc.) are blocked:
-
-```typescript
-const deniedPorts = new Set([25, 465, 587, 110, 995, 143, 993]);
-if (deniedPorts.has(port)) throw new Error('Port not allowed');
-```
-
-### 3. API Key Management
-
-#### Finding: No Secrets in Code
-**Status:** ✅ VERIFIED
-
-**Evidence:**
-- `grep -r "apiKey\|API_KEY" src/` returns no hardcoded values
-- All keys loaded from `process.env`
-- Keys never included in error messages
-
-#### Finding: Environment Configuration
-**Status:** ✅ VERIFIED
-
-Sensitive configuration in `.env` (not committed):
-
-```bash
-OPENROUTER_API_KEY=***
-DATABASE_PATH=./data/leads.db
-```
-
-**Evidence:** `.env` in `.gitignore`
-
-### 4. Database Protection
-
-#### Finding: Production Database Preservation
-**Status:** ✅ VERIFIED
-
-**Evidence:**
-- Test suite uses isolated test databases
-- Production `leads.db` never modified by tests
-- File `leads.db` preserved and unchanged
-
-### 5. Error Handling
-
-#### Finding: Safe Error Messages
-**Status:** ✅ VERIFIED
-
-Errors never expose:
-- API keys
-- Internal paths
-- Stack traces with sensitive data
-
-```typescript
-catch (error) {
-  logger.error('DNS resolution failed', { error: error.message });
-  socket.destroy(); // No key exposure
-}
-```
-
-### 6. Rate Limiting
-
-#### Finding: Request Limiting
-**Status:** ✅ VERIFIED
-
-Rate limiting prevents abuse:
-
-```typescript
-if (record.count >= 100) {  // 100 req/min max
-  return false; // Rate limited
-}
-```
-
-### 7. Timeout Controls
-
-#### Finding: Request Timeouts
-**Status:** ✅ VERIFIED
-
-All operations have timeouts:
-
-```typescript
-const timeout = 5000; // 5 seconds for DNS
-await Promise.race([
-  dns.resolve4(hostname),
-  new Promise(...).setTimeout(timeout)
-]);
-```
-
-### 8. HTTPS/TLS Security
-
-#### Finding: TLS Validation
-**Status:** ✅ VERIFIED
-
-- TLS connections properly established
-- SSL certificate validation enabled
-- Secure connection defaults
-
-## Test Results Summary
-
-### SSRF Protection Tests (12 tests)
-```
-✓ Blocks 127.0.0.1
-✓ Blocks 10.0.0.1
-✓ Blocks 192.168.1.1
-✓ Blocks 169.254.169.254
-✓ Blocks ::1
-✓ Validates bracketed IPv6
-✓ Handles DNS rebinding
-✓ Timeout on slow DNS
-✓ Rejects private IP in CONNECT
-✓ Rejects private IP in HTTP
-✓ Validates both A and AAAA records
-✓ Handles malformed hostnames
-```
-
-### Integration Tests (34 tests)
-```
-✓ HTTP proxy works correctly
-✓ HTTPS CONNECT tunnel
-✓ Response streaming
-✓ Error handling
-✓ Timeout handling
-✓ Rate limiting
-✓ Security logging
-✓ ... (all pass)
-```
-
-### TypeScript Compilation
-```
-✓ No type errors
-✓ Strict mode compliance
-```
-
-## Compliance Checklist
-
-- [x] SSRF protection with connection-time DNS validation
-- [x] IP address validation using ipaddr.js
-- [x] Private IP blocking (all RFC 1918 ranges)
-- [x] Link-local address blocking
-- [x] IPv6 loopback blocking
-- [x] DNS rebinding protection
-- [x] Request timeouts enforced
-- [x] Response size limits
-- [x] No API keys in code/logs
-- [x] Environment-based configuration
-- [x] Database isolation for tests
-- [x] No paid API fallbacks
-- [x] Secure header handling
-- [x] Port restrictions
-- [x] Protocol restrictions
-
-## Known Limitations
-
-1. **DNS Cache Poisoning**: While DNS rebinding is prevented, cache poisoning attacks are mitigated by short DNS timeouts and fresh resolution
-
-2. **IPv6 Privacy Addresses**: Temporary IPv6 addresses (privacy extensions) are handled by ipaddr.js range detection
-
-3. **CDN Bypass**: Some CDNs may have edge cases; monitoring in place
-
-## Recommendations
-
-### Low Priority
-1. Add IP allowlist feature for trusted domains
-2. Implement request signature validation for high-value targets
-3. Add more granular rate limiting by domain
-
-### Monitoring
-1. Continue tracking SSRF attempt metrics
-2. Monitor for new attack patterns
-3. Regular regression testing
-
-## Conclusion
-
-The security implementation is **COMPLIANT** with the project's requirements:
-- Connection-time DNS validation is implemented
-- SSRF/DNS rebinding protection is verified
-- All 46 integration tests pass
-- TypeScript compilation succeeds
-- Database preservation verified
-
-No critical vulnerabilities identified.
-
----
-**Review completed by:** Security Review System  
-**Next review due:** Quarterly or on major changes
+## Current controls and limitations
+
+| Area | Current status | Evidence / limitation |
+|---|---|---|
+| Local network exposure | **IMPLEMENTED; CI pending** | Default bind is `localhost`; non-loopback binding fails closed without `API_ACCESS_TOKEN`. |
+| Bearer token | **IMPLEMENTED; CI pending** | Optional token enforced on all routes except health; constant-time byte comparison. No user roles or multi-tenant model. |
+| CORS | **IMPLEMENTED** | Deny by default; exact origin allowlist; credentials disabled. CORS is not authentication. |
+| SSRF / crawler | **IMPLEMENTED WITH TESTS** | URL/IP validation, DNS proxy and redirect checks exist; current CI must pass. |
+| Database / FTS | **MIGRATION ADDED; CI PENDING** | Lead ID is now unindexed in FTS; older index schema is rebuilt from canonical leads. |
+| Secrets | **PARTIAL** | Environment variables and `.env` exclusion are used; operational secret storage/rotation is not implemented. |
+| Authorization / tenancy | **NOT IMPLEMENTED** | No user identity, roles, workspace or tenant isolation. |
+| Production approval | **NOT GRANTED** | No independent penetration test, production deployment review, or full threat-model sign-off. |
+
+## Safe operating boundary
+
+- Keep `HOST=localhost` for the current single-user local MVP.
+- If a non-loopback bind is genuinely required, configure a long random `API_ACCESS_TOKEN` outside version control and send it using the `Authorization: Bearer` header.
+- Do not place the token in URLs, logs, source control, screenshots or client-side public bundles.
+- The health endpoint is intentionally unauthenticated and should expose only non-sensitive status.
+- Do not expose this API to the public internet or multiple untrusted users until identity, authorization, tenant isolation, abuse controls and security review are complete.
+
+## Historical SSRF implementation notes
+
+The crawler includes DNS/IP validation, redirect destination checks, timeouts and response-size limits. Existing tests exercise private IPv4/IPv6, link-local addresses and DNS-proxy behavior. These controls reduce SSRF risk but do not establish complete application security.
+
+## Verification requirements before production
+
+- [ ] CI passes on the final integrated commit.
+- [ ] Authenticated and unauthenticated network-binding tests pass.
+- [ ] Dependency audit findings are triaged and remediated or explicitly accepted.
+- [ ] User identity, role authorization and tenant isolation are implemented if multi-user use is required.
+- [ ] Secrets are stored and rotated safely.
+- [ ] Independent security review and deployment threat model are completed.
+
+See [PROJECT_READINESS_STATUS.md](../PROJECT_READINESS_STATUS.md) for the phase gate.

@@ -104,18 +104,14 @@ function extractWithQwen(content: string): LeadCandidate[] {
 }
 ```
 
-### Method 3: Structured Data (Documentation Only)
+### Method 3: Structured Data (Parser Implemented; Lead Mapping Not Implemented)
 
 ```typescript
-// extractFromStructuredData: Documentation-only function signature.
-// Parses HTML for contact sections, JSON-LD for organizational data,
-// and vCards/other contact formats. No src/ implementation exists.
-// TODO: Implement or remove if not needed.
-function extractFromStructuredData(content: string): LeadCandidate[] {
-  // Parse HTML for contact sections
-  // Parse JSON-LD for organizational data
-  // Parse vCards and other contact formats
-}
+// IMPLEMENTED: ContentExtractor.extract(html, url) returns structuredData
+// records parsed from JSON-LD and Microdata. It does not yet convert those
+// records into LeadCandidate objects or persist them as leads.
+const extracted = new ContentExtractor().extract(html, sourceUrl);
+const structuredEntities = extracted.structuredData;
 ```
 ```
 
@@ -336,25 +332,9 @@ interface LeadVerificationReport {
 }
 ```
 
-### Manual Review Queue (Documentation Only)
+### Manual Review Queue (Database Method Implemented; API Workflow Missing)
 
-Leads with confidence 0.5-0.8 are flagged for manual review:
-
-```typescript
-// getReviewQueue: Documentation-only function signature.
-// Queries leads DB for confidence 0.5-0.8 with pending verification_status.
-// No src/ implementation exists.
-// TODO: Implement or remove if not needed.
-function getReviewQueue(): LeadCandidate[] {
-  return db.prepare(`
-    SELECT * FROM leads
-    WHERE confidence BETWEEN 0.5 AND 0.8
-    AND verification_status = 'pending'
-    ORDER BY created_at DESC
-    LIMIT 100
-  `).all();
-}
-```
+`LeadDatabase.getReviewQueue()` is implemented. It returns up to 100 non-deleted leads with `verification_status = 'pending'`, ordered by newest first. It does **not** currently apply the 0.5–0.8 confidence filter shown in the original design, and the API routes do not expose a review-queue endpoint or approve/reject actions. A complete manual-review workflow is therefore **PARTIAL**, not complete.
 
 ## Export Formats
 

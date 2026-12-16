@@ -5,12 +5,14 @@
   "main": "index.js",
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.tests.json",
-    "test": "npm run test:openrouter && npm run test:research && npm run test:routes && npm run test:extractor && npm run test:db",
+    "test": "npm run test:openrouter && npm run test:research && npm run test:routes && npm run test:extractor && npm run test:db && npm run test:security && npm run test:vector",
     "test:openrouter": "tsx src/services/OpenRouterService.test.ts && tsx src/services/OpenRouterService.comprehensive.test.ts && tsx src/services/OpenRouterService.circuit.test.ts",
     "test:research": "tsx src/services/ResearchOrchestrationService.test.ts",
     "test:routes": "tsx src/api/__tests__/routes.e2e.test.ts",
     "test:extractor": "tsx src/services/ContentExtractor.test.ts",
-    "test:db": "tsx src/db/LeadDatabase.migration.test.ts"
+    "test:db": "tsx src/db/LeadDatabase.migration.test.ts",
+    "test:security": "tsx src/server.security.test.ts",
+    "test:vector": "tsx src/db/vector-search.test.ts"
   },
   "keywords": [],
   "author": "",
@@ -38,5 +40,10 @@
     "sqlite3": "^6.0.1",
     "uuid": "^14.0.3",
     "zod": "^4.6.7"
+  },
+  "overrides": {
+    "css-what": "^8.1.0",
+    "tar": "^8.0.2",
+    "node-gyp": "^13.2.0"
   }
 }

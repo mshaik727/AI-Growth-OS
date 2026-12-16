@@ -1,5 +1,5 @@
 import { FastifyInstance, FastifyRequest } from 'fastify';
-import { getDatabase, LeadDatabase } from '../db';
+import { getDatabase, LeadDatabase, type LeadEvidenceInput } from '../db';
 import { ProviderRegistry, DiscoveryResult } from '../providers';
 import { GooglePlacesProvider } from '../providers/GooglePlacesProvider';
 import { GeoapifyProvider } from '../providers/GeoapifyProvider';
@@ -15,7 +15,7 @@ import { ContentExtractor } from '../services/ContentExtractor';
 import { OpenRouterService } from '../services/OpenRouterService';
 import { ResearchOrchestrationService, ResearchResult } from '../services/ResearchOrchestrationService';
 import { Lead, LeadInput, LeadModel, normalizeLeadSource, MetadataValidationError } from '../models/Lead';
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 
 export interface RouteDependencies {
   registry?: ProviderRegistry;
@@ -82,6 +82,36 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     }
 
     return db.getLeadsByCategory('general', parseInt(limit));
+  });
+
+  app.get('/leads/review-queue', async () => {
+    return db.getReviewQueue().map(row => LeadModel.fromDbRow(row));
+  });
+
+  app.post('/leads/:id/review', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const data = request.body as { status?: string; confidence?: number };
+    if (data.status !== 'verified' && data.status !== 'rejected') {
+      return reply.status(400).send({ error: 'status must be verified or rejected' });
+    }
+    if (data.confidence !== undefined &&
+      (typeof data.confidence !== 'number' || !Number.isFinite(data.confidence) || data.confidence < 0 || data.confidence > 1)) {
+      return reply.status(400).send({ error: 'confidence must be a number between 0 and 1' });
+    }
+    try {
+      const updated = db.setLeadVerification(id, data.status, data.confidence);
+      if (!updated) return reply.status(404).send({ error: 'Lead not found' });
+      return { id, status: data.status, confidence: data.confidence ?? null, success: true };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Invalid review decision';
+      return reply.status(400).send({ error: message });
+    }
+  });
+
+  app.get('/leads/:id/evidence', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    if (!db.getLeadById(id)) return reply.status(404).send({ error: 'Lead not found' });
+    return db.getLeadEvidenceByLeadId(id);
   });
 
   app.get('/leads/:id', async (request, reply) => {
@@ -194,7 +224,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     }
 
     try {
-      await processResearchTask(id, db, registry, openRouterService, extractor);
+      await processResearchTask(id, db, registry, openRouterService, crawler, extractor);
     } catch (error) {
       console.error('Research task processing error:', error);
     }
@@ -298,6 +328,7 @@ async function processResearchTask(
   db: LeadDatabase,
   registry: ProviderRegistry,
   openRouterService: OpenRouterService,
+  crawler: CrawlerService,
   extractor: ContentExtractor
 ) {
   db.updateResearchTaskStatus(id, 'processing');
@@ -310,14 +341,112 @@ async function processResearchTask(
       return;
     }
 
-    // Step 1: Search for leads using provider registry
+    // Step 1: Discover candidate businesses through configured providers.
     const searchResult = await registry.searchAll(task.query, {
       location: task.location,
       category: task.category ?? undefined,
       limit: task.max_leads
     });
 
-    // Step 2: Create orchestration service and run AI analysis
+    // Step 2: Crawl a bounded number of candidate websites and extract structured data.
+    // The crawler applies the existing DNS/IP/redirect protections. Failed crawls
+    // remain visible in evidence metadata and do not silently discard provider results.
+    const crawlUrls = Array.from(new Set(searchResult
+      .map(result => result.website)
+      .filter((website): website is string => typeof website === 'string' && /^https?:\/\//i.test(website))))
+      .slice(0, Math.min(task.max_leads, 10));
+    const crawlResults = crawlUrls.length > 0
+      ? await crawler.crawlMultiple(crawlUrls, { maxPages: 1, maxDepth: 0, batchSize: 3, delay: 100 })
+      : [];
+    const crawlByUrl = new Map(crawlResults.map(result => [normalizeEvidenceUrl(result.url), result]));
+
+    const candidates: DiscoveryResult[] = [];
+    const seenCandidates = new Set<string>();
+    for (const result of searchResult) {
+      const crawl = result.website ? crawlByUrl.get(normalizeEvidenceUrl(result.website)) : undefined;
+      const enriched: DiscoveryResult = { ...result, metadata: { ...(result.metadata || {}) } };
+      if (crawl) {
+        const fetchedAt = new Date().toISOString();
+        let extractedItems: ReturnType<ContentExtractor['extract']>['structuredData'] = [];
+        let contentHash: string | undefined;
+        if (crawl.success) {
+          contentHash = createHash('sha256').update(crawl.content).digest('hex');
+          extractedItems = extractor.extract(crawl.content, crawl.url).structuredData;
+          const matching = extractedItems.find(item =>
+            isBusinessStructuredType(item.type) &&
+            normalizeBusinessName(readStructuredText(item.properties.name)) === normalizeBusinessName(result.name)
+          );
+          if (matching) {
+            const properties = matching.properties;
+            enriched.email = enriched.email ?? readStructuredText(properties.email);
+            enriched.phone = enriched.phone ?? readStructuredText(properties.telephone);
+            enriched.website = enriched.website ?? readStructuredText(properties.url);
+            enriched.address = enriched.address ?? readStructuredAddress(properties.address);
+            enriched.description = enriched.description ?? readStructuredText(properties.description);
+          }
+        }
+        const structuredSummaries = extractedItems
+          .filter(item => isBusinessStructuredType(item.type))
+          .slice(0, 20)
+          .map(item => ({ type: item.type, name: readStructuredText(item.properties.name) ?? null }));
+        enriched.metadata = {
+          ...enriched.metadata,
+          researchEvidence: {
+            provenanceCompleteness: 'partial',
+            provider: result.source,
+            discoveryWebsite: result.website ?? null,
+            fetchedUrl: crawl.url,
+            fetchedAt,
+            crawlSuccess: crawl.success,
+            crawlTimeMs: crawl.metadata.crawlTime,
+            pageTitle: crawl.title || null,
+            contentSha256: contentHash ?? null,
+            crawlError: crawl.error ?? crawl.metadata.error ?? null,
+            structuredEntities: structuredSummaries,
+          },
+        };
+
+        if (crawl.success) {
+          for (const item of extractedItems) {
+            if (!isBusinessStructuredType(item.type)) continue;
+            const name = readStructuredText(item.properties.name);
+            if (!name) continue;
+            const website = readStructuredText(item.properties.url) ?? result.website;
+            const address = readStructuredAddress(item.properties.address) ?? result.address;
+            const dedupeKey = normalizeBusinessName(name) + '|' + (website || address || '');
+            if (seenCandidates.has(dedupeKey) || normalizeBusinessName(name) === normalizeBusinessName(result.name)) continue;
+            seenCandidates.add(dedupeKey);
+            candidates.push({
+              id: `structured-${createHash('sha256').update(dedupeKey).digest('hex').slice(0, 20)}`,
+              name,
+              email: readStructuredText(item.properties.email),
+              phone: readStructuredText(item.properties.telephone),
+              website,
+              address,
+              latitude: readStructuredNumber((item.properties.geo as Record<string, unknown> | undefined)?.latitude),
+              longitude: readStructuredNumber((item.properties.geo as Record<string, unknown> | undefined)?.longitude),
+              category: result.category || item.type.split(/[\/#]/).pop()!.toLowerCase(),
+              description: readStructuredText(item.properties.description),
+              source: result.source,
+              metadata: {
+                ...result.metadata,
+                extractedFromStructuredData: true,
+                structuredType: item.type,
+                researchEvidence: enriched.metadata.researchEvidence,
+              },
+            });
+          }
+        }
+      }
+      const baseKey = normalizeBusinessName(enriched.name) + '|' + (enriched.website || enriched.address || '');
+      if (!seenCandidates.has(baseKey)) {
+        seenCandidates.add(baseKey);
+        candidates.push(enriched);
+      }
+    }
+    const normalizedCandidates = candidates.slice(0, task.max_leads);
+
+    // Step 3: Create orchestration service and run AI analysis over discovered and extracted candidates.
     const orchestrator = new ResearchOrchestrationService(openRouterService, db);
 
     let researchResult: ResearchResult | null = null;
@@ -332,7 +461,7 @@ async function processResearchTask(
           taskId: id,
           query: task.query,
           location: task.location,
-          leads: searchResult,
+          leads: normalizedCandidates,
           maxLeads: task.max_leads
         }, abortController.signal);
       } finally {
@@ -348,8 +477,10 @@ async function processResearchTask(
       }
     }
 
-    // Step 3: Add leads to database
-    for (const result of searchResult) {
+    // Step 4: Persist normalized provider and structured-data candidates.
+    // LeadModel/database validation remains the final gate; all new records enter
+    // the manual-review queue as pending rather than being marked verified by AI.
+    for (const result of normalizedCandidates) {
       const { source, legacySource } = normalizeLeadSource(
         result.source ?? 'manual'
       );
@@ -371,15 +502,15 @@ async function processResearchTask(
         } as Record<string, unknown>,
       };
 
-      db.addLead(leadInput);
+      db.addLeadWithEvidence(leadInput, buildLeadEvidence(id, result.source ?? source, result.metadata));
     }
 
-    // Step 4: Update task with completion status and results
+    // Step 5: Update task with completion status and auditable evidence summaries.
     const finalResults = {
-      leads: searchResult,
+      leads: normalizedCandidates,
       analysis: researchResult?.analysis ?? null,
       verification: researchResult?.verification ?? null,
-      sources: researchResult?.sources ?? Array.from(new Set(searchResult.map((lead) => lead.source).filter(Boolean))),
+      sources: researchResult?.sources ?? Array.from(new Set(normalizedCandidates.map((lead) => lead.source).filter(Boolean))),
       researchStatus: researchResult ? 'verified_analysis' : (quotaError ? 'quota_limited_raw_results' : 'analysis_unavailable')
     };
 
@@ -390,3 +521,80 @@ async function processResearchTask(
     db.updateResearchTaskStatus(id, 'failed');
   }
 }
+function normalizeEvidenceUrl(value: string): string {
+  try {
+    const url = new URL(value);
+    url.hash = '';
+    return url.toString().replace(/\/$/, '').toLowerCase();
+  } catch {
+    return value.trim().toLowerCase();
+  }
+}
+
+function normalizeBusinessName(value: string | undefined): string {
+  return (value || '').normalize('NFKC').trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ');
+}
+
+function readStructuredText(value: unknown): string | undefined {
+  if (typeof value === 'string' && value.trim()) return value.trim();
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const result = readStructuredText(item);
+      if (result) return result;
+    }
+  }
+  return undefined;
+}
+
+function readStructuredNumber(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim() && Number.isFinite(Number(value))) return Number(value);
+  return undefined;
+}
+
+function readStructuredAddress(value: unknown): string | undefined {
+  const direct = readStructuredText(value);
+  if (direct) return direct;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const address = value as Record<string, unknown>;
+  const parts = ['streetAddress', 'addressLocality', 'addressRegion', 'postalCode', 'addressCountry']
+    .map(key => readStructuredText(address[key]))
+    .filter((part): part is string => Boolean(part));
+  return parts.length ? parts.join(', ') : undefined;
+}
+
+function isBusinessStructuredType(type: string): boolean {
+  return /(?:Organization|LocalBusiness|MedicalBusiness|Dentist|Physician|ProfessionalService|HealthAndBeautyBusiness)$/i.test(type);
+}
+function buildLeadEvidence(
+  taskId: string,
+  provider: string,
+  metadata: Record<string, unknown>
+): Omit<LeadEvidenceInput, 'leadId'> | undefined {
+  const evidence = metadata.researchEvidence;
+  if (!evidence || typeof evidence !== 'object' || Array.isArray(evidence)) return undefined;
+  const value = evidence as Record<string, unknown>;
+  if (typeof value.fetchedAt !== 'string' || typeof value.crawlSuccess !== 'boolean') return undefined;
+  const structuredEntities = Array.isArray(value.structuredEntities)
+    ? value.structuredEntities.flatMap(item => {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) return [];
+        const entity = item as Record<string, unknown>;
+        if (typeof entity.type !== 'string') return [];
+        return [{ type: entity.type, name: typeof entity.name === 'string' ? entity.name : null }];
+      })
+    : [];
+  return {
+    taskId,
+    provider,
+    discoveryUrl: typeof value.discoveryWebsite === 'string' ? value.discoveryWebsite : undefined,
+    fetchedUrl: typeof value.fetchedUrl === 'string' ? value.fetchedUrl : undefined,
+    fetchedAt: value.fetchedAt,
+    crawlSuccess: value.crawlSuccess,
+    pageTitle: typeof value.pageTitle === 'string' ? value.pageTitle : undefined,
+    contentSha256: typeof value.contentSha256 === 'string' ? value.contentSha256 : undefined,
+    structuredEntities,
+    crawlError: typeof value.crawlError === 'string' ? value.crawlError : undefined,
+  };
+}
+

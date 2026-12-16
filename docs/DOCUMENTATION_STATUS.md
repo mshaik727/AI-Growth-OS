@@ -1,51 +1,32 @@
 # Documentation Status
 
-**Status:** RECONSTRUCTED  
-**Date:** 2026-12-15  
-**Phase:** Phase 2 - Documentation Reconstruction
+**Status:** PARTIALLY CURRENT — FINAL ACCEPTANCE PENDING  
+**Snapshot:** 2026-12-16  
+**Phase:** Phase 1 — Search & Research (not accepted)
 
-## Overview
+The current evidence-based gate is [PROJECT_READINESS_STATUS.md](PROJECT_READINESS_STATUS.md).
 
-The documentation files in this directory were reconstructed from source code analysis as the original versions were not recoverable. This reconstruction is based on:
+## Current documentation map
 
-- Source TypeScript implementation in `src/services/`
-- Test files and integration documentation
-- Configuration in `package.json`
-- Architecture patterns in the codebase
+| Area | Status |
+|---|---|
+| Architecture / orchestration | Present; final integrated-code cross-check still required |
+| AI model roles | Free model IDs documented; provider availability and quotas must be rechecked |
+| Research workflow | Search-to-crawl-to-structured-candidate pipeline implemented on integration branch; vector/semantic retrieval is not implemented; CI pending |
+| Lead discovery | Updated for structured enrichment, partial evidence metadata and review endpoints |
+| Source provenance | Append-only relational evidence rows and lead metadata are implemented; redirect chains, per-field evidence and security decision audit remain planned |
+| Vector search | Not implemented; sqlite-vec is an unused dependency and no free embedding provider is verified |
+| Security | Local-only default and optional token guard implemented in code; CI pending; no roles or tenant isolation |
+| Testing | Regression tests added; current integration CI pending |
+| Dependency safety | Patched transitive dependencies; `npm audit` reported 0 vulnerabilities and `npm ci` passed on the tested integration commit; rerun on final head |
+| Frontend / operations | No integrated dashboard or verified production build |
 
-## Reconstructed Documentation Files
+## Documentation rules
 
-| File | Status | Description |
-|------|--------|-------------|
-| README.md | ✅ Complete | Main documentation index |
-| DOCUMENTATION_STATUS.md | ✅ Complete | This file |
-| ssrf-protection.md | ⚠️ Redirect | Redirects to canonical `docs/security/ssrf-protection.md` |
-| integrations/openrouter-integration.md | ✅ Complete | OpenRouter API integration details |
-| architecture/openrouter-integration-architecture.md | ✅ Complete | Architecture for OpenRouter integration |
-| architecture/system-architecture.md | ✅ Complete | Overall system architecture |
-| architecture/ai-orchestration.md | ✅ Complete | AI model orchestration flow |
-| ai-models/model-roles.md | ✅ Complete | Qwen and Gemma model role definitions |
-| research/research-workflow.md | ✅ Complete | Lead discovery process |
-| research/lead-discovery.md | ✅ Complete | Lead extraction methodology |
-| research/source-provenance.md | ✅ Complete | Data source tracking |
-| security/ssrf-protection.md | ✅ Complete | DNS rebinding and SSRF protection (canonical) |
-| security/security-review.md | ✅ Complete | Security audit findings |
-| testing/testing-strategy.md | ✅ Complete | Test suite organization |
-| testing/openrouter-integration-tests.md | ✅ Complete | OpenRouter test evidence (37 tests) |
-| operations/configuration.md | ✅ Complete | Configuration management |
-| decisions/architecture-decisions.md | ✅ Complete | Key architectural decisions |
-
-## Verification
-
-All documentation has been verified against:
-
-1. ✅ TypeScript compilation passes (`npm run typecheck`)
-2. ✅ Integration tests pass (`npm run test`)
-3. ✅ Security implementations validated (connection-time DNS validation)
-4. ✅ Database preservation verified (leads.db unchanged)
-
-## Limitations
-
-- Some implementation details may have evolved since original documentation was written
-- Configuration examples are based on current `.env` patterns
-- API endpoints reflect current implementation state
+- Mark capabilities IMPLEMENTED, PARTIAL, PLANNED or NOT IMPLEMENTED.
+- A design document is not proof of implementation.
+- A successful typecheck is not a successful test run.
+- A mocked integration test is not a live-provider acceptance run.
+- A CI pass on an earlier commit does not certify the current branch head.
+- CORS is not authentication.
+- Provider quotas and free terms must be verified from current official sources.

@@ -203,7 +203,7 @@ async function runTests(): Promise<TestResult> {
       url,
       success: true,
       title: 'Test Page',
-      content: '<html><head><title>Test Page</title></head><body>Test content</body></html>',
+      content: '<html><head><title>Test Page</title><script type="application/ld+json">{"@context":"https://schema.org","@type":"LocalBusiness","name":"Bengaluru Property Group","email":"structured@example.test","telephone":"+91-8000000000","address":{"@type":"PostalAddress","addressLocality":"Bengaluru","addressRegion":"Karnataka","addressCountry":"India"}}</script></head><body>Test content</body></html>',
       textContent: 'Test Page Test content',
       metadata: { headings: ['Test Page'], linksFound: 1, imagesFound: 1, crawlTime: 100 }
     }))
@@ -220,6 +220,37 @@ async function runTests(): Promise<TestResult> {
     if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}`);
     const body = JSON.parse(response.body);
     if (body.status !== 'ok') throw new Error(`status should be ok, got ${body.status}`);
+  });
+
+  // Lead verification queue and explicit human review decisions.
+  await test('GET /leads/review-queue returns pending leads', async () => {
+    const create = await app.inject({ method: 'POST', url: '/leads', payload: {
+      name: 'Pending Review Clinic', category: 'dental', source: 'manual'
+    }});
+    const created = JSON.parse(create.body);
+    const response = await app.inject({ method: 'GET', url: '/leads/review-queue' });
+    if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}`);
+    const queue = JSON.parse(response.body);
+    if (!Array.isArray(queue) || !queue.some((lead: any) => lead.id === created.id && lead.verificationStatus === 'pending')) {
+      throw new Error('new lead should appear in the pending review queue');
+    }
+  });
+
+  await test('POST /leads/:id/review records verified or rejected decisions and validates confidence', async () => {
+    const create = await app.inject({ method: 'POST', url: '/leads', payload: {
+      name: 'Review Decision Clinic', category: 'dental', source: 'manual'
+    }});
+    const created = JSON.parse(create.body);
+    const accepted = await app.inject({ method: 'POST', url: `/leads/${created.id}/review`,
+      payload: { status: 'verified', confidence: 0.92 }
+    });
+    if (accepted.statusCode !== 200) throw new Error(`review should succeed, got ${accepted.statusCode}: ${accepted.body}`);
+    const saved = db.getLeadById(created.id);
+    if (saved?.verificationStatus !== 'verified' || saved.confidence !== 0.92) throw new Error('verification decision should persist');
+    const invalid = await app.inject({ method: 'POST', url: `/leads/${created.id}/review`,
+      payload: { status: 'verified', confidence: 1.2 }
+    });
+    if (invalid.statusCode !== 400) throw new Error('out-of-range confidence must be rejected');
   });
 
   // Leads CRUD
@@ -255,6 +286,58 @@ async function runTests(): Promise<TestResult> {
     if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}`);
     const body = JSON.parse(response.body);
     if (!Array.isArray(body)) throw new Error('should return array');
+  });
+
+  await test('GET /leads/review-queue lists pending leads', async () => {
+    const createResponse = await app.inject({
+      method: 'POST',
+      url: '/leads',
+      payload: { name: 'Pending Review Lead', category: 'business', source: 'manual' }
+    });
+    if (createResponse.statusCode !== 200) throw new Error(`lead creation failed: ${createResponse.body}`);
+    const response = await app.inject({ method: 'GET', url: '/leads/review-queue' });
+    if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}`);
+    const queue = JSON.parse(response.body);
+    if (!Array.isArray(queue) || !queue.some((lead: { name: string }) => lead.name === 'Pending Review Lead')) {
+      throw new Error('new lead should appear in the pending review queue');
+    }
+  });
+
+  await test('POST /leads/:id/review approves a pending lead and removes it from queue', async () => {
+    const created = db.addLead({ name: 'Lead For Approval', category: 'business', source: 'manual' });
+    const response = await app.inject({
+      method: 'POST',
+      url: `/leads/${created.id}/review`,
+      payload: { status: 'verified', confidence: 0.93 }
+    });
+    if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}: ${response.body}`);
+    const saved = db.getLeadById(created.id);
+    if (saved?.verificationStatus !== 'verified') throw new Error('approval status should persist');
+    if (saved?.confidence !== 0.93) throw new Error('review confidence should persist');
+    if (db.getReviewQueue().some(lead => lead.id === created.id)) throw new Error('approved lead must leave pending queue');
+  });
+
+  await test('POST /leads/:id/review rejects invalid status and confidence', async () => {
+    const created = db.addLead({ name: 'Lead For Invalid Review', category: 'business', source: 'manual' });
+    const invalidStatus = await app.inject({
+      method: 'POST', url: `/leads/${created.id}/review`, payload: { status: 'maybe' }
+    });
+    if (invalidStatus.statusCode !== 400) throw new Error('invalid review status should return 400');
+    const invalidConfidence = await app.inject({
+      method: 'POST', url: `/leads/${created.id}/review`, payload: { status: 'rejected', confidence: 1.5 }
+    });
+    if (invalidConfidence.statusCode !== 400) throw new Error('out-of-range confidence should return 400');
+    const unchanged = db.getLeadById(created.id);
+    if (unchanged?.verificationStatus !== 'pending') throw new Error('invalid review must not change lead status');
+  });
+
+  await test('POST /leads/:id/review returns 404 for unknown lead', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/leads/not-a-real-lead/review',
+      payload: { status: 'verified' }
+    });
+    if (response.statusCode !== 404) throw new Error(`unknown lead review should return 404, got ${response.statusCode}`);
   });
 
   await test('GET /leads/:id returns specific lead', async () => {
@@ -330,6 +413,23 @@ async function runTests(): Promise<TestResult> {
     const body = JSON.parse(response.body);
     if (!body.id || body.success !== true || body.status !== 'completed') throw new Error(`unexpected response: ${response.body}`);
     completedResearchTaskId = body.id;
+    const persistedResearchLead = db.getLeadsByCategory('real_estate', 100)
+      .find(lead => lead.name === 'Bengaluru Property Group');
+    if (!persistedResearchLead) throw new Error('provider candidate should be persisted');
+    if (persistedResearchLead.email !== 'contact@example.test') throw new Error('existing provider contact must not be overwritten by website structured data');
+    if (persistedResearchLead.phone !== '+91-8000000000') throw new Error('missing provider phone should be enriched from structured data');
+    const evidence = persistedResearchLead.metadata.researchEvidence as Record<string, unknown> | undefined;
+    if (evidence?.provenanceCompleteness !== 'partial') throw new Error('crawl provenance summary should be persisted');
+    if (typeof evidence?.contentSha256 !== 'string' || evidence.contentSha256.length !== 64) throw new Error('crawl content SHA-256 should be persisted');
+    const evidenceRows = db.getLeadEvidenceByLeadId(persistedResearchLead.id);
+    if (evidenceRows.length !== 1) throw new Error('one append-only evidence record should be persisted for the crawled lead');
+    if (evidenceRows[0].taskId !== body.id || evidenceRows[0].provider !== 'mock-search') throw new Error('evidence must retain research task and provider identity');
+    if (evidenceRows[0].fetchedUrl !== 'https://example.test' || evidenceRows[0].crawlSuccess !== true) throw new Error('evidence must retain fetched URL and crawl outcome');
+    if (evidenceRows[0].contentSha256 !== evidence.contentSha256) throw new Error('relational evidence hash must match lead evidence metadata');
+    const evidenceResponse = await app.inject({ method: 'GET', url: `/leads/${persistedResearchLead.id}/evidence` });
+    if (evidenceResponse.statusCode !== 200) throw new Error('lead evidence API should return 200');
+    const evidenceApiRows = JSON.parse(evidenceResponse.body);
+    if (!Array.isArray(evidenceApiRows) || evidenceApiRows.length !== 1) throw new Error('lead evidence API should return persisted evidence');
     if (mockOpenRouter.requests.length !== 2) throw new Error(`expected 2 model calls, got ${mockOpenRouter.requests.length}`);
     if (mockOpenRouter.requests[0].model !== 'qwen/qwen3.8-27b:free') throw new Error('Qwen must run first');
     if (mockOpenRouter.requests[1].model !== 'google/gemma-4-31b-it:free') throw new Error('Gemma must run second');

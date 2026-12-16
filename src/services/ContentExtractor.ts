@@ -30,6 +30,43 @@ const MAX_JSON_LD_DEPTH = 20;
 const MAX_JSON_LD_NODES = 10_000;
 const MAX_MICRODATA_DEPTH = 10;
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function mergeStructuredValue(
+  existing: unknown,
+  incoming: unknown
+): { value: unknown; conflicts: boolean } {
+  if (JSON.stringify(existing) === JSON.stringify(incoming)) {
+    return { value: existing, conflicts: false };
+  }
+
+  if (isRecord(existing) && isRecord(incoming)) {
+    const merged: Record<string, unknown> = { ...existing };
+    let conflicts = false;
+    for (const [key, value] of Object.entries(incoming)) {
+      if (!(key in merged)) {
+        merged[key] = value;
+        continue;
+      }
+      const result = mergeStructuredValue(merged[key], value);
+      merged[key] = result.value;
+      conflicts ||= result.conflicts;
+    }
+    return { value: merged, conflicts };
+  }
+
+  const values = [
+    ...(Array.isArray(existing) ? existing : [existing]),
+    ...(Array.isArray(incoming) ? incoming : [incoming]),
+  ];
+  const unique = values.filter((value, index) =>
+    values.findIndex(candidate => JSON.stringify(candidate) === JSON.stringify(value)) === index
+  );
+  return { value: unique.length === 1 ? unique[0] : unique, conflicts: true };
+}
+
 export class ContentExtractor {
   extract(html: string, url?: string): ExtractedContent {
     const doc = cheerio.load(html);
@@ -85,7 +122,7 @@ export class ContentExtractor {
 
   private extractJsonLd($: cheerio.CheerioAPI): StructuredDataItem[] {
     const results: StructuredDataItem[] = [];
-    const emittedEntityIds = new Set<string>();
+    const emittedEntities = new Map<string, StructuredDataItem>();
     $('script[type="application/ld+json"]').each((_, script) => {
       const raw = $(script).html() || '';
       if (!raw.trim()) return;
@@ -127,9 +164,26 @@ export class ContentExtractor {
           for (const type of types) {
             const entityId = entity['@id'];
             const dedupeKey = typeof entityId === 'string' ? `${type}|${entityId}` : undefined;
-            if (dedupeKey && emittedEntityIds.has(dedupeKey)) continue;
-            if (dedupeKey) emittedEntityIds.add(dedupeKey);
-            results.push({ type, properties: { ...properties }, sourceFormat: 'json-ld' });
+            if (dedupeKey) {
+              const existing = emittedEntities.get(dedupeKey);
+              if (existing) {
+                const merged = mergeStructuredValue(existing.properties, properties);
+                existing.properties = merged.value as Record<string, unknown>;
+                if (merged.conflicts) {
+                  existing.extractionErrors ??= [];
+                  existing.extractionErrors.push('Conflicting values found while merging duplicate JSON-LD entity properties');
+                }
+                continue;
+              }
+            }
+
+            const item: StructuredDataItem = {
+              type,
+              properties: { ...properties },
+              sourceFormat: 'json-ld',
+            };
+            results.push(item);
+            if (dedupeKey) emittedEntities.set(dedupeKey, item);
           }
         }
 

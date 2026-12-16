@@ -1,9 +1,37 @@
+import { randomUUID } from 'node:crypto';
 import { Lead, LeadInput, LeadDbRow, LeadModel } from '../models/Lead';
+import { mkdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+
+export interface LeadEvidenceInput {
+  leadId: string;
+  taskId: string;
+  provider: string;
+  discoveryUrl?: string;
+  fetchedUrl?: string;
+  fetchedAt: string;
+  crawlSuccess: boolean;
+  pageTitle?: string;
+  contentSha256?: string;
+  structuredEntities: Array<{ type: string; name?: string | null }>;
+  crawlError?: string;
+}
+
+export interface LeadEvidenceRecord extends LeadEvidenceInput {
+  id: string;
+  createdAt: string;
+}
 
 export class LeadDatabase {
   private db: any;
 
   constructor(dbPath: string = 'data/leads.db') {
+    // SQLite can create the database file, but not its parent directory.
+    // Create the directory for file-backed databases so a clean checkout can
+    // start and CI tests do not depend on an ignored local data/ folder.
+    if (dbPath !== ':memory:') {
+      mkdirSync(dirname(resolve(dbPath)), { recursive: true });
+    }
     this.db = require('better-sqlite3')(dbPath);
     this.initialize();
   }
@@ -31,7 +59,7 @@ export class LeadDatabase {
       );
 
       CREATE VIRTUAL TABLE IF NOT EXISTS leads_fts USING fts5(
-        name, address, description, lead_id
+        name, address, description, lead_id UNINDEXED
       );
 
       CREATE TABLE IF NOT EXISTS research_tasks (
@@ -45,6 +73,31 @@ export class LeadDatabase {
         created_at TEXT DEFAULT CURRENT_TIMESTAMP,
         completed_at TEXT
       );
+
+      -- Append-only crawl/extraction evidence linked to each persisted lead.
+      CREATE TABLE IF NOT EXISTS lead_evidence (
+        id TEXT PRIMARY KEY,
+        lead_id TEXT NOT NULL,
+        task_id TEXT NOT NULL,
+        provider TEXT NOT NULL,
+        discovery_url TEXT,
+        fetched_url TEXT,
+        fetched_at TEXT NOT NULL,
+        crawl_success INTEGER NOT NULL CHECK (crawl_success IN (0, 1)),
+        page_title TEXT,
+        content_sha256 TEXT,
+        structured_entities_json TEXT NOT NULL DEFAULT '[]',
+        crawl_error TEXT,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_lead_evidence_lead_fetched
+        ON lead_evidence(lead_id, fetched_at);
+      CREATE TRIGGER IF NOT EXISTS trg_lead_evidence_immutable_update
+        BEFORE UPDATE ON lead_evidence
+        BEGIN SELECT RAISE(ABORT, 'lead_evidence is append-only'); END;
+      CREATE TRIGGER IF NOT EXISTS trg_lead_evidence_immutable_delete
+        BEFORE DELETE ON lead_evidence
+        BEGIN SELECT RAISE(ABORT, 'lead_evidence is append-only'); END;
 
       CREATE TABLE IF NOT EXISTS provider_quotas (
         provider TEXT PRIMARY KEY,
@@ -99,6 +152,36 @@ export class LeadDatabase {
       CREATE INDEX IF NOT EXISTS idx_quota_reservations_model ON quota_reservations(model_name);
     `);
     this.migrateLeadVerificationColumns();
+    this.migrateFtsIndexSchema();
+  }
+
+  /**
+   * lead_id is a join key, not searchable content. Older schema versions
+   * indexed it, which could make an ID token match a search query even after
+   * the lead's name/address/description changed. Rebuild only the derived FTS
+   * index from canonical lead rows; the leads table is never modified here.
+   */
+  private migrateFtsIndexSchema(): void {
+    const schema = this.db.prepare(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'leads_fts'"
+    ).get() as { sql?: string } | undefined;
+    if (schema?.sql && /lead_id\s+UNINDEXED/i.test(schema.sql)) return;
+
+    const migrate = this.db.transaction(() => {
+      this.db.exec('DROP TABLE IF EXISTS leads_fts');
+      this.db.exec(`
+        CREATE VIRTUAL TABLE leads_fts USING fts5(
+          name, address, description, lead_id UNINDEXED
+        );
+      `);
+      this.db.exec(`
+        INSERT INTO leads_fts (name, address, description, lead_id)
+        SELECT name, COALESCE(address, ''), COALESCE(description, ''), id
+        FROM leads
+        WHERE deleted_at IS NULL;
+      `);
+    });
+    migrate();
   }
 
   private migrateLeadVerificationColumns(): void {
@@ -111,6 +194,18 @@ export class LeadDatabase {
       if (!existing.has('confidence')) {
         this.db.exec(`ALTER TABLE leads ADD COLUMN confidence REAL CHECK (confidence IS NULL OR (confidence >= 0 AND confidence <= 1))`);
       }
+
+      // Backfill the external-content FTS index for records created before it existed.
+      // The lead_id check makes this safe to run on every application startup.
+      this.db.exec(`
+        INSERT INTO leads_fts (name, address, description, lead_id)
+        SELECT l.name, COALESCE(l.address, ''), COALESCE(l.description, ''), l.id
+        FROM leads AS l
+        WHERE l.deleted_at IS NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM leads_fts AS f WHERE f.lead_id = l.id
+          )
+      `);
     });
     migrate();
   }
@@ -124,6 +219,29 @@ export class LeadDatabase {
     `).all() as LeadDbRow[];
   }
 
+  setLeadVerification(
+    id: string,
+    status: 'verified' | 'rejected',
+    confidence?: number
+  ): boolean {
+    if (confidence !== undefined && (!Number.isFinite(confidence) || confidence < 0 || confidence > 1)) {
+      throw new Error('Confidence must be a number between 0 and 1');
+    }
+    const stmt = confidence === undefined
+      ? this.db.prepare(`
+          UPDATE leads SET verification_status = ?, updated_at = CURRENT_TIMESTAMP
+          WHERE id = ? AND deleted_at IS NULL
+        `)
+      : this.db.prepare(`
+          UPDATE leads SET verification_status = ?, confidence = ?, updated_at = CURRENT_TIMESTAMP
+          WHERE id = ? AND deleted_at IS NULL
+        `);
+    const result = confidence === undefined
+      ? stmt.run(status, id)
+      : stmt.run(status, confidence, id);
+    return result.changes > 0;
+  }
+
   addLead(input: LeadInput): Lead {
     const dbRow = LeadModel.toDbRow(input);
 
@@ -133,21 +251,85 @@ export class LeadDatabase {
     `);
 
     try {
-      const info = stmt.run(dbRow);
+      // Keep the canonical lead row and its searchable representation atomic.
+      const insertLead = this.db.transaction(() => {
+        const info = stmt.run(dbRow);
+        if (info.changes <= 0) {
+          throw new Error('Failed to insert lead');
+        }
 
-      if (info.changes > 0) {
         const ftsStmt = this.db.prepare(`
           INSERT INTO leads_fts(name, address, description, lead_id)
           VALUES (?, ?, ?, ?)
         `);
         ftsStmt.run(dbRow.name, dbRow.address ?? '', dbRow.description ?? '', dbRow.id);
         return LeadModel.fromDbRow(dbRow as LeadDbRow);
-      }
-      throw new Error('Failed to insert lead');
+      });
+
+      return insertLead();
     } catch (e) {
       console.error('Error adding lead:', e);
       throw e;
     }
+  }
+
+  addLeadWithEvidence(
+    input: LeadInput,
+    evidence?: Omit<LeadEvidenceInput, 'leadId'>
+  ): Lead {
+    const persist = this.db.transaction(() => {
+      const lead = this.addLead(input);
+      if (evidence) this.addLeadEvidence({ ...evidence, leadId: lead.id });
+      return lead;
+    });
+    return persist();
+  }
+
+  addLeadEvidence(evidence: LeadEvidenceInput): LeadEvidenceRecord {
+    const id = randomUUID();
+    this.db.prepare(`
+      INSERT INTO lead_evidence (
+        id, lead_id, task_id, provider, discovery_url, fetched_url, fetched_at,
+        crawl_success, page_title, content_sha256, structured_entities_json, crawl_error
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      id,
+      evidence.leadId,
+      evidence.taskId,
+      evidence.provider,
+      evidence.discoveryUrl ?? null,
+      evidence.fetchedUrl ?? null,
+      evidence.fetchedAt,
+      evidence.crawlSuccess ? 1 : 0,
+      evidence.pageTitle ?? null,
+      evidence.contentSha256 ?? null,
+      JSON.stringify(evidence.structuredEntities ?? []),
+      evidence.crawlError ?? null
+    );
+    return { id, ...evidence, createdAt: new Date().toISOString() };
+  }
+
+  getLeadEvidenceByLeadId(leadId: string): LeadEvidenceRecord[] {
+    const rows = this.db.prepare(`
+      SELECT * FROM lead_evidence
+      WHERE lead_id = ?
+      ORDER BY fetched_at ASC, id ASC
+    `).all(leadId) as Array<Record<string, unknown>>;
+    return rows.map(row => ({
+      id: String(row.id),
+      leadId: String(row.lead_id),
+      taskId: String(row.task_id),
+      provider: String(row.provider),
+      discoveryUrl: row.discovery_url ? String(row.discovery_url) : undefined,
+      fetchedUrl: row.fetched_url ? String(row.fetched_url) : undefined,
+      fetchedAt: String(row.fetched_at),
+      crawlSuccess: Number(row.crawl_success) === 1,
+      pageTitle: row.page_title ? String(row.page_title) : undefined,
+      contentSha256: row.content_sha256 ? String(row.content_sha256) : undefined,
+      structuredEntities: JSON.parse(String(row.structured_entities_json || '[]')),
+      crawlError: row.crawl_error ? String(row.crawl_error) : undefined,
+      createdAt: String(row.created_at),
+    }));
   }
 
   searchLeads(query: string, limit: number = 50, offset: number = 0): Lead[] {
@@ -205,11 +387,22 @@ export class LeadDatabase {
     `);
 
     try {
-      const info = stmt.run(...values);
-      if (info.changes > 0) {
+      const updateLeadTransaction = this.db.transaction(() => {
+        const info = stmt.run(...values);
+        if (info.changes <= 0) return false;
+
+        const row = this.db.prepare('SELECT id, name, address, description, deleted_at FROM leads WHERE id = ?').get(id);
+        this.db.prepare('DELETE FROM leads_fts WHERE lead_id = ?').run(id);
+        if (row && row.deleted_at === null) {
+          this.db.prepare(`
+            INSERT INTO leads_fts (name, address, description, lead_id)
+            VALUES (?, ?, ?, ?)
+          `).run(row.name, row.address ?? '', row.description ?? '', row.id);
+        }
         return true;
-      }
-      return false;
+      });
+
+      return updateLeadTransaction();
     } catch (e) {
       console.error('Error updating lead:', e);
       return false;
@@ -219,8 +412,13 @@ export class LeadDatabase {
   deleteLead(id: string): boolean {
     const stmt = this.db.prepare('UPDATE leads SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?');
     try {
-      const info = stmt.run(id);
-      return info.changes > 0;
+      const deleteLeadTransaction = this.db.transaction(() => {
+        const info = stmt.run(id);
+        if (info.changes <= 0) return false;
+        this.db.prepare('DELETE FROM leads_fts WHERE lead_id = ?').run(id);
+        return true;
+      });
+      return deleteLeadTransaction();
     } catch (e) {
       console.error('Error deleting lead:', e);
       return false;

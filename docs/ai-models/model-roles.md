@@ -1,252 +1,59 @@
 # AI Model Roles
 
-## Model Assignment Strategy
+**Verification date:** 2026-12-16  
+**Status:** Current model IDs verified against OpenRouter's official model pages; availability and provider terms can change.
 
-AI Growth OS employs a two-model system with clearly defined, non-overlapping responsibilities:
+## Current model assignment
 
-| Model | Role | Model ID | Primary Use |
-|-------|------|----------|-------------|
-| Qwen | Reasoning & Orchestration | qwen/qwen3.8-27b:free (or configured) | Primary analysis, planning, complex tasks |
-| Gemma | Analysis & Verification | google/gemma-4-31b-it:free | Fact checking, result validation, independent corroboration |
+| Model | Application role | Runtime model ID | Provider price status at verification |
+|---|---|---|---|
+| Qwen3.8 27B | Primary research analysis | `qwen/qwen3.8-27b:free` | Free variant listed by OpenRouter |
+| Gemma 4 31B Instruct | Independent verification | `google/gemma-4-31b-it:free` | Free variant listed by OpenRouter |
 
-## Qwen - Reasoning & Orchestration
+Official references:
+- [Qwen3.8 27B free variant](https://openrouter.ai/qwen/qwen3.8-27b%3Afree)
+- [Gemma 4 31B free variant](https://openrouter.ai/google/gemma-4-31b-it%3Afree)
+- [OpenRouter free models and limits](https://openrouter.ai/collections/free-models)
 
-### Role Definition
+OpenRouter currently describes `:free` model variants as zero-priced and documents free-account limits of 50 requests/day and 20 requests/minute. These limits and model availability are provider-controlled and may change. The application conservatively enforces a shared 50/day and 20/minute quota for its configured free models. The database seed values are application controls, not a guarantee that the provider will always serve a model.
 
-Qwen serves as the primary reasoning engine, responsible for:
-- Complex analysis and problem solving
-- Research planning and strategy
-- Decision making and recommendation
-- Task decomposition and orchestration
-- Conversational understanding and context management
+## Runtime implementation
 
-### Usage Patterns
+The actual model IDs are hardcoded in `src/services/ResearchOrchestrationService.ts` as compile-time constants. The `Qwen_MODEL` and `Gemma_MODEL` examples sometimes shown in older configuration material do not control runtime model selection.
 
-```typescript
-// Research task
-const researchPlan = await qwen.complete({
-  system: 'You are a research strategist. Plan comprehensive information gathering.',
-  user: `Research topic: ${topic}`
-});
+The application validates a requested model by requiring the `:free` suffix and a matching database model record marked free. It does not implement an application-level paid-model fallback. Do not remove the `:free` suffix or configure paid model IDs.
 
-// Complex analysis
-const analysis = await qwen.analyze({
-  system: 'You are an expert analyst. Extract key insights from the data.',
-  user: jsonData
-});
-```
+The server reads `OPENROUTER_API_KEY` from the environment. Never commit real credentials. Provider/model free status must be checked again before enabling or changing a model.
 
-### Strengths
+## Intended roles
 
-- Strong reasoning capabilities
-- Good at following complex instructions
-- Handles ambiguous queries well
-- Maintains conversation context effectively
+### Qwen — primary analysis
 
-## Gemma - Analysis & Verification
+- Synthesize provider search results.
+- Identify patterns and missing information.
+- Produce a structured research analysis.
+- Highlight data-quality concerns.
 
-### Role Definition
+### Gemma — independent verification
 
-Gemma acts as the independent verification layer, responsible for:
-- Fact checking and validation
-- Cross-referencing results
-- Identifying inconsistencies
-- Providing alternative perspectives
-- Simple analysis tasks requiring objective evaluation
+- Review the Qwen analysis against the supplied lead evidence.
+- Identify unsupported claims, contradictions and weak evidence.
+- Return a verification status and issue lists.
 
-### Usage Patterns
+The verifier is only as reliable as the evidence supplied to it. A model-generated verification result is not proof that a business, contact detail or claim is true.
 
-```typescript
-// Verification task
-const verification = await gemma.verify({
-  system: 'You are an independent fact checker. Verify the claims against the evidence.',
-  user: `Claims: ${claims}\nEvidence: ${evidence}`
-});
+## Reliability and cost safeguards
 
-// Data validation
-const validation = await gemma.validate({
-  system: 'You are a data validator. Check for anomalies and inconsistencies.',
-  user: dataToValidate
-});
-```
+- Stop when the free-model quota is exhausted; do not upgrade or fall back to a paid model.
+- Treat provider errors, rate limits and model unavailability as explicit incomplete/failed research states.
+- Do not report a successful verification when the verifier did not return usable content.
+- Monitor actual usage and provider-side availability.
+- Re-verify pricing, model identifiers, terms and rate limits before production use.
 
-### Strengths
+## Performance evidence
 
-- Independent analysis perspective
-- Good at identifying errors in reasoning
-- Objective and less prone to bias
-- Efficient for simple verification tasks
+No reproducible benchmark or production telemetry is currently published for these configured model IDs in this application. Latency and success-rate figures in older versions of this document were not supported by benchmark evidence and have been removed. Do not infer service-level guarantees from example values.
 
-## Zero-Paid-API Requirement
+## Scope limitations
 
-### Hard Requirements
-
-1. **No Paid Providers**: Only open/free-tier models are used
-2. **No Fallback to Paid**: If a model fails, do not upgrade to paid tier
-3. **Graceful Degradation**: Return safe error messages when models unavailable
-
-### Implementation
-
-```typescript
-// Check model availability before use
-if (!isModelAvailable(modelName)) {
-  throw new Error(`Model ${modelName} is unavailable`);
-}
-
-// Never attempt paid upgrade
-// Instead, provide safe alternative or error
-```
-
-## Model Selection Criteria
-
-### Primary Model Selection (Qwen)
-
-Used when:
-- Task complexity is high
-- Multiple steps required
-- Creative or interpretive analysis needed
-- Research planning or strategy
-
-### Verification Model Selection (Gemma)
-
-Used when:
-- Results need independent validation
-- Fact checking is required
-- Simple analysis needed
-- Cross-verification of primary output
-
-## Interaction Patterns
-
-### Pattern 1: Research → Verify
-
-```
-User: "Research topic X and summarize findings"
-
-1. Qwen: Analyze topic, identify key sources, draft summary
-2. Gemma: Verify key facts, check for errors in reasoning
-3. Combine outputs with confidence score
-```
-
-### Pattern 2: Analyze → Cross-check
-
-```
-User: "What are the implications of Y?"
-
-1. Qwen: Provide comprehensive analysis of implications
-2. Gemma: Identify assumptions and potential blind spots
-3. Present balanced conclusion
-```
-
-### Pattern 3: Plan → Validate
-
-```
-User: "What's the best strategy for Z?"
-
-1. Qwen: Develop multiple strategic options
-2. Gemma: Evaluate each strategy's assumptions
-3. Recommend with caveats highlighted
-```
-
-## Response Handling
-
-### Format Consistency
-
-All model responses are normalized to:
-
-```typescript
-interface ModelResponse {
-  content: string;
-  reasoning: string;  // Chain of thought if applicable
-  confidence: number; // 0-1 scale
-  sources?: string[]; // If applicable
-}
-```
-
-### Error Handling
-
-When models fail:
-
-```typescript
-try {
-  const response = await model.complete(prompt);
-  return normalizeResponse(response);
-} catch (error) {
-  if (isRateLimitError(error)) {
-    // Use cached result if available, otherwise safe error
-    if (cached) return cached;
-    throw new Error('Analysis temporarily unavailable');
-  }
-  throw error;
-}
-```
-
-## Model Configuration
-
-### Current Configuration
-
-```bash
-# Qwen settings
-Qwen_MODEL=qwen/qwen3.8-27b:free
-Qwen_TEMPERATURE=0.3
-Qwen_MAX_TOKENS=4000
-Qwen_TIMEOUT=30000
-
-# Gemma settings
-Gemma_MODEL=google/gemma-4-31b-it:free
-Gemma_TEMPERATURE=0.1
-Gemma_MAX_TOKENS=2000
-Gemma_TIMEOUT=15000
-```
-
-### Model Configuration
-
-Runtime model selection uses hardcoded compile-time constants in `src/services/ResearchOrchestrationService.ts:44-45`.
-
-- **Runtime Qwen model**: `qwen/qwen3.8-27b:free`
-- **Runtime Gemma model**: `google/gemma-4-31b-it:free`
-
-Both models are currently selected through hardcoded constants in `src/services/ResearchOrchestrationService.ts:44-45`, directly for API calls. The `Qwen_MODEL` and `Gemma_MODEL` environment variables do not control runtime model selection.
-
-Environment-variable-based model switching is not currently implemented.
-
-## Monitoring Model Performance
-
-### Key Metrics
-
-| Metric | Qwen | Gemma |
-|--------|------|-------|
-| Average response time | ~2-5s | ~1-3s |
-| Rate limit threshold | 100 req/min | 200 req/min |
-| Typical success rate | 98% | 99% |
-
-### Health Checks
-
-```typescript
-function checkModelHealth(model: string): ModelHealth {
-  return {
-    available: isModelAvailable(model),
-    lastResponse: getLatency(model),
-    errorRate: getErrorRate(model),
-    rateLimitRemaining: getRateLimitInfo(model)
-  };
-}
-```
-
-## Security Considerations
-
-### API Key Handling
-
-- Never store API keys in code
-- Load from environment variables only
-- Never log or expose in error messages
-- Rotate keys automatically when possible
-
-### Request Sanitization
-
-```typescript
-// Sanitize prompts before sending to models
-function sanitizePrompt(prompt: string): string {
-  // Remove potential injection patterns
-  return prompt.replace(/[<>]/g, '');
-}
-```
+The current orchestration service analyzes and verifies provider search results. It does not by itself complete the full crawl → structured extraction → normalized lead → provenance → human review workflow. See [the current Phase 1 readiness gate](../PROJECT_READINESS_STATUS.md).

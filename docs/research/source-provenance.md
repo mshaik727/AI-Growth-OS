@@ -1,3 +1,11 @@
+> **STATUS: PARTIAL IMPLEMENTATION / DESIGN SPECIFICATION.**  
+> The research-task pipeline persists both a lead metadata summary and an append-only `lead_evidence` record. The table records provider ID, research task ID, discovery URL, fetched URL/time, crawl outcome, page title, content SHA-256, structured entity summaries and crawl error. SQLite triggers reject UPDATE and DELETE operations on evidence rows.
+>
+> Still not implemented: redirect-chain history, raw response archival, per-field source pointers, extractor versioning, content retention policy and a dedicated security-validation decision record. This document remains the design target for those additional fields.
+
+> **STATUS: PARTIAL IMPLEMENTATION / DESIGN SPECIFICATION.**  
+> The research-task pipeline now persists a limited evidence summary in lead metadata: provider, discovery website, fetched URL/time, crawl outcome, page title, content SHA-256, crawl error and a bounded list of structured entity names/types. This is not yet the complete provenance model described below. Redirect chains, raw response retention, per-field evidence pointers, extraction versioning and security decision audit records remain unimplemented.
+
 # Source Provenance
 
 ## PLANNED — DESIGN SPECIFICATION ONLY — NOT IMPLEMENTED
