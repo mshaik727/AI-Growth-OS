@@ -203,7 +203,7 @@ async function runTests(): Promise<TestResult> {
       url,
       success: true,
       title: 'Test Page',
-      content: '<html><head><title>Test Page</title></head><body>Test content</body></html>',
+      content: '<html><head><title>Test Page</title><script type="application/ld+json">{"@context":"https://schema.org","@type":"LocalBusiness","name":"Bengaluru Property Group","email":"structured@example.test","telephone":"+91-8000000000","address":{"@type":"PostalAddress","addressLocality":"Bengaluru","addressRegion":"Karnataka","addressCountry":"India"}}</script></head><body>Test content</body></html>',
       textContent: 'Test Page Test content',
       metadata: { headings: ['Test Page'], linksFound: 1, imagesFound: 1, crawlTime: 100 }
     }))
@@ -330,6 +330,14 @@ async function runTests(): Promise<TestResult> {
     const body = JSON.parse(response.body);
     if (!body.id || body.success !== true || body.status !== 'completed') throw new Error(`unexpected response: ${response.body}`);
     completedResearchTaskId = body.id;
+    const persistedResearchLead = db.getLeadsByCategory('real_estate', 100)
+      .find(lead => lead.name === 'Bengaluru Property Group');
+    if (!persistedResearchLead) throw new Error('provider candidate should be persisted');
+    if (persistedResearchLead.email !== 'contact@example.test') throw new Error('existing provider contact must not be overwritten by website structured data');
+    if (persistedResearchLead.phone !== '+91-8000000000') throw new Error('missing provider phone should be enriched from structured data');
+    const evidence = persistedResearchLead.metadata.researchEvidence as Record<string, unknown> | undefined;
+    if (evidence?.provenanceCompleteness !== 'partial') throw new Error('crawl provenance summary should be persisted');
+    if (typeof evidence?.contentSha256 !== 'string' || evidence.contentSha256.length !== 64) throw new Error('crawl content SHA-256 should be persisted');
     if (mockOpenRouter.requests.length !== 2) throw new Error(`expected 2 model calls, got ${mockOpenRouter.requests.length}`);
     if (mockOpenRouter.requests[0].model !== 'qwen/qwen3.8-27b:free') throw new Error('Qwen must run first');
     if (mockOpenRouter.requests[1].model !== 'google/gemma-4-31b-it:free') throw new Error('Gemma must run second');
