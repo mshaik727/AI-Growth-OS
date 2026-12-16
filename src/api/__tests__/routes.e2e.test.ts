@@ -111,7 +111,7 @@ async function runTests(): Promise<TestResult> {
     registerRoutes(gateApp, { ...config, GOOGLE_PLACES_API_KEY: 'test-key', APPROVED_ZERO_COST_PROVIDERS: 'google-places' });
     const response = await gateApp.inject({ method: 'GET', url: '/providers/quotas' });
     const providers = JSON.parse(response.body);
-    if (!providers.some((provider: any) => provider.name === 'google_places')) {
+    if (!providers.some((provider: any) => provider.name === 'google-places')) {
       throw new Error('explicitly allowlisted provider should be registered');
     }
     await gateApp.close();
