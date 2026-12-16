@@ -12,6 +12,7 @@ const allowedOrigins = (process.env.CORS_ALLOWED_ORIGINS || '')
 
 const config = {
   PORT: process.env.PORT || 3000,
+  RESEARCH_WORKER_ENABLED: process.env.RESEARCH_WORKER_ENABLED !== 'false',
   HOST: process.env.HOST || 'localhost',
   GEOAPIFY_API_KEY: process.env.GEOAPIFY_API_KEY || '',
   GEOAPIFY_FREE_PLAN_CONFIRMED: process.env.GEOAPIFY_FREE_PLAN_CONFIRMED === 'true',
@@ -97,7 +98,7 @@ async function createServer() {
       });
     }
 
-    registerRoutes(app, config);
+    registerRoutes(app, config, { startResearchWorker: config.RESEARCH_WORKER_ENABLED });
 
     return app;
   } catch (error) {
