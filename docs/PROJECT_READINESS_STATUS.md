@@ -16,7 +16,7 @@
 
 The consolidation and structured-data branches are **diverged**. Their comparison reports the structured-data branch is 5 commits ahead and 1 behind the consolidation branch, with differences in the lead database, migration test, content extractor and extractor test. Do not assume either branch contains all of the other's work.
 
-PR #1 remains a draft from the structured-data branch to `main`; its description says tests have not yet been executed. PR #2 is a draft hardening PR targeting `fix/complete-project-consolidation`, not `main`. It currently contains 12 changed files after the verification report and documentation corrections were added. PR #2 is not merged.
+PR #1 remains a draft from the structured-data branch to `main`; its description says tests have not yet been executed. PR #2 is a draft hardening PR targeting `fix/complete-project-consolidation`, not `main`. It currently contains 14 changed files after the verification report and documentation corrections were added. PR #2 is not merged.
 
 ## 2. Automated verification
 
@@ -26,7 +26,7 @@ PR #1 remains a draft from the structured-data branch to `main`; its description
 | TypeScript typecheck | GitHub Actions `npm run typecheck` completed | **PASSED** |
 | First CI test run | Failed because the SQLite `data/` parent directory did not exist | **FAILED** |
 | Second CI test run | Database issue was passed; route tests then failed because Playwright Chromium was not installed | **FAILED** |
-| Latest CI run | Workflow now installs Chromium; run is still in progress at report creation | **PENDING** |
+| Latest source-code CI run | Commit `0972892d89485062c6e0b7f8c9ee32b16e1c5317` passed dependency install, Chromium install, typecheck and all test scripts. Later commits changed documentation only; CI for the latest documentation head is queued/in progress | **SOURCE PASS; LATEST HEAD PENDING** |
 | Production build | No build script/verified production build found in package scripts | **NOT VERIFIED** |
 | Dependency audit | `npm ci` reported 5 vulnerabilities (4 moderate, 1 high) | **REQUIRES TRIAGE** |
 
@@ -54,16 +54,19 @@ The database constructor now creates the parent directory for file-backed SQLite
 6. **No integrated frontend/dashboard was found in the repository tree.**
 7. **No verified production build, deployment configuration or operational acceptance test is present.**
 
-## 4. Documentation freshness corrections required
+## 4. Documentation freshness corrections
 
-The repository's documentation is **not fully current**:
+The initial review found stale documentation. Corrections have now been committed on the hardening branch:
 
-- `docs/research/lead-discovery.md` labels structured-data extraction and review-queue methods as documentation-only, but the current code contains a structured-data parser and a database review-queue method. The document also describes a lead pipeline that is not implemented end to end.
-- `docs/research/source-provenance.md` is explicitly a design specification, not evidence of a persistent provenance implementation.
-- `docs/security/security-review.md` presents broad security-compliance conclusions that are not compatible with the absence of API authentication and tenant isolation.
-- `docs/DOCUMENTATION_STATUS.md` claims all documentation and tests were verified, which is not supported by the current CI evidence.
-- `docs/README.md` contains relative links that resolve outside the `docs/` directory.
-- The Phase 4 and Phase 5 engineering reports claim 95/95 tests passed and MVP readiness. Those are historical claims and are not valid as current acceptance evidence. They must be read with this report and the latest CI run.
+- `docs/README.md`: corrected relative navigation links and added the current readiness gate.
+- `docs/DOCUMENTATION_STATUS.md`: removed the unsupported claim that all docs/tests are verified; now records partial status and required evidence.
+- `docs/research/lead-discovery.md`: corrected the structured-data parser and database review-queue descriptions. The parser exists; lead mapping and review API are still missing.
+- `docs/testing/testing-strategy.md`: aligned the commands and test inventory with `package.json` and current CI; removed unsupported coverage/performance claims.
+- `docs/ai-models/model-roles.md`: refreshed official free-model references and removed unverified latency/success-rate figures.
+- `docs/security/security-review.md`: added a clear limitation banner; the old security review is not production approval.
+- Phase 4, Phase 5 and GitHub status reports: marked as historical/superseded.
+
+Remaining documentation limitation: `docs/research/source-provenance.md` is still a design specification, not a persistent implementation. The broader architecture/research documents still require final cross-check after feature-branch reconciliation. Documentation corrections are in the hardening branch and have not been merged into `main`.
 
 ## 5. Zero-cost model check
 
