@@ -76,6 +76,28 @@ async function run(): Promise<void> {
     });
     await assert.rejects(() => invalid.embed(['invalid vector fixture']), /invalid dimension/);
 
+
+    let concurrentFetches = 0;
+    global.fetch = async (_input: any, _init?: RequestInit) => {
+      concurrentFetches++;
+      return new Response(JSON.stringify({
+        success: true,
+        result: { data: [new Array(1024).fill(0.02)] }
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    };
+    const concurrentA = new CloudflareEmbeddingService({
+      enabled: true, accountId: 'test-account', apiToken: 'test-token', dailyCharacterBudget: 1000
+    });
+    const concurrentB = new CloudflareEmbeddingService({
+      enabled: true, accountId: 'test-account', apiToken: 'test-token', dailyCharacterBudget: 1000
+    });
+    const outcomes = await Promise.all([
+      concurrentA.embed(['a'.repeat(600)]).then(() => true, () => false),
+      concurrentB.embed(['b'.repeat(600)]).then(() => true, () => false)
+    ]);
+    assert.equal(outcomes.filter(Boolean).length, 1, 'atomic budget reservation must allow only one concurrent request');
+    assert.equal(concurrentFetches, 1, 'the over-budget concurrent request must not reach Cloudflare');
+
     console.log('Cloudflare embedding safety tests passed');
   } finally {
     global.fetch = originalFetch;
