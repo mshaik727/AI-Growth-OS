@@ -72,6 +72,14 @@ function testJsonLdArraysGraphMultipleTypesAndNestedValues(): void {
   assert.deepEqual(organization.properties.employee, { '@type': 'Person', name: 'John' });
 }
 
+function testJsonLdDeduplicatesIdsAcrossScripts(): void {
+  const items = structured(`
+    <script type="application/ld+json">{"@type":"Organization","@id":"https://example.test/#org","name":"ABC"}</script>
+    <script type="application/ld+json">{"@type":"Organization","@id":"https://example.test/#org","name":"ABC duplicate"}</script>
+  `);
+  assert.equal(items.filter(item => item.type === 'Organization').length, 1);
+}
+
 function testMalformedJsonLdDoesNotAbortExtraction(): void {
   const items = structured(\`
     <script type="application/ld+json">{ invalid json }</script>
@@ -84,5 +92,6 @@ function testMalformedJsonLdDoesNotAbortExtraction(): void {
 testMicrodataNestedScopesStaySeparate();
 testMicrodataRepeatedAndMultipleProperties();
 testJsonLdArraysGraphMultipleTypesAndNestedValues();
+testJsonLdDeduplicatesIdsAcrossScripts();
 testMalformedJsonLdDoesNotAbortExtraction();
-console.log('ContentExtractor tests: 4/4 passed');
+console.log('ContentExtractor tests: 5/5 passed');
