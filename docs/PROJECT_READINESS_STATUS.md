@@ -27,8 +27,8 @@
 - **Integration CI:** a run on the integration branch failed in the legacy FTS migration test. The failure exposed a real defect: FTS indexed the internal lead ID as searchable text.
 - **Correction committed:** lead IDs are now marked `UNINDEXED`; old FTS schemas are rebuilt transactionally from active canonical lead rows. A regression test seeds the old schema and verifies that ID tokens are not searchable.
 - **Additional test coverage:** review queue, approve/reject, invalid confidence, unknown lead and API bind policy tests were added.
-- **Latest integration CI:** pending at this snapshot. Do not treat typecheck or test suites as passed until the current head's Actions run is successful.
-- **Dependency audit:** CI previously reported 5 advisories (4 moderate, 1 high). An audit-report step now prints package-level advisory details; triage/remediation remains open.
+- **Integration CI:** commit `13de96fa1613569f9b08e00ff6cf17bfcd4c4359` passed `npm ci`, TypeScript checks and all test scripts in GitHub Actions. The run included the legacy FTS migration, research-pipeline mock, review API and API bind/CORS security tests.
+- **Dependency audit:** `npm audit` reported **0 vulnerabilities** after pinning patched `css-what` 8.1.x and upgrading `node-gyp` 13.2.0 with `tar` 8.1.x. `npm ci` also completed successfully. The regenerated lockfile was committed as `f8d6b294d54e4d7099a6d02bce1727ca8aafd4af`. A fresh CI run on the lockfile commit and this readiness-document update remains required.
 - **Production build:** no verified production build command found in package scripts.
 
 ## 3. Implementation status
