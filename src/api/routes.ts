@@ -16,6 +16,7 @@ export interface RouteDependencies {
   crawler?: CrawlerService;
   extractor?: ContentExtractor;
   embeddingService?: CloudflareEmbeddingService;
+  startResearchWorker?: boolean;
 }
 
 
@@ -154,6 +155,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
   const crawler = dependencies.crawler || new CrawlerService();
   const extractor = dependencies.extractor || new ContentExtractor();
   const openRouterService = dependencies.openRouterService || new OpenRouterService(config.OPENROUTER_API_KEY);
+  const startResearchWorker = dependencies.startResearchWorker === true;
   const embeddingService = dependencies.embeddingService || new CloudflareEmbeddingService({
     enabled: (config.CLOUDFLARE_EMBEDDINGS_ENABLED === true || config.CLOUDFLARE_EMBEDDINGS_ENABLED === 'true') && config.CLOUDFLARE_WORKERS_FREE_PLAN_CONFIRMED === true,
     accountId: config.CLOUDFLARE_ACCOUNT_ID,
@@ -176,6 +178,68 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     if (isApproved('geoapify') && config.GEOAPIFY_FREE_PLAN_CONFIRMED === true && config.GEOAPIFY_API_KEY) {
       registry.register(new GeoapifyProvider(config.GEOAPIFY_API_KEY));
     }
+  }
+
+
+  let researchWorkerTimer: ReturnType<typeof setInterval> | undefined;
+  let researchRecoveryTimer: ReturnType<typeof setInterval> | undefined;
+  let researchLeaseHeartbeat: ReturnType<typeof setInterval> | undefined;
+  let researchWorkerRunning = false;
+  let activeResearchTask: Promise<void> | undefined;
+
+  const runNextResearchTask = async (): Promise<void> => {
+    if (!startResearchWorker || researchWorkerRunning) return;
+    const claimed = db.claimNextResearchTask(120);
+    if (!claimed) return;
+
+    researchWorkerRunning = true;
+    researchLeaseHeartbeat = setInterval(() => {
+      db.renewResearchTaskLease(claimed.id, 120);
+    }, 30000);
+
+    const processing = processResearchTask(
+      claimed.id, db, registry, openRouterService, crawler, extractor, embeddingService, app
+    );
+    activeResearchTask = processing;
+    try {
+      await processing;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown research worker failure';
+      db.updateResearchTaskStatus(claimed.id, 'failed', undefined, message);
+      app.log.error({ taskId: claimed.id, error: message }, 'Research task worker failed');
+    } finally {
+      if (researchLeaseHeartbeat) clearInterval(researchLeaseHeartbeat);
+      researchLeaseHeartbeat = undefined;
+      activeResearchTask = undefined;
+      researchWorkerRunning = false;
+    }
+  };
+
+  if (startResearchWorker) {
+    app.addHook('onReady', async () => {
+      db.recoverExpiredResearchTasks(3);
+      researchWorkerTimer = setInterval(() => {
+        void runNextResearchTask().catch(error => {
+          app.log.error({ error: error instanceof Error ? error.message : 'Unknown worker error' }, 'Research worker poll failed');
+        });
+      }, 1000);
+      researchRecoveryTimer = setInterval(() => {
+        db.recoverExpiredResearchTasks(3);
+      }, 30000);
+      void runNextResearchTask();
+    });
+
+    app.addHook('onClose', async () => {
+      if (researchWorkerTimer) clearInterval(researchWorkerTimer);
+      if (researchRecoveryTimer) clearInterval(researchRecoveryTimer);
+      if (researchLeaseHeartbeat) clearInterval(researchLeaseHeartbeat);
+      if (activeResearchTask) {
+        await Promise.race([
+          activeResearchTask,
+          new Promise(resolve => setTimeout(resolve, 5000))
+        ]);
+      }
+    });
   }
 
   app.get('/health', async (request, reply) => {
@@ -482,7 +546,7 @@ async function processResearchTask(
     const task = db.getResearchTask(id);
     if (!task) {
       console.error(`Research task ${id} not found`);
-      db.updateResearchTaskStatus(id, 'failed');
+      db.updateResearchTaskStatus(id, 'failed', undefined, error instanceof Error ? error.message : 'Unknown research task failure');
       return;
     }
 
