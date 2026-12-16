@@ -163,9 +163,11 @@ export class GeoapifyProvider implements DiscoveryProvider {
 
   incrementUsage(endpoint = 'search', credits = 1): void {
     const amount = Math.max(1, Math.floor(credits));
+    const today = new Date().toISOString().split('T')[0];
+    const reserved = getDatabase().reserveProviderUsageBudget(this.name, endpoint, today, amount, this.dailyLimit);
+    if (!reserved) throw new Error('Geoapify local credit budget exhausted; no paid fallback is configured');
     this.quota.usedToday += amount;
     this.quota.remaining = Math.max(0, this.dailyLimit - this.quota.usedToday);
-    getDatabase().incrementProviderUsage(this.name, endpoint, undefined, amount);
   }
 
   private loadQuota(): void {
