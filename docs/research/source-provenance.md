@@ -1,3 +1,6 @@
+> **STATUS: PARTIAL IMPLEMENTATION / DESIGN SPECIFICATION.**  
+> The research-task pipeline now persists a limited evidence summary in lead metadata: provider, discovery website, fetched URL/time, crawl outcome, page title, content SHA-256, crawl error and a bounded list of structured entity names/types. This is not yet the complete provenance model described below. Redirect chains, raw response retention, per-field evidence pointers, extraction versioning and security decision audit records remain unimplemented.
+
 # Source Provenance
 
 ## PLANNED — DESIGN SPECIFICATION ONLY — NOT IMPLEMENTED
