@@ -100,6 +100,7 @@ async function validateDnsResolution(
 }
 
 /** DNS-validated HTTP request using raw http/https modules with connection-time enforcement */
+/** DNS-validated HTTP request that enforces a byte limit while streaming. */
 async function dnsValidatedHttp<T>(
   url: string,
   options: {
@@ -108,168 +109,116 @@ async function dnsValidatedHttp<T>(
     userAgent: string;
     method?: 'GET' | 'HEAD';
     pinnedIpMap: Map<string, string>;
+    maxResponseSize: number;
   }
 ): Promise<{ status: number; headers: Record<string, string>; body: string; finalUrl: string }> {
-  return new Promise((resolve, reject) => {
-    let urlObj: URL;
-    try {
-      urlObj = new URL(url);
-    } catch {
-      reject(new Error('Invalid URL'));
-      return;
+  const urlObj = new URL(url);
+  if (urlObj.protocol !== 'http:' && urlObj.protocol !== 'https:') {
+    throw new Error('Only HTTP and HTTPS URLs are supported');
+  }
+
+  const hostname = urlObj.hostname.replace(/^\\[|\\]$/g, '');
+  const addresses = await resolveAllAddresses(hostname);
+  if (addresses.length === 0) throw new Error('DNS resolution returned no addresses');
+
+  for (const address of addresses) {
+    if (isPrivateIp(address) && !options.allowLocalHost) {
+      throw new Error('DNS-rebinding protection: private IP detected');
     }
+  }
 
-    const hostname = urlObj.hostname;
-    const port = urlObj.port || (urlObj.protocol === 'https:' ? 443 : 80);
-    const isHttps = urlObj.protocol === 'https:';
+  const pinnedIp = options.pinnedIpMap.get(hostname);
+  if (pinnedIp && !addresses.includes(pinnedIp)) {
+    throw new Error('DNS-rebinding protection: resolved IP changed from pinned value');
+  }
 
-    // Perform DNS resolution at connection time
-    resolveAllAddresses(hostname)
-      .then((addresses) => {
-        if (addresses.length === 0) {
-          reject(new Error('DNS resolution returned no addresses'));
+  const connectIp = pinnedIp || addresses[0];
+  options.pinnedIpMap.set(hostname, connectIp);
+  const family = connectIp.includes(':') ? 6 : 4;
+  const transport = urlObj.protocol === 'https:' ? https : http;
+  const maxBytes = Math.max(1, Math.floor(options.maxResponseSize));
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finishError = (error: Error, request?: http.ClientRequest) => {
+      if (settled) return;
+      settled = true;
+      request?.destroy();
+      reject(error);
+    };
+
+    const request = transport.request(urlObj, {
+      method: options.method || 'GET',
+      headers: {
+        Host: urlObj.host,
+        'User-Agent': options.userAgent,
+        Accept: 'text/html,application/xhtml+xml',
+        'Accept-Encoding': 'identity',
+        Connection: 'close'
+      },
+      // Connect to the already-validated, pinned address. TLS still uses the
+      // URL hostname for SNI and certificate validation.
+      lookup: ((_host: string, _lookupOptions: unknown, callback: (error: NodeJS.ErrnoException | null, address: string, family: number) => void) => {
+        callback(null, connectIp, family);
+      }) as any,
+      timeout: options.timeout,
+      agent: false
+    }, response => {
+      const headers: Record<string, string> = {};
+      for (const [key, value] of Object.entries(response.headers)) {
+        if (value !== undefined) headers[key.toLowerCase()] = Array.isArray(value) ? value.join(', ') : String(value);
+      }
+
+      const encoding = (headers['content-encoding'] || 'identity').toLowerCase();
+      if (encoding !== 'identity') {
+        finishError(new Error('Compressed HTTP responses are not accepted by the bounded crawler'), request);
+        return;
+      }
+
+      const rawLength = headers['content-length'];
+      if (rawLength !== undefined) {
+        const declaredLength = Number(rawLength);
+        if (!Number.isSafeInteger(declaredLength) || declaredLength < 0) {
+          finishError(new Error('Invalid Content-Length header'), request);
           return;
         }
-
-        // Check for private IPs
-        for (const addr of addresses) {
-          if (isPrivateIp(addr)) {
-            if (!options.allowLocalHost) {
-              reject(new Error('DNS-rebinding protection: private IP detected'));
-              return;
-            }
-          }
-        }
-
-        // Check pinned IP for DNS rebinding detection
-        const pinnedIp = options.pinnedIpMap.get(hostname);
-        if (pinnedIp && !addresses.includes(pinnedIp)) {
-          reject(new Error('DNS-rebinding protection: resolved IP changed from pinned value'));
+        if (declaredLength > maxBytes) {
+          finishError(new Error(`Response exceeds configured ${maxBytes}-byte limit (Content-Length)`), request);
           return;
         }
+      }
 
-        // Pin the first address
-        options.pinnedIpMap.set(hostname, addresses[0]);
+      const chunks: Buffer[] = [];
+      let receivedBytes = 0;
 
-        // Create socket and connect
-        const portNumber = typeof port === 'string' ? parseInt(port, 10) : port;
-
-        // Use the pinned IP address directly for connection
-        const connectHost = addresses[0];
-
-        const socket = isHttps
-          ? (require('tls') as typeof import('tls')).connect({
-              host: connectHost,
-              port: portNumber as any,
-              servername: hostname,  // Send original hostname for SNI
-              rejectUnauthorized: true
-            })
-          : (http as any).connect(portNumber, { host: connectHost });
-
-        let responseData = '';
-        let responseStarted = false;
-
-        socket.on('error', (err: Error) => {
-          reject(err);
-        });
-
-        const cleanupAndReject = (err: Error) => {
-          socket.destroy();
-          reject(err);
-        };
-
-        const timeout = setTimeout(() => cleanupAndReject(new Error('Request timeout')), options.timeout);
-
-        socket.once('timeout', () => cleanupAndReject(new Error('Socket timeout')));
-
-        socket.on('secureConnect', () => {
-          sendRequest();
-        });
-
-        socket.on('connect', () => {
-          if (!isHttps) {
-            sendRequest();
-          }
-        });
-
-        function sendRequest() {
-          const requestHeaders: Record<string, string> = {
-            Host: hostname,
-            'User-Agent': options.userAgent,
-            Accept: 'text/html,application/xhtml+xml'
-          };
-
-          if (!options.method || options.method === 'GET') {
-            requestHeaders['Connection'] = 'close';
-          }
-
-          const headerLines = Object.entries(requestHeaders)
-            .map(([k, v]) => `${k}: ${v}`)
-            .join('\r\n');
-
-          const requestStr = `${options.method || 'GET'} ${urlObj.pathname}${urlObj.search} HTTP/1.1\r\n${headerLines}\r\n\r\n`;
-
-          socket.write(requestStr);
+      response.on('data', (chunk: Buffer | string) => {
+        if (settled) return;
+        const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        receivedBytes += buffer.byteLength;
+        if (receivedBytes > maxBytes) {
+          finishError(new Error(`Response exceeds configured ${maxBytes}-byte limit while streaming`), request);
+          return;
         }
+        chunks.push(buffer);
+      });
 
-        socket.on('data', (chunk: Buffer) => {
-          responseData += chunk.toString();
-
-          if (!responseStarted) {
-            // Try to parse status line
-            const statusMatch = responseData.match(/^HTTP\/\d\.\d (\d+)/);
-            if (statusMatch) {
-              responseStarted = true;
-            }
-          }
+      response.on('aborted', () => finishError(new Error('HTTP response was aborted before completion'), request));
+      response.on('error', (error: Error) => finishError(error, request));
+      response.on('end', () => {
+        if (settled) return;
+        settled = true;
+        resolve({
+          status: response.statusCode || 0,
+          headers,
+          body: Buffer.concat(chunks, receivedBytes).toString('utf8'),
+          finalUrl: url
         });
+      });
+    });
 
-        socket.on('end', () => {
-          clearTimeout(timeout);
-          parseResponse();
-        });
-
-        socket.on('close', () => {
-          clearTimeout(timeout);
-        });
-
-        function parseResponse() {
-          try {
-            const headerEnd = responseData.indexOf('\r\n\r\n');
-            if (headerEnd === -1) {
-              reject(new Error('Invalid HTTP response: no header/body separator'));
-              return;
-            }
-
-            const headerSection = responseData.substring(0, headerEnd);
-            const body = responseData.substring(headerEnd + 4);
-
-            const statusLine = headerSection.split('\r\n')[0];
-            const statusMatch = statusLine.match(/^HTTP\/\d\.\d (\d+)/);
-            const status = statusMatch ? parseInt(statusMatch[1], 10) : 0;
-
-            const headers: Record<string, string> = {};
-            headerSection.split('\r\n').slice(1).forEach(line => {
-              const colonIdx = line.indexOf(': ');
-              if (colonIdx > 0) {
-                const key = line.substring(0, colonIdx).toLowerCase();
-                const value = line.substring(colonIdx + 2);
-                headers[key] = value;
-              }
-            });
-
-            resolve({
-              status,
-              headers,
-              body,
-              finalUrl: url
-            });
-          } catch (e) {
-            reject(e instanceof Error ? e : new Error(String(e)));
-          }
-        }
-      })
-      .catch(reject);
+    request.on('timeout', () => finishError(new Error('Request timeout'), request));
+    request.on('error', (error: Error) => finishError(error));
+    request.end();
   });
 }
 
@@ -291,7 +240,7 @@ export class CrawlerService {
       userAgent: config.userAgent || 'AI-Growth-OS/1.0 (Research Crawler)',
       useFetchFallback: config.useFetchFallback ?? false,
       allowLocalHost: config.allowLocalHost ?? false,
-      maxResponseSize: config.maxResponseSize || 2 * 1024 * 1024,
+      maxResponseSize: Math.max(1024, Math.min(config.maxResponseSize || 2 * 1024 * 1024, 10 * 1024 * 1024)),
       ...config
     };
     this.pinnedIpMap = new Map<string, string>();
@@ -314,7 +263,8 @@ export class CrawlerService {
       this.dnsProxy = await startDnsProxy({
         allowLocalHost: this.config.allowLocalHost,
         timeout: this.config.timeout,
-        pinnedIpMap: this.pinnedIpMap
+        pinnedIpMap: this.pinnedIpMap,
+        maxResponseSize
       });
     }
   }
@@ -379,10 +329,9 @@ export class CrawlerService {
   }
 
   async crawl(url: string, options: CrawlConfig = {}): Promise<CrawlResult> {
-    if (!this.browser) {
-      await this.initialize();
-    }
-
+    // The default research crawler intentionally uses the bounded streaming HTTP
+    // transport. Playwright's HTTPS CONNECT tunnel cannot inspect encrypted
+    // response bytes before Chromium buffers them, so it is not used for untrusted pages.
     const validatedUrl = await this.validateAndResolveUrl(url);
     if (!validatedUrl) {
       return {
@@ -400,10 +349,6 @@ export class CrawlerService {
         success: false,
         error: 'URL validation failed - blocked destination'
       };
-    }
-
-    if (this.browser) {
-      return this.crawlWithPlaywright(validatedUrl, options);
     }
 
     return this.crawlWithFetch(validatedUrl, options);
@@ -579,7 +524,9 @@ export class CrawlerService {
   private async crawlWithFetch(url: string, options: CrawlConfig = {}): Promise<CrawlResult> {
     const startTime = Date.now();
     const timeout = options.timeout || this.config.timeout || 30000;
-    const maxResponseSize = options.maxResponseSize || this.config.maxResponseSize || 2 * 1024 * 1024;
+    const configuredLimit = this.config.maxResponseSize || 2 * 1024 * 1024;
+    const requestedLimit = options.maxResponseSize || configuredLimit;
+    const maxResponseSize = Math.max(1024, Math.min(configuredLimit, requestedLimit, 10 * 1024 * 1024));
 
     try {
       // Perform DNS validation at fetch time
@@ -600,7 +547,7 @@ export class CrawlerService {
         throw new Error(`HTTP ${response.status}: ${JSON.stringify(response.headers)}`);
       }
 
-      // Response size limit
+      // Defense in depth: transport already enforces the byte cap before buffering.
       const contentLength = response.headers['content-length'] ? parseInt(response.headers['content-length'], 10) : 0;
       if (contentLength > maxResponseSize) {
         return {
