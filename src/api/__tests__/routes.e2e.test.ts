@@ -276,6 +276,7 @@ async function runTests(): Promise<TestResult> {
     const gateApp = fastify({ logger: false });
     registerRoutes(gateApp, {
       ...config,
+      GEOAPIFY_API_KEY: 'configured-but-not-approved',
       GOOGLE_PLACES_API_KEY: 'configured-but-not-approved',
       GEOAPIFY_API_KEY: 'configured-but-not-approved',
       BRIGHT_DATA_SERP_API_KEY: 'configured-but-not-approved',
@@ -293,10 +294,10 @@ async function runTests(): Promise<TestResult> {
 
   await test('provider registry activates only explicitly allowlisted providers', async () => {
     const gateApp = fastify({ logger: false });
-    registerRoutes(gateApp, { ...config, GOOGLE_PLACES_API_KEY: 'test-key', APPROVED_ZERO_COST_PROVIDERS: 'google-places' });
+    registerRoutes(gateApp, { ...config, GEOAPIFY_API_KEY: 'test-key', APPROVED_ZERO_COST_PROVIDERS: 'geoapify' });
     const response = await gateApp.inject({ method: 'GET', url: '/providers/quotas' });
     const providers = JSON.parse(response.body);
-    if (!providers.some((provider: any) => provider.name === 'google-places')) {
+    if (!providers.some((provider: any) => provider.name === 'geoapify')) {
       throw new Error('explicitly allowlisted provider should be registered');
     }
     await gateApp.close();
