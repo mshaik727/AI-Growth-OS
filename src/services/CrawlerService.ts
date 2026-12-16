@@ -1,10 +1,8 @@
 import * as cheerio from 'cheerio';
-import { getDatabase } from '../db';
-import * as dns from 'dns';
 import * as http from 'http';
 import * as https from 'https';
 import { URL } from 'url';
-import { startDnsProxy, DnsProxyServer, isPrivateIp, resolveAllAddresses } from './DnsProxy';
+import { isPrivateIp, resolveAllAddresses } from './DnsProxy';
 
 export interface CrawlResult {
   url: string;
@@ -226,14 +224,10 @@ async function dnsValidatedHttp<T>(
 }
 
 export class CrawlerService {
-  private browser: any;
   private config: CrawlerConfig;
 
   // Session-scoped DNS pin map for DNS rebinding protection
   private pinnedIpMap: Map<string, string>;
-
-  // DNS-validating proxy for Playwright connection-time DNS enforcement
-  private dnsProxy?: DnsProxyServer;
 
   constructor(config: Partial<CrawlerConfig> = {}) {
     this.config = {
@@ -247,261 +241,6 @@ export class CrawlerService {
       maxResponseSize: Math.max(1024, Math.min(config.maxResponseSize || 2 * 1024 * 1024, 10 * 1024 * 1024))
     };
     this.pinnedIpMap = new Map<string, string>();
-  }
-
-  async initialize(): Promise<void> {
-    const playwright = require('playwright');
-    this.browser = await playwright.chromium.launch({
-      headless: true,
-      args: ['--no-sandbox', '--disable-setuid-sandbox']
-    });
-  }
-
-  /**
-   * Starts the DNS-validating proxy for connection-time DNS enforcement in Playwright.
-   * This must be called before crawlWithPlaywright when DNS-rebinding protection is needed.
-   */
-  async startDnsValidProxy(): Promise<void> {
-    if (!this.dnsProxy) {
-      this.dnsProxy = await startDnsProxy({
-        allowLocalHost: this.config.allowLocalHost,
-        timeout: this.config.timeout,
-        pinnedIpMap: this.pinnedIpMap,
-        maxResponseSize
-      });
-    }
-  }
-
-  /**
-   * Gets the proxy address for Playwright configuration
-   */
-  getProxyAddress(): string | undefined {
-    return this.dnsProxy ? `http://127.0.0.1:${this.dnsProxy.port}` : undefined;
-  }
-
-  /**
-   * Validates URL and performs DNS resolution with pinning for DNS-rebinding protection.
-   * Returns null if URL is blocked, or the absolute URL if allowed.
-   * This must be called BEFORE any network connection is made.
-   */
-  async validateAndResolveUrl(url: string, baseUrl?: string): Promise<string | null> {
-    let absoluteUrl: string;
-
-    try {
-      if (baseUrl) {
-        absoluteUrl = new URL(url, baseUrl).toString();
-      } else {
-        absoluteUrl = new URL(url).toString();
-      }
-    } catch {
-      return null;
-    }
-
-    // Only allow HTTP/HTTPS schemes
-    if (!absoluteUrl.startsWith('http://') && !absoluteUrl.startsWith('https://')) {
-      return null;
-    }
-
-    const urlObj = new URL(absoluteUrl);
-    const hostname = urlObj.hostname;
-
-    // Validate hostname/IPs with DNS resolution at validation time
-    const addresses = await validateDnsResolution(hostname, this.config.allowLocalHost, this.pinnedIpMap);
-
-    if (addresses === null) {
-      return null;
-    }
-
-    return absoluteUrl;
-  }
-
-  /**
-   * Validates redirect destination URL and re-validates DNS to prevent rebinding attacks
-   */
-  private async validateRedirectDestination(responseUrl: string, originalUrl: string): Promise<boolean> {
-    if (responseUrl === originalUrl) {
-      return true;
-    }
-
-    if (!responseUrl.startsWith('http://') && !responseUrl.startsWith('https://')) {
-      return false;
-    }
-
-    const validated = await this.validateAndResolveUrl(responseUrl);
-    return validated !== null;
-  }
-
-  async crawl(url: string, options: CrawlConfig = {}): Promise<CrawlResult> {
-    // The default research crawler intentionally uses the bounded streaming HTTP
-    // transport. Playwright's HTTPS CONNECT tunnel cannot inspect encrypted
-    // response bytes before Chromium buffers them, so it is not used for untrusted pages.
-    const validatedUrl = await this.validateAndResolveUrl(url);
-    if (!validatedUrl) {
-      return {
-        url,
-        title: '',
-        content: '',
-        textContent: '',
-        metadata: {
-          error: 'URL validation failed - blocked destination',
-          crawlTime: 0,
-          headings: [],
-          linksFound: 0,
-          imagesFound: 0
-        },
-        success: false,
-        error: 'URL validation failed - blocked destination'
-      };
-    }
-
-    return this.crawlWithFetch(validatedUrl, options);
-  }
-
-  private async crawlWithPlaywright(url: string, options: CrawlConfig = {}): Promise<CrawlResult> {
-    const startTime = Date.now();
-
-    // Start the DNS-validating proxy for connection-time DNS enforcement
-    await this.startDnsValidProxy();
-
-    // Configure browser context with proxy for DNS-rebinding protection
-    const proxyAddress = this.getProxyAddress();
-    const contextOptions: any = {
-      userAgent: this.config.userAgent,
-      viewport: { width: 1920, height: 1080 },
-      proxy: proxyAddress ? { server: proxyAddress } : undefined
-    };
-
-    const context = await this.browser.newContext(contextOptions);
-
-    let page: any;
-    try {
-      page = await context.newPage();
-      await page.setDefaultTimeout(options.timeout || this.config.timeout);
-
-      await page.on('popup', (popup: any) => popup.close());
-
-      await page.route('**/*.{js,css,png,jpg,jpeg,gif,svg,ico,woff,woff2,ttf,map}', (route: any) => route.abort());
-
-      await page.route('**', async (route: any) => {
-        const requestUrl = route.request().url();
-
-        const validated = await this.validateAndResolveUrl(requestUrl);
-        if (!validated) {
-          await route.abort();
-          return;
-        }
-
-        await route.continue();
-      });
-
-      await page.goto(url, { waitUntil: 'domcontentloaded' });
-
-      const finalUrl = page.url();
-      if (finalUrl !== url) {
-        const redirectValidated = await this.validateRedirectDestination(finalUrl, url);
-        if (!redirectValidated) {
-          return {
-            url,
-            title: '',
-            content: '',
-            textContent: '',
-            metadata: {
-              error: 'Redirect to blocked destination',
-              crawlTime: Date.now() - startTime,
-              headings: [],
-              linksFound: 0,
-              imagesFound: 0
-            },
-            success: false,
-            error: 'Redirect to blocked destination'
-          };
-        }
-      }
-
-      if (options.waitForSelector) {
-        await page.waitForSelector(options.waitForSelector, { timeout: 5000 }).catch(() => {});
-      }
-
-      const pageData = await page.evaluate(() => {
-        const title = document.title || '';
-        const metaDescription = document.querySelector('meta[name="description"]')?.getAttribute('content') || '';
-        const headings: string[] = [];
-        document.querySelectorAll('h1, h2, h3').forEach((h: any) => { headings.push(h.innerText || ''); });
-        const links: string[] = [];
-        document.querySelectorAll('a[href]').forEach((a: any) => {
-          const href = a.getAttribute('href');
-          if (href && href.startsWith('http')) {
-            links.push(href);
-          }
-        });
-        const images: string[] = [];
-        document.querySelectorAll('img[src]').forEach((img: any) => {
-          images.push(img.getAttribute('src') || '');
-        });
-
-        return { title, metaDescription, headings, links, images };
-      });
-
-      const content = await page.content();
-
-      const contentSize = content.length;
-      if (contentSize > 2 * 1024 * 1024) {
-        return {
-          url,
-          title: '',
-          content: '',
-          textContent: '',
-          metadata: {
-            error: 'Response content exceeds 2MB size limit',
-            crawlTime: Date.now() - startTime,
-            headings: [],
-            linksFound: 0,
-            imagesFound: 0
-          },
-          success: false,
-          error: 'Response content exceeds 2MB size limit'
-        };
-      }
-
-      const textContent = await page.evaluate(() => {
-        document.querySelectorAll('script, style, nav, header, footer').forEach((el: any) => el.remove());
-        return document.body.innerText || '';
-      });
-
-      const result: CrawlResult = {
-        url,
-        title: pageData.title,
-        content,
-        textContent: textContent.trim(),
-        metadata: {
-          description: pageData.metaDescription,
-          headings: pageData.headings,
-          linksFound: pageData.links.length,
-          imagesFound: pageData.images.length,
-          crawlTime: Date.now() - startTime
-        },
-        success: true
-      };
-
-      await context.close();
-      return result;
-
-    } catch (error) {
-      const err = error instanceof Error ? error.message : String(error);
-      const result: CrawlResult = {
-        url,
-        title: '',
-        content: '',
-        textContent: '',
-        metadata: { error: err, crawlTime: Date.now() - startTime, headings: [], linksFound: 0, imagesFound: 0 },
-        success: false,
-        error: err
-      };
-
-      if (page) await page.close();
-      await context.close();
-      return result;
-    }
   }
 
   private resolveUrl(href: string, baseUrl: string): string {
@@ -694,12 +433,6 @@ export class CrawlerService {
   }
 
   async close(): Promise<void> {
-    if (this.dnsProxy) {
-      await this.dnsProxy.close();
-      this.dnsProxy = undefined;
-    }
-    if (this.browser) {
-      await this.browser.close();
-    }
+    // The bounded HTTP crawler owns and closes each request before returning.
   }
 }
