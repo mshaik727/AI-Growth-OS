@@ -5,7 +5,7 @@
   "main": "dist/server.js",
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.tests.json",
-    "test": "npm run test:openrouter && npm run test:research && npm run test:routes && npm run test:extractor && npm run test:db && npm run test:queue && npm run test:worker && npm run test:security && npm run test:vector && npm run test:embeddings && npm run test:crawler",
+    "test": "npm run test:openrouter && npm run test:research && npm run test:routes && npm run test:extractor && npm run test:db && npm run test:queue && npm run test:worker && npm run test:security && npm run test:vector && npm run test:embeddings && npm run test:crawler && npm run test:geoapify",
     "test:openrouter": "tsx src/services/OpenRouterService.test.ts && tsx src/services/OpenRouterService.comprehensive.test.ts && tsx src/services/OpenRouterService.circuit.test.ts",
     "test:research": "tsx src/services/ResearchOrchestrationService.test.ts",
     "test:routes": "tsx src/api/__tests__/routes.e2e.test.ts",
@@ -20,7 +20,8 @@
     "smoke:start": "node scripts/smoke-start.cjs",
     "test:queue": "tsx src/db/research-task-queue.test.ts",
     "test:worker": "tsx src/api/__tests__/research-worker.test.ts",
-    "test:crawler": "tsx src/services/CrawlerService.test.ts"
+    "test:crawler": "tsx src/services/CrawlerService.test.ts",
+    "test:geoapify": "tsx src/providers/GeoapifyProvider.test.ts"
   },
   "keywords": [],
   "author": "",
