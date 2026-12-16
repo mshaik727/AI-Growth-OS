@@ -39,7 +39,7 @@
 | Protected website crawling | IMPLEMENTED | Existing DNS/IP/redirect controls are reused. |
 | Structured JSON-LD/Microdata extraction | IMPLEMENTED | Parser exists and is now called by the integrated research-task path. |
 | Research search → crawl → extraction → candidate normalization → persistence | IMPLEMENTED IN CODE; CI PENDING | Bounded crawl (up to 10 distinct websites), supported business entities, enrichment that does not overwrite provider values, dedupe, pending-review records. Current automated route test uses deterministic mocks; a live provider acceptance run remains outstanding. |
-| Evidence metadata | PARTIAL | Stores provider, discovery website, fetched URL/time, crawl status, title, content SHA-256, errors and structured-entity summaries in lead metadata. No full append-only provenance/audit model, redirect chain, raw evidence archive or security decision record. |
+| Evidence metadata | PARTIAL | Lead metadata plus an append-only `lead_evidence` table stores raw provider ID, task ID, discovery/fetched URLs, fetch time, crawl result, title, content SHA-256, structured entity summaries and errors. SQLite triggers block evidence updates/deletes. Redirect chains, raw response archive, per-field evidence pointers, extraction version and security decision records remain unimplemented. |
 | Lead review queue and decisions | IMPLEMENTED IN CODE; CI PENDING | GET review queue and POST verified/rejected action with confidence validation. No user/role authorization yet. |
 | SQLite FTS migration | FIX COMMITTED; CI PENDING | Internal lead IDs excluded from FTS; legacy FTS rebuilt from canonical rows. |
 | CORS | IMPLEMENTED | Deny by default, exact allowlist, credentials disabled. Not authentication. |
