@@ -44,6 +44,17 @@ try {
   assert.equal(database.deleteLead('legacy-1'), true);
   assert.equal(database.searchLeads('Renamed').some(lead => lead.id === 'legacy-1'), false);
 
+  const newlyAdded = database.addLead({
+    name: 'Atomic Search Clinic',
+    category: 'dental',
+    source: 'manual',
+    address: 'Bengaluru',
+    description: 'New test lead',
+  });
+  assert.equal(database.searchLeads('Atomic').some(lead => lead.id === newlyAdded.id), true);
+  assert.equal(database.updateLead(newlyAdded.id, { description: 'Updated test description' }), true);
+  assert.equal(database.searchLeads('Atomic').some(lead => lead.id === newlyAdded.id), true);
+
   const insert = inspect.prepare(`
     INSERT INTO leads (id, name, category, source, created_at, verification_status, confidence)
     VALUES (?, ?, 'dental', 'manual', ?, ?, ?)
