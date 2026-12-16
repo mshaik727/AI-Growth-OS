@@ -1,3 +1,5 @@
+> **HISTORICAL SNAPSHOT — 2026-12-16.** This report describes an earlier GitHub state and is not a current branch/CI readiness statement. See [the current repository verification and Phase 1 gate](docs/PROJECT_READINESS_STATUS.md).
+
 # AI Growth OS Status Report - December 16, 2026
 
 ## Executive Summary
