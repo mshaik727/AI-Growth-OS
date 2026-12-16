@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { LeadDatabase } from './index';
+
+const BetterSqlite3 = require('better-sqlite3');
+const directory = mkdtempSync(join(tmpdir(), 'ai-growth-os-migration-'));
+const databasePath = join(directory, 'legacy.db');
+
+try {
+  const legacy = new BetterSqlite3(databasePath);
+  legacy.exec(\`
+    CREATE TABLE leads (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT, phone TEXT,
+      website TEXT, address TEXT, latitude REAL, longitude REAL,
+      category TEXT NOT NULL, description TEXT, source TEXT NOT NULL,
+      metadata TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP, deleted_at TEXT
+    );
+    INSERT INTO leads (id, name, category, source)
+    VALUES ('legacy-1', 'Legacy Clinic', 'dental', 'manual');
+  \`);
+  legacy.close();
+
+  const database = new LeadDatabase(databasePath);
+  const inspect = new BetterSqlite3(databasePath);
+  const columns = inspect.prepare('PRAGMA table_info(leads)').all().map((column: { name: string }) => column.name);
+  assert.ok(columns.includes('verification_status'));
+  assert.ok(columns.includes('confidence'));
+
+  const legacyRow = inspect.prepare('SELECT * FROM leads WHERE id = ?').get('legacy-1');
+  assert.equal(legacyRow.name, 'Legacy Clinic');
+  assert.equal(legacyRow.verification_status, 'pending');
+  assert.equal(legacyRow.confidence, null);
+
+  const insert = inspect.prepare(\`
+    INSERT INTO leads (id, name, category, source, created_at, verification_status, confidence)
+    VALUES (?, ?, 'dental', 'manual', ?, ?, ?)
+  \`);
+  for (let index = 0; index < 105; index += 1) {
+    insert.run(\`pending-\${index}\`, \`Pending \${index}\`, \`2026-01-\${String((index % 28) + 1).padStart(2, '0')} 00:00:00\`, 'pending', null);
+  }
+  insert.run('verified-1', 'Verified', '2026-12-01 00:00:00', 'verified', 0.9);
+  insert.run('deleted-1', 'Deleted', '2026-12-02 00:00:00', 'pending', null);
+  inspect.prepare("UPDATE leads SET deleted_at = CURRENT_TIMESTAMP WHERE id = 'deleted-1'").run();
+
+  assert.throws(() => insert.run('bad-confidence', 'Bad', '2026-12-03', 'pending', 1.5));
+  const queue = database.getReviewQueue();
+  assert.equal(queue.length, 100);
+  assert.ok(queue.every(row => row.verification_status === 'pending' && row.deleted_at === null));
+  assert.ok(!queue.some(row => row.id === 'verified-1' || row.id === 'deleted-1'));
+  assert.ok(queue.every((row, index) => index === 0 || queue[index - 1].created_at >= row.created_at));
+
+  database.close();
+
+  // Reopening an already migrated database must be safe and must preserve rows.
+  const reopened = new LeadDatabase(databasePath);
+  const reopenedQueue = reopened.getReviewQueue();
+  assert.equal(reopenedQueue.length, 100);
+  reopened.close();
+  inspect.close();
+
+  console.log('LeadDatabase migration/review queue tests: passed');
+} finally {
+  rmSync(directory, { recursive: true, force: true });
+}
