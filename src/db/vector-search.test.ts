@@ -10,9 +10,9 @@ try {
   assert.ok(version.version.length > 0);
 
   db.exec('CREATE VIRTUAL TABLE vector_smoke USING vec0(embedding float[4])');
-  const insert = db.prepare('INSERT INTO vector_smoke(rowid, embedding) VALUES (?, ?)');
+  const insert = db.prepare('INSERT INTO vector_smoke(embedding) VALUES (?)');
   const vector = Buffer.from(new Float32Array([0.1, 0.2, 0.3, 0.4]).buffer);
-  insert.run(1, vector);
+  insert.run(vector);
 
   const query = Buffer.from(new Float32Array([0.1, 0.2, 0.3, 0.4]).buffer);
   const nearest = db.prepare(`
