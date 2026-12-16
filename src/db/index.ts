@@ -584,6 +584,29 @@ export class LeadDatabase {
     return stmt.all(limit);
   }
 
+  reserveProviderUsageBudget(provider: string, endpoint: string, date: string, amount: number, limit: number): boolean {
+    const dateStr = date || new Date().toISOString().split('T')[0];
+    const safeAmount = Math.max(1, Math.floor(amount));
+    const safeLimit = Math.max(0, Math.floor(limit));
+    if (safeAmount > safeLimit) return false;
+
+    const reserve = this.db.transaction(() => {
+      const row = this.db.prepare(
+        'SELECT COALESCE(SUM(count), 0) AS total FROM provider_usage WHERE provider = ? AND date = ?'
+      ).get(provider, dateStr);
+      const used = Number(row?.total || 0);
+      if (used + safeAmount > safeLimit) return false;
+
+      this.db.prepare(`
+        INSERT INTO provider_usage (provider, endpoint, count, date)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(provider, endpoint, date) DO UPDATE SET count = count + excluded.count
+      `).run(provider, endpoint, safeAmount, dateStr);
+      return true;
+    });
+    return reserve.immediate();
+  }
+
   incrementProviderUsage(provider: string, endpoint: string, date?: string, amount: number = 1): void {
     const dateStr = date || new Date().toISOString().split('T')[0];
     const safeAmount = Math.max(1, Math.floor(amount));
