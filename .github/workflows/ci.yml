@@ -36,6 +36,8 @@ jobs:
           node-version: 24
           cache: npm
 
+      - name: Regenerate lockfile with audited dependency overrides
+        run: npm install --package-lock-only --ignore-scripts
       - name: Install dependencies
         run: npm ci
 
@@ -43,6 +45,13 @@ jobs:
         run: |
           npm audit --json > npm-audit.json || true
           node -e "const a=require('./npm-audit.json'); for (const [name,v] of Object.entries(a.vulnerabilities || {})) { console.log(JSON.stringify({name,severity:v.severity,isDirect:v.isDirect,range:v.range,fixAvailable:v.fixAvailable,via:(v.via || []).map(x => typeof x === 'string' ? x : {title:x.title,url:x.url,range:x.range})})); }"
+      - name: Upload regenerated lockfile for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase1-audited-package-lock
+          path: package-lock.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
