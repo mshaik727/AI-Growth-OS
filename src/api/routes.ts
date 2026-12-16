@@ -1,5 +1,5 @@
 import { FastifyInstance, FastifyRequest } from 'fastify';
-import { getDatabase, LeadDatabase } from '../db';
+import { getDatabase, LeadDatabase, LeadEvidenceInput } from '../db';
 import { ProviderRegistry, DiscoveryResult } from '../providers';
 import { GooglePlacesProvider } from '../providers/GooglePlacesProvider';
 import { GeoapifyProvider } from '../providers/GeoapifyProvider';
@@ -106,6 +106,12 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
       const message = error instanceof Error ? error.message : 'Invalid review decision';
       return reply.status(400).send({ error: message });
     }
+  });
+
+  app.get('/leads/:id/evidence', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    if (!db.getLeadById(id)) return reply.status(404).send({ error: 'Lead not found' });
+    return db.getLeadEvidenceByLeadId(id);
   });
 
   app.get('/leads/:id', async (request, reply) => {
@@ -496,7 +502,7 @@ async function processResearchTask(
         } as Record<string, unknown>,
       };
 
-      db.addLead(leadInput);
+      db.addLeadWithEvidence(leadInput, buildLeadEvidence(id, source, result.metadata));
     }
 
     // Step 5: Update task with completion status and auditable evidence summaries.
@@ -561,3 +567,34 @@ function readStructuredAddress(value: unknown): string | undefined {
 function isBusinessStructuredType(type: string): boolean {
   return /(?:Organization|LocalBusiness|MedicalBusiness|Dentist|Physician|ProfessionalService|HealthAndBeautyBusiness)$/i.test(type);
 }
+function buildLeadEvidence(
+  taskId: string,
+  provider: string,
+  metadata: Record<string, unknown>
+): Omit<LeadEvidenceInput, 'leadId'> | undefined {
+  const evidence = metadata.researchEvidence;
+  if (!evidence || typeof evidence !== 'object' || Array.isArray(evidence)) return undefined;
+  const value = evidence as Record<string, unknown>;
+  if (typeof value.fetchedAt !== 'string' || typeof value.crawlSuccess !== 'boolean') return undefined;
+  const structuredEntities = Array.isArray(value.structuredEntities)
+    ? value.structuredEntities.flatMap(item => {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) return [];
+        const entity = item as Record<string, unknown>;
+        if (typeof entity.type !== 'string') return [];
+        return [{ type: entity.type, name: typeof entity.name === 'string' ? entity.name : null }];
+      })
+    : [];
+  return {
+    taskId,
+    provider,
+    discoveryUrl: typeof value.discoveryWebsite === 'string' ? value.discoveryWebsite : undefined,
+    fetchedUrl: typeof value.fetchedUrl === 'string' ? value.fetchedUrl : undefined,
+    fetchedAt: value.fetchedAt,
+    crawlSuccess: value.crawlSuccess,
+    pageTitle: typeof value.pageTitle === 'string' ? value.pageTitle : undefined,
+    contentSha256: typeof value.contentSha256 === 'string' ? value.contentSha256 : undefined,
+    structuredEntities,
+    crawlError: typeof value.crawlError === 'string' ? value.crawlError : undefined,
+  };
+}
+
