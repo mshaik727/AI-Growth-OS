@@ -85,7 +85,17 @@ const crawlSchema = {
   additionalProperties: false,
   properties: {
     urls: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'string', minLength: 1, maxLength: 2048 } },
-    options: { type: 'object', maxProperties: 20, additionalProperties: true }
+    options: {
+      type: 'object',
+      maxProperties: 4,
+      additionalProperties: false,
+      properties: {
+        timeout: { type: 'integer', minimum: 1000, maximum: 120000 },
+        batchSize: { type: 'integer', minimum: 1, maximum: 5 },
+        delay: { type: 'integer', minimum: 0, maximum: 5000 },
+        maxResponseSize: { type: 'integer', minimum: 1024, maximum: 10485760 }
+      }
+    }
   }
 } as const;
 
