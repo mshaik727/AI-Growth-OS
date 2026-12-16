@@ -2,8 +2,8 @@
 
 **Snapshot date:** 2026-12-17  
 **Repository:** `mshaik727/AI-Growth-OS`  
-**Source commit independently checked:** `36861b315f012707545f02e602d72f5bee6f33ec`  
-**CI:** [run 49893038245](https://github.com/mshaik727/AI-Growth-OS/actions/runs/49893038245) — Linux and Windows jobs completed successfully.  
+**Source commit independently checked:** `04364c58c430a7ba28cd72be448ffa5d6b7d6f88`  
+**CI:** [run 49894730233](https://github.com/mshaik727/AI-Growth-OS/actions/runs/49894730233) — Linux and Windows jobs completed successfully.  
 **Decision:** **Phase 1 is NOT ACCEPTED. Phase 2 remains BLOCKED.**
 
 This is the current source-of-truth reconciliation for older engineering reports and design documents. It supersedes contradictory historical status statements unless a later, evidence-backed report replaces it.
@@ -12,10 +12,10 @@ This is the current source-of-truth reconciliation for older engineering reports
 
 - Working branch: `fix/phase1-safety-hardening`.
 - PR #4: open, draft, unmerged; targets `integration/phase1-reconciled`.
-- Latest checked source/test head: `36861b315f012707545f02e602d72f5bee6f33ec`.
-- CI run 49893038245 passed:
+- Latest checked source/test head: `04364c58c430a7ba28cd72be448ffa5d6b7d6f88`.
+- CI run 49894730233 passed:
   - Linux: lockfile install, dependency audit (0 vulnerabilities reported), TypeScript checks, production build, startup smoke test and full test suite.
-  - Linux full suite includes crawler streaming byte-limit tests, Cloudflare embedding safety tests, vector/RRF tests and Geoapify UTC quota-rollover test.
+  - Linux full suite includes crawler streaming byte-limit tests, strict crawler API-option schema tests, Cloudflare embedding safety tests, vector/RRF tests, Geoapify UTC quota-rollover test, and embedding reindex quota-stop/restart-resume/idempotency tests.
   - Windows: dependency install, typecheck, production build, startup smoke test and native SQLite/sqlite-vec vector smoke test.
 - CI is automated evidence for GitHub runners, not proof of the Founder’s local checkout or provider accounts.
 
@@ -93,7 +93,7 @@ Do not weaken the current no-redirect crawler policy merely to populate redirect
 
 - Reindex endpoint is bounded to at most 64 records per call; local character budget reservations are atomic and stop further provider requests when exhausted.
 - Existing tests cover service enablement, disabled behavior, vector shape validation and concurrent local budget reservation.
-- A full interruption/restart, repeated-run idempotency and quota-exhaustion acceptance run on a disposable database is still required.
+- Automated disposable-database tests now cover quota exhaustion, process/database restart, resumption of only missing vectors and repeated-run idempotency using a deterministic embedding adapter. Live Cloudflare provider quota/usage acceptance is still required.
 - API defaults to localhost. Non-loopback binding requires a 32-byte-minimum Bearer token. There is no user identity, role-based access, workspace isolation or tenant isolation.
 - Keep the application local and single-user. Do not expose it publicly or to untrusted users.
 
@@ -111,3 +111,11 @@ These cannot be truthfully completed from remote repository access alone:
 - Phase 2: BLOCKED until Phase 1 is accepted.
 - PR #4: keep draft and unmerged.
 - No merge to `main`, deployment, public exposure, paid service activation, billing changes, destructive database operation or branch deletion is authorized.
+
+
+## 9. Latest regression-test additions
+
+- `test:geoapify`: proves the local daily credit view resets at UTC midnight without restarting the process.
+- `test:reindex`: proves quota exhaustion stops the batch, persisted vectors survive a database reopen, remaining records resume, and a repeated reindex is a no-op.
+- `test:crawl-schema`: proves unknown crawler options and caller-supplied `allowLocalHost` are rejected, supported bounded options are accepted, and out-of-range batch sizes fail validation.
+- All three tests are part of `npm test` and passed in Linux CI run 49894730233. The Windows job passed native SQLite/sqlite-vec checks.
