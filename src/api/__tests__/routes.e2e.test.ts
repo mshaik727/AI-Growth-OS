@@ -421,6 +421,15 @@ async function runTests(): Promise<TestResult> {
     const evidence = persistedResearchLead.metadata.researchEvidence as Record<string, unknown> | undefined;
     if (evidence?.provenanceCompleteness !== 'partial') throw new Error('crawl provenance summary should be persisted');
     if (typeof evidence?.contentSha256 !== 'string' || evidence.contentSha256.length !== 64) throw new Error('crawl content SHA-256 should be persisted');
+    const evidenceRows = db.getLeadEvidenceByLeadId(persistedResearchLead.id);
+    if (evidenceRows.length !== 1) throw new Error('one append-only evidence record should be persisted for the crawled lead');
+    if (evidenceRows[0].taskId !== body.id || evidenceRows[0].provider !== 'mock-search') throw new Error('evidence must retain research task and provider identity');
+    if (evidenceRows[0].fetchedUrl !== 'https://example.test' || evidenceRows[0].crawlSuccess !== true) throw new Error('evidence must retain fetched URL and crawl outcome');
+    if (evidenceRows[0].contentSha256 !== evidence.contentSha256) throw new Error('relational evidence hash must match lead evidence metadata');
+    const evidenceResponse = await app.inject({ method: 'GET', url: `/leads/${persistedResearchLead.id}/evidence` });
+    if (evidenceResponse.statusCode !== 200) throw new Error('lead evidence API should return 200');
+    const evidenceApiRows = JSON.parse(evidenceResponse.body);
+    if (!Array.isArray(evidenceApiRows) || evidenceApiRows.length !== 1) throw new Error('lead evidence API should return persisted evidence');
     if (mockOpenRouter.requests.length !== 2) throw new Error(`expected 2 model calls, got ${mockOpenRouter.requests.length}`);
     if (mockOpenRouter.requests[0].model !== 'qwen/qwen3.8-27b:free') throw new Error('Qwen must run first');
     if (mockOpenRouter.requests[1].model !== 'google/gemma-4-31b-it:free') throw new Error('Gemma must run second');
