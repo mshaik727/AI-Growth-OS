@@ -91,8 +91,15 @@ export class LeadDatabase {
         status TEXT DEFAULT 'pending',
         results_json TEXT,
         created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-        completed_at TEXT
+        updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        completed_at TEXT,
+        started_at TEXT,
+        lease_expires_at TEXT,
+        attempt_count INTEGER NOT NULL DEFAULT 0,
+        last_error TEXT
       );
+      CREATE INDEX IF NOT EXISTS idx_research_tasks_status_created
+        ON research_tasks(status, created_at);
 
       -- Append-only crawl/extraction evidence linked to each persisted lead.
       CREATE TABLE IF NOT EXISTS lead_evidence (
@@ -172,6 +179,7 @@ export class LeadDatabase {
       CREATE INDEX IF NOT EXISTS idx_quota_reservations_model ON quota_reservations(model_name);
     `);
     this.migrateLeadVerificationColumns();
+    this.migrateResearchTaskQueueColumns();
     this.migrateFtsIndexSchema();
   }
 
@@ -181,6 +189,20 @@ export class LeadDatabase {
    * the lead's name/address/description changed. Rebuild only the derived FTS
    * index from canonical lead rows; the leads table is never modified here.
    */
+  private migrateResearchTaskQueueColumns(): void {
+    const migrate = this.db.transaction(() => {
+      const columns = this.db.prepare('PRAGMA table_info(research_tasks)').all() as Array<{ name: string }>;
+      const existing = new Set(columns.map(column => column.name));
+      if (!existing.has('updated_at')) this.db.exec('ALTER TABLE research_tasks ADD COLUMN updated_at TEXT');
+      if (!existing.has('started_at')) this.db.exec('ALTER TABLE research_tasks ADD COLUMN started_at TEXT');
+      if (!existing.has('lease_expires_at')) this.db.exec('ALTER TABLE research_tasks ADD COLUMN lease_expires_at TEXT');
+      if (!existing.has('attempt_count')) this.db.exec('ALTER TABLE research_tasks ADD COLUMN attempt_count INTEGER NOT NULL DEFAULT 0');
+      if (!existing.has('last_error')) this.db.exec('ALTER TABLE research_tasks ADD COLUMN last_error TEXT');
+      this.db.exec('CREATE INDEX IF NOT EXISTS idx_research_tasks_status_created ON research_tasks(status, created_at)');
+    });
+    migrate();
+  }
+
   private migrateFtsIndexSchema(): void {
     const schema = this.db.prepare(
       "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'leads_fts'"
@@ -563,21 +585,118 @@ export class LeadDatabase {
     }
   }
 
-  updateResearchTaskStatus(id: string, status: 'pending' | 'processing' | 'completed' | 'failed', results?: unknown): boolean {
+  updateResearchTaskStatus(
+    id: string,
+    status: 'pending' | 'processing' | 'completed' | 'failed',
+    results?: unknown,
+    errorMessage?: string
+  ): boolean {
+    const hasResults = results !== undefined;
+    const resultsJson = hasResults ? JSON.stringify(results) : null;
     const stmt = this.db.prepare(`
       UPDATE research_tasks
-      SET status = ?, results_json = ?, completed_at = CURRENT_TIMESTAMP
+      SET status = ?,
+          results_json = CASE WHEN ? = 1 THEN ? ELSE results_json END,
+          last_error = CASE
+            WHEN ? IS NOT NULL THEN ?
+            WHEN ? = 'completed' THEN NULL
+            ELSE last_error
+          END,
+          updated_at = CURRENT_TIMESTAMP,
+          completed_at = CASE WHEN ? IN ('completed', 'failed') THEN CURRENT_TIMESTAMP ELSE NULL END,
+          started_at = CASE WHEN ? IN ('pending', 'completed', 'failed') THEN NULL ELSE started_at END,
+          lease_expires_at = CASE WHEN ? IN ('pending', 'completed', 'failed') THEN NULL ELSE lease_expires_at END
       WHERE id = ?
     `);
 
     try {
-      const resultsJson = results ? JSON.stringify(results) : null;
-      const info = stmt.run(status, resultsJson, id);
+      const info = stmt.run(
+        status,
+        hasResults ? 1 : 0,
+        resultsJson,
+        errorMessage || null,
+        errorMessage || null,
+        status,
+        status,
+        status,
+        status,
+        id
+      );
       return info.changes > 0;
     } catch (e) {
       console.error('Error updating research task:', e);
       return false;
     }
+  }
+
+  claimNextResearchTask(leaseSeconds: number = 120): { id: string; attemptCount: number } | undefined {
+    const safeLeaseSeconds = Math.min(3600, Math.max(30, Math.floor(leaseSeconds)));
+    const now = new Date();
+    const leaseExpiresAt = new Date(now.getTime() + safeLeaseSeconds * 1000).toISOString();
+    const claim = this.db.transaction(() => {
+      const row = this.db.prepare(
+        "SELECT id, attempt_count FROM research_tasks WHERE status = 'pending' ORDER BY created_at ASC LIMIT 1"
+      ).get() as { id: string; attempt_count: number } | undefined;
+      if (!row) return undefined;
+      const result = this.db.prepare(`
+        UPDATE research_tasks
+        SET status = 'processing',
+            started_at = ?,
+            lease_expires_at = ?,
+            attempt_count = attempt_count + 1,
+            updated_at = CURRENT_TIMESTAMP,
+            completed_at = NULL,
+            last_error = NULL
+        WHERE id = ? AND status = 'pending'
+      `).run(now.toISOString(), leaseExpiresAt, row.id);
+      if (result.changes !== 1) return undefined;
+      return { id: String(row.id), attemptCount: Number(row.attempt_count || 0) + 1 };
+    });
+    return claim.immediate();
+  }
+
+  renewResearchTaskLease(id: string, leaseSeconds: number = 120): boolean {
+    const safeLeaseSeconds = Math.min(3600, Math.max(30, Math.floor(leaseSeconds)));
+    const leaseExpiresAt = new Date(Date.now() + safeLeaseSeconds * 1000).toISOString();
+    const result = this.db.prepare(
+      "UPDATE research_tasks SET lease_expires_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'processing'"
+    ).run(leaseExpiresAt, id);
+    return result.changes === 1;
+  }
+
+  recoverExpiredResearchTasks(
+    maxAttempts: number = 3,
+    now: string = new Date().toISOString()
+  ): { requeued: number; failed: number } {
+    const safeMaxAttempts = Math.min(10, Math.max(1, Math.floor(maxAttempts)));
+    const recover = this.db.transaction(() => {
+      const requeued = this.db.prepare(`
+        UPDATE research_tasks
+        SET status = 'pending',
+            started_at = NULL,
+            lease_expires_at = NULL,
+            completed_at = NULL,
+            last_error = 'Worker lease expired; task requeued',
+            updated_at = CURRENT_TIMESTAMP
+        WHERE status = 'processing'
+          AND (lease_expires_at IS NULL OR lease_expires_at <= ?)
+          AND attempt_count < ?
+      `).run(now, safeMaxAttempts);
+      const failed = this.db.prepare(`
+        UPDATE research_tasks
+        SET status = 'failed',
+            started_at = NULL,
+            lease_expires_at = NULL,
+            completed_at = CURRENT_TIMESTAMP,
+            last_error = 'Worker lease expired after maximum attempts',
+            updated_at = CURRENT_TIMESTAMP
+        WHERE status = 'processing'
+          AND (lease_expires_at IS NULL OR lease_expires_at <= ?)
+          AND attempt_count >= ?
+      `).run(now, safeMaxAttempts);
+      return { requeued: requeued.changes, failed: failed.changes };
+    });
+    return recover.immediate();
   }
 
   getResearchTask(id: string): {
