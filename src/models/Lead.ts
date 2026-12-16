@@ -99,6 +99,8 @@ export interface Lead {
   createdAt: Date;
   updatedAt: Date;
   deletedAt?: Date;
+  verificationStatus?: 'pending' | 'verified' | 'rejected';
+  confidence?: number | null;
 }
 
 export interface LeadInput {
@@ -131,6 +133,8 @@ export interface LeadDbRow {
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
+  verification_status: 'pending' | 'verified' | 'rejected';
+  confidence: number | null;
 }
 
 export class MetadataValidationError extends Error {
@@ -287,6 +291,8 @@ export class LeadModel {
       deletedAt: row.deleted_at
         ? parseDbDate(row.deleted_at, 'deleted_at')
         : undefined,
+      verificationStatus: row.verification_status,
+      confidence: row.confidence,
     };
   }
 
@@ -366,6 +372,8 @@ export class LeadModel {
       created_at: now,
       updated_at: now,
       deleted_at: null,
+      verification_status: 'pending',
+      confidence: null,
     };
   }
 }

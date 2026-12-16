@@ -19,6 +19,8 @@ export interface DatabaseSchema {
     created_at: string;
     updated_at: string;
     deleted_at: string | null;
+    verification_status: 'pending' | 'verified' | 'rejected';
+    confidence: number | null;
   };
   research_tasks: TableDef & {
     id: string;
