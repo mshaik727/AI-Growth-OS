@@ -12,11 +12,11 @@
 | `main` | `0c82ede3830eee194673ba4ec329d88fbd934834` | Protected by project process; unchanged in this work |
 | `fix/complete-project-consolidation` | `9cfe1e650a92ad8f7fd67e7d2249671fe2e75fe4` | Consolidation baseline |
 | `fix/structured-data-and-lead-review-migration` | `f77efc2a119dd3cc7c63184b9a929255d25d038a` | Separate branch with additional extractor/DB/FTS changes; not integrated |
-| `hardening/phase1-foundation` | `2a8db5008e2518ba4e086d11ddb0901f95d4ee47` | Current hardening branch |
+| `hardening/phase1-foundation` | Live feature branch; its head changed during this review as fixes and documentation corrections were committed | Current hardening branch |
 
 The consolidation and structured-data branches are **diverged**. Their comparison reports the structured-data branch is 5 commits ahead and 1 behind the consolidation branch, with differences in the lead database, migration test, content extractor and extractor test. Do not assume either branch contains all of the other's work.
 
-PR #1 remains a draft from the structured-data branch to `main`; its description says tests have not yet been executed. PR #2 is a draft hardening PR targeting `fix/complete-project-consolidation`, not `main`. It currently contains four changed files: `.env.example`, the CI workflow, `src/db/index.ts`, and `src/server.ts`.
+PR #1 remains a draft from the structured-data branch to `main`; its description says tests have not yet been executed. PR #2 is a draft hardening PR targeting `fix/complete-project-consolidation`, not `main`. It currently contains 12 changed files after the verification report and documentation corrections were added. PR #2 is not merged.
 
 ## 2. Automated verification
 
