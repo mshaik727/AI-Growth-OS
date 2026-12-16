@@ -212,7 +212,7 @@ Respond with a structured JSON:
       if (jsonMatch) {
         const parsed = JSON.parse(jsonMatch[0]);
         return {
-          status: parsed.status === 'needs_revision' ? 'needs_revision' : 'failed',
+          status: parsed.status === 'needs_revision' || parsed.status === 'verified' ? 'needs_revision' : 'failed',
           issues: [
             ...(Array.isArray(parsed.issues) ? parsed.issues : []),
             ...(parsed.status === 'verified' ? ['AI review cannot certify factual accuracy; source-level evidence and human review are required.'] : [])
