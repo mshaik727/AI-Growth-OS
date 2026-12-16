@@ -8,7 +8,6 @@ import { BrightDataSerpProvider } from '../providers/BrightDataSerpProvider';
 import { LangSearchProvider } from '../providers/LangSearchProvider';
 import { BrightDataWebScraperProvider } from '../providers/BrightDataWebScraperProvider';
 import { LocationIqProvider } from '../providers/LocationIqProvider';
-import { TavilyProvider } from '../providers/TavilyProvider';
 import { SerpApiProvider } from '../providers/SerpApiProvider';
 import { CrawlerService } from '../services/CrawlerService';
 import { ContentExtractor } from '../services/ContentExtractor';
@@ -63,9 +62,6 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     }
     if (isApproved('locationiq') && config.LOCATIONIQ_API_KEY) {
       registry.register(new LocationIqProvider(config.LOCATIONIQ_API_KEY));
-    }
-    if (isApproved('tavily') && config.TAVILY_API_KEY) {
-      registry.register(new TavilyProvider(config.TAVILY_API_KEY));
     }
     if (isApproved('serpapi') && config.SERPAPI_API_KEY) {
       registry.register(new SerpApiProvider(config.SERPAPI_API_KEY));
