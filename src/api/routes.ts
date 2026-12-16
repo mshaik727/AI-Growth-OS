@@ -129,6 +129,7 @@ const leadsQuerySchema = {
   additionalProperties: false,
   properties: {
     search: { type: 'string', maxLength: 500 },
+    category: { type: 'string', maxLength: 100 },
     limit: { type: 'integer', minimum: 1, maximum: 100 },
     offset: { type: 'integer', minimum: 0, maximum: 1000000 }
   }
