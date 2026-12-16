@@ -19,7 +19,7 @@ export interface ResearchResult {
 }
 
 export interface VerificationResult {
-  status: 'verified' | 'needs_revision' | 'failed';
+  status: 'needs_revision' | 'failed';
   issues: string[];
   unsupportedClaims: string[];
   weakEvidence: string[];
@@ -101,18 +101,12 @@ Given a search task and collected leads, provide a structured analysis and synth
   private summarizeLeadSet(leads: ResearchLead[]): string {
     // Data minimization: never send names, emails, phone numbers, URLs,
     // street addresses, coordinates or raw metadata to an external model.
-    const categories = new Map<string, number>();
-    const sources = new Map<string, number>();
     let missingEmail = 0;
     let missingPhone = 0;
     let missingWebsite = 0;
     let missingAddress = 0;
 
     for (const lead of leads) {
-      const category = lead.category || 'unspecified';
-      const source = lead.source || 'unspecified';
-      categories.set(category, (categories.get(category) || 0) + 1);
-      sources.set(source, (sources.get(source) || 0) + 1);
       if (!lead.email) missingEmail++;
       if (!lead.phone) missingPhone++;
       if (!lead.website) missingWebsite++;
@@ -121,8 +115,6 @@ Given a search task and collected leads, provide a structured analysis and synth
 
     return JSON.stringify({
       totalRecords: leads.length,
-      countsByCategory: Object.fromEntries(categories),
-      countsBySource: Object.fromEntries(sources),
       missingFieldCounts: {
         email: missingEmail,
         phone: missingPhone,
@@ -137,11 +129,10 @@ Given a search task and collected leads, provide a structured analysis and synth
 
     return `RESEARCH TASK ANALYSIS
 
-Query: ${query}
-Location: ${location}
+Query and location are intentionally withheld to prevent disclosure of user-supplied or confidential search terms.
 Maximum Leads Requested: ${maxLeads}
 
-ANONYMIZED AGGREGATE DATA (no individual lead details):
+ANONYMIZED AGGREGATE DATA (counts only; no categories, sources or individual lead details):
 ${aggregateSummary}
 
 INSTRUCTIONS:
@@ -156,7 +147,7 @@ INSTRUCTIONS:
     const verificationPrompt = this.buildVerificationPrompt(analysis, leads, query, location);
 
     const verificationMessages: OpenRouterMessage[] = [
-      { role: 'system', content: 'You are an independent AI researcher verifying another AI\'s analysis. Carefully examine the provided analysis and evidence, identifying any issues.' },
+      { role: 'system', content: 'You are an AI quality reviewer assessing whether an analysis is consistent with anonymized aggregate counts. You cannot independently verify facts.' },
       { role: 'user', content: verificationPrompt }
     ];
 
@@ -191,11 +182,10 @@ INSTRUCTIONS:
 ORIGINAL ANALYSIS:
 ${analysis}
 
-ANONYMIZED AGGREGATE DATA:
+ANONYMIZED AGGREGATE DATA (counts only):
 ${aggregateSummary}
 
-RESEARCH QUERY: ${query}
-LOCATION: ${location}
+The original query and location are intentionally withheld.
 
 IMPORTANT LIMITATION:
 You have not been given individual source documents or field-level evidence.
@@ -222,8 +212,11 @@ Respond with a structured JSON:
       if (jsonMatch) {
         const parsed = JSON.parse(jsonMatch[0]);
         return {
-          status: parsed.status || 'failed',
-          issues: Array.isArray(parsed.issues) ? parsed.issues : [],
+          status: parsed.status === 'needs_revision' ? 'needs_revision' : 'failed',
+          issues: [
+            ...(Array.isArray(parsed.issues) ? parsed.issues : []),
+            ...(parsed.status === 'verified' ? ['AI review cannot certify factual accuracy; source-level evidence and human review are required.'] : [])
+          ],
           unsupportedClaims: Array.isArray(parsed.unsupportedClaims) ? parsed.unsupportedClaims : [],
           weakEvidence: Array.isArray(parsed.weakEvidence) ? parsed.weakEvidence : [],
           contradictions: Array.isArray(parsed.contradictions) ? parsed.contradictions : [],
