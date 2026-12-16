@@ -21,7 +21,8 @@
     "test:queue": "tsx src/db/research-task-queue.test.ts",
     "test:worker": "tsx src/api/__tests__/research-worker.test.ts",
     "test:crawler": "tsx src/services/CrawlerService.test.ts",
-    "test:geoapify": "tsx src/providers/GeoapifyProvider.test.ts"
+    "test:geoapify": "tsx src/providers/GeoapifyProvider.test.ts",
+    "test:reindex": "tsx src/api/__tests__/reindex-embeddings.test.ts"
   },
   "keywords": [],
   "author": "",
