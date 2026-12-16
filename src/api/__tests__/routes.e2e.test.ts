@@ -127,7 +127,8 @@ async function runTests(): Promise<TestResult> {
       if (requestedUrls[1].searchParams.get('categories') !== 'healthcare.dentist') throw new Error('must map dentist query to official category');
       if (requestedUrls[1].searchParams.get('filter') !== 'place:place-bengaluru') throw new Error('must constrain Places search to resolved city boundary');
       if (results.length !== 1 || results[0].name !== 'Example Dental Clinic') throw new Error('must parse Geoapify feature into a business result');
-      if (results[0].metadata.attribution !== '© OpenStreetMap contributors') throw new Error('must preserve required source attribution');
+      if (results[0].metadata.dataSourceAttribution !== '© OpenStreetMap contributors') throw new Error('must preserve source attribution');
+      if ((results[0].metadata.providerAttribution as any)?.url !== 'https://www.geoapify.com/') throw new Error('must provide required Geoapify follow-link attribution');
       if (provider.getQuotaInfo().usedToday < 2) throw new Error('must account for both external requests');
     } finally {
       global.fetch = originalFetch;
