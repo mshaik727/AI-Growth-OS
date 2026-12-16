@@ -233,7 +233,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
   });
 
   app.get('/providers/search', async (request, reply) => {
-    const { query, location, category, limit = 20 } = request.query as any;
+    const { query, location, category, limit = 20, offset = 0 } = request.query as any;
 
     if (!query) {
       return reply.status(400).send({ error: 'Query parameter required' });
@@ -242,7 +242,8 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     const results = await registry.searchAll(query, {
       location,
       category,
-      limit: parseInt(limit)
+      limit: parseInt(limit),
+      offset: parseInt(offset)
     });
 
     return results;
