@@ -7,7 +7,7 @@ import { ContentExtractor } from '../services/ContentExtractor';
 import { OpenRouterService } from '../services/OpenRouterService';
 import { ResearchOrchestrationService, ResearchResult } from '../services/ResearchOrchestrationService';
 import { CloudflareEmbeddingService } from '../services/CloudflareEmbeddingService';
-import { Lead, LeadInput, LeadModel, normalizeLeadSource, MetadataValidationError, LEAD_SOURCES } from '../models/Lead';
+import { Lead, LeadInput, LeadModel, normalizeLeadSource, MetadataValidationError } from '../models/Lead';
 import { createHash, randomUUID } from 'crypto';
 
 export interface RouteDependencies {
