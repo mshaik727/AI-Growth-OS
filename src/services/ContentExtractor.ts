@@ -85,6 +85,7 @@ export class ContentExtractor {
 
   private extractJsonLd($: cheerio.CheerioAPI): StructuredDataItem[] {
     const results: StructuredDataItem[] = [];
+    const emittedEntityIds = new Set<string>();
     $('script[type="application/ld+json"]').each((_, script) => {
       const raw = $(script).html() || '';
       if (!raw.trim()) return;
@@ -101,7 +102,6 @@ export class ContentExtractor {
 
       const visited = new WeakSet<object>();
       let visitedCount = 0;
-      const emittedEntityIds = new Set<string>();
       const walk = (value: unknown, depth: number): void => {
         if (depth > MAX_JSON_LD_DEPTH || visitedCount >= MAX_JSON_LD_NODES) return;
         if (value === null || typeof value !== 'object') return;
