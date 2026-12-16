@@ -306,6 +306,27 @@ async function runTests(): Promise<TestResult> {
       if (outboundTexts.length !== 2 || outboundTexts[1][0] !== 'dentist') {
         throw new Error('safe search query should be embedded for hybrid retrieval');
       }
+
+      const missingLead = getDatabase().addLead({
+        name: 'Backfill Dental Clinic',
+        category: 'dentist',
+        description: 'Public family dental services',
+        source: 'reindex-test'
+      });
+      const reindex = await embeddingApp.inject({
+        method: 'POST',
+        url: '/leads/reindex-embeddings',
+        payload: { ids: [missingLead.id], limit: 1 }
+      });
+      const reindexResult = JSON.parse(reindex.body);
+      if (reindex.statusCode !== 200 || reindexResult.requested !== 1 || reindexResult.processed !== 1) {
+        throw new Error('bounded embedding reindex should process the selected missing lead');
+      }
+      const reindexedSearch = await embeddingApp.inject({ method: 'GET', url: '/leads?search=dentist' });
+      const reindexedFound = JSON.parse(reindexedSearch.body);
+      if (!Array.isArray(reindexedFound) || reindexedFound.length !== 2) {
+        throw new Error('reindexed lead should participate in hybrid search');
+      }
     } finally {
       global.fetch = originalFetch;
       await embeddingApp.close();
