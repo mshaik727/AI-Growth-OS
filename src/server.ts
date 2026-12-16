@@ -13,13 +13,7 @@ const allowedOrigins = (process.env.CORS_ALLOWED_ORIGINS || '')
 const config = {
   PORT: process.env.PORT || 3000,
   HOST: process.env.HOST || 'localhost',
-  GOOGLE_PLACES_API_KEY: process.env.GOOGLE_PLACES_API_KEY || '',
   GEOAPIFY_API_KEY: process.env.GEOAPIFY_API_KEY || '',
-  BRIGHT_DATA_SERP_API_KEY: process.env.BRIGHT_DATA_SERP_API_KEY || '',
-  LANGSEARCH_API_KEY: process.env.LANGSEARCH_API_KEY || '',
-  BRIGHT_DATA_WEB_SCRAPER_API_KEY: process.env.BRIGHT_DATA_WEB_SCRAPER_API_KEY || '',
-  LOCATIONIQ_API_KEY: process.env.LOCATIONIQ_API_KEY || '',
-  SERPAPI_API_KEY: process.env.SERPAPI_API_KEY || '',
   APPROVED_ZERO_COST_PROVIDERS: process.env.APPROVED_ZERO_COST_PROVIDERS || '',
   OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY || '',
   API_ACCESS_TOKEN: process.env.API_ACCESS_TOKEN || '',
