@@ -111,6 +111,16 @@ async function runTests(): Promise<TestResult> {
             datasource: { attribution: '© OpenStreetMap contributors', license: 'Open Database License' }
           },
           geometry: { type: 'Point', coordinates: [77.59, 12.97] }
+        }, {
+          type: 'Feature',
+          properties: {
+            place_id: 'geo-unnamed-2',
+            formatted: 'Unnamed place address, Bengaluru, India',
+            lat: 12.97,
+            lon: 77.59,
+            categories: ['healthcare.dentist']
+          },
+          geometry: { type: 'Point', coordinates: [77.59, 12.97] }
         }]
       }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     };
@@ -127,9 +137,10 @@ async function runTests(): Promise<TestResult> {
       if (requestedUrls[1].pathname !== '/v2/places') throw new Error('must use official Geoapify Places endpoint');
       if (requestedUrls[1].searchParams.get('categories') !== 'healthcare.dentist') throw new Error('must map dentist query to official category');
       if (requestedUrls[1].searchParams.get('filter') !== 'place:place-bengaluru') throw new Error('must constrain Places search to resolved city boundary');
-      if (results.length !== 1 || results[0].name !== 'Example Dental Clinic') throw new Error('must parse Geoapify feature into a business result');
+      if (results.length !== 1 || results[0].name !== 'Example Dental Clinic') throw new Error('must parse named Geoapify feature and reject unnamed places');
       if (results[0].metadata.dataSourceAttribution !== '© OpenStreetMap contributors') throw new Error('must preserve source attribution');
       if ((results[0].metadata.providerAttribution as any)?.url !== 'https://www.geoapify.com/') throw new Error('must provide required Geoapify follow-link attribution');
+      if ((results[0].metadata.searchPagination as any)?.complete !== true) throw new Error('must report pagination completeness');
       if (provider.getQuotaInfo().usedToday < 2) throw new Error('must account for both external requests');
     } finally {
       global.fetch = originalFetch;
@@ -172,6 +183,7 @@ async function runTests(): Promise<TestResult> {
       const before = provider.getQuotaInfo().usedToday;
       const results = await provider.search('dentists', { location: 'Bengaluru, India', limit: 600 });
       if (results.length !== 600) throw new Error('should return all 600 fixture places');
+      if ((results[0].metadata.searchPagination as any)?.pages !== 2 || (results[0].metadata.searchPagination as any)?.complete !== true) throw new Error('must report complete two-page search metadata');
       if (placeRequests.length !== 2) throw new Error('600 results should use two paginated Places calls');
       if (placeRequests[0].searchParams.get('limit') !== '500' || placeRequests[0].searchParams.get('offset') !== '0') {
         throw new Error('first page must request 500 results at offset 0');
