@@ -837,3 +837,12 @@ This section provides the mandatory explicit statement confirming that no modifi
 **User Decisions Required:** 16 explicit decisions listed in Section 15, ranging from implementing the two critical gaps to release timing decisions.
 
 **Authorization Boundary Fully Respected:** No source code, documentation, database, or configuration was modified, committed, or pushed during this session. All evidence was gathered through read-only inspection.
+
+---
+
+## Current-status correction — 2026-12-17
+
+**This document is a historical Phase 3.1 / Phase 4 reconciliation snapshot. Its implementation matrix and readiness conclusion are superseded.** In particular, the statements that structured-data mapping, the review queue and evidence persistence do not exist are no longer current.
+
+Use [docs/CURRENT_IMPLEMENTATION_RECONCILIATION.md](docs/CURRENT_IMPLEMENTATION_RECONCILIATION.md) and [docs/PROJECT_READINESS_STATUS.md](docs/PROJECT_READINESS_STATUS.md) as the current source of truth. Current code includes JSON-LD/Microdata extraction and candidate mapping, an append-only evidence table, review-queue and approve/reject API routes, a durable research worker, hybrid FTS5/vector retrieval, and a bounded streaming crawler. Evidence provenance is still partial; user/role/tenant authorization and the dashboard are not implemented. Phase 1 remains NOT ACCEPTED and Phase 2 remains BLOCKED.
+
