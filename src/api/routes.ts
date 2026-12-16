@@ -738,9 +738,9 @@ async function processResearchTask(
     db.updateResearchTaskStatus(id, 'completed', finalResults);
 
   } catch (error) {
-    console.error('Research task error:', error);
-    const message = error instanceof Error ? error.message : 'Unknown research task failure';
-    db.updateResearchTaskStatus(id, 'failed', undefined, message);
+    const errorType = error instanceof Error ? error.name : 'UnknownError';
+    app.log.error({ taskId: id, errorType }, 'Research task execution failed');
+    db.updateResearchTaskStatus(id, 'failed', undefined, 'Research task failed (' + errorType + ')');
   }
 }
 function isSafeSearchForEmbedding(query: string): boolean {
