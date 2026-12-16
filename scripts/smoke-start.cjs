@@ -1,3 +1,4 @@
+process.env.RESEARCH_WORKER_ENABLED = 'false';
 const { createServer } = require('../dist/server.js');
 const { getDatabase } = require('../dist/db');
 
