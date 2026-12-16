@@ -4,95 +4,103 @@
 **Repository:** `mshaik727/AI-Growth-OS`  
 **Working PR:** [#4 — Phase 1 foundation and safety hardening](https://github.com/mshaik727/AI-Growth-OS/pull/4)  
 **Working branch:** `fix/phase1-safety-hardening`  
-**Latest verified source commit:** `36861b315f012707545f02e602d72f5bee6f33ec`  
+**Latest verified source/test commit:** `04364c58c430a7ba28cd72be448ffa5d6b7d6f88`  
+**Latest CI:** [run 49894730233](https://github.com/mshaik727/AI-Growth-OS/actions/runs/49894730233) — Linux and Windows jobs PASS.  
 **Decision:** **PHASE 1 NOT ACCEPTED — PHASE 2 BLOCKED.**
 
 ## 1. Git and release safety
 
 - PR #4 is open, draft and unmerged; it targets `integration/phase1-reconciled`.
-- `main` remains at `0c82ede3830eee194673ba4ec329d88fbd934834` in the last recorded repository comparison.
-- The implementation branch is ahead of its integration base; changes remain isolated to the working branch and review PR.
-- No merge, deployment, force-push, branch deletion, destructive database operation, paid-service activation or billing change is authorized.
-- Preserve the original feature branches and the Founder’s local database.
+- `main` remains at `0c82ede3830eee194673ba4ec329d88fbd934834` in the latest comparison.
+- All implementation and documentation changes remain on `fix/phase1-safety-hardening`.
+- No merge, deployment, public exposure, paid-service activation, billing change, force-push, branch deletion or destructive database operation is authorized.
+- Preserve the Founder’s local database and working tree.
 
 ## 2. Latest automated verification
 
-**Latest source-head CI:** [run 49893038245](https://github.com/mshaik727/AI-Growth-OS/actions/runs/49891208805)  
-**Source commit:** `975192cc26132c37ac28873f5c862ef43623f14e`  
+**CI run:** [49894730233](https://github.com/mshaik727/AI-Growth-OS/actions/runs/49894730233)  
+**Commit:** `04364c58c430a7ba28cd72be448ffa5d6b7d6f88`  
 **Result:** **PASS — both Linux and Windows jobs completed successfully.**
 
-Linux job passed:
-- Strict dependency installation from the committed lockfile.
-- Dependency security audit.
-- Playwright Chromium installation (CI dependency setup).
+Linux passed:
+- Strict lockfile dependency install.
+- `npm audit` (zero vulnerabilities reported).
 - TypeScript checks for application and tests.
-- Production build.
-- Production server startup smoke test.
-- Full automated test suites, including crawler streaming byte-limit regressions.
+- Production build and server startup smoke test.
+- Full automated test suite, including:
+  - OpenRouter quota/circuit-breaker tests.
+  - Research orchestration and route tests.
+  - Database migrations, task queue and worker tests.
+  - API security, vector/RRF and embedding privacy/budget tests.
+  - Crawler streaming byte-limit and strict crawler API-option schema tests.
+  - Geoapify UTC quota-rollover test.
+  - Embedding reindex quota-exhaustion, database restart/resume and idempotency test.
 
-Windows job passed:
-- Dependency installation.
+Windows passed:
+- Strict dependency install.
 - TypeScript checks.
-- Production build.
-- Production server startup smoke test.
-- Native SQLite and sqlite-vec loading/vector-extension smoke test.
+- Production build and startup smoke test.
+- Native SQLite and sqlite-vec vector-extension smoke test.
 
-This verifies the tested GitHub Actions environment on the recorded commit. It does not replace a clean install and end-to-end acceptance run on the Founder’s own Windows checkout or prove live external provider eligibility.
+This verifies GitHub-hosted Linux and Windows runners. It does not prove that the Founder’s local checkout, database or provider accounts have been tested.
 
-## 3. Implemented capabilities and limits
+## 3. Current implementation classification
 
-| Capability | Status | Limit / acceptance note |
+| Capability | Status | Remaining limitation |
 |---|---|---|
-| TypeScript/Fastify API and SQLite persistence | Implemented; CI build/start pass | Local single-user boundary only |
-| SQLite FTS5 search | Implemented | No integrated dashboard |
-| sqlite-vec extension and persistent vector mapping | Implemented; Windows CI smoke test passes | Live embedding provider remains disabled |
-| Hybrid FTS5 + vector retrieval with RRF | Implemented; automated tests exist | Live provider/model acceptance remains outstanding |
-| Durable SQLite research-task queue | Implemented; worker tests included in green CI | Full operational acceptance on Founder machine remains outstanding |
-| Discovery → bounded crawl → structured extraction → dedupe → persistence | Implemented in source | Automated tests are largely deterministic/mocked; live-provider end-to-end acceptance remains outstanding |
-| Evidence store and review queue | Implemented | Evidence completeness gaps remain (see below) |
-| Runtime validation on key API routes | Implemented | Not a substitute for complete authentication/authorization |
-| CORS and non-loopback bearer-token guard | Implemented in source | Must be verified on Founder’s Windows environment |
-| Bounded streaming crawler | Implemented; Linux regression tests pass in run 49891208805 | Server-delivered HTML only; no JavaScript rendering; redirects are not followed |
-| Production build/start | Linux and Windows CI pass on latest source commit | Founder-machine clean-start still required |
-| User-facing dashboard | Not implemented | Requires product decision: dashboard or API-only MVP |
-| Users, roles and tenant/workspace isolation | Not implemented | Do not expose as a multi-user/network service |
+| Fastify/TypeScript API, SQLite persistence, FTS5 | IMPLEMENTED | Local/single-user operation only |
+| sqlite-vec persistent vectors and hybrid RRF | IMPLEMENTED; Windows CI smoke-tested | Live Cloudflare account/model acceptance pending |
+| Durable research queue and worker recovery | IMPLEMENTED; tests pass | Founder-machine operational acceptance pending |
+| JSON-LD/Microdata extraction and candidate mapping | IMPLEMENTED | Live-provider quality acceptance pending |
+| Manual review queue and approve/reject API | IMPLEMENTED | No identity/role authorization |
+| Append-only lead evidence | PARTIAL | Per-field pointers, extractor version and security-decision audit missing |
+| Streaming HTTP(S) crawler | IMPLEMENTED WITH LIMITS | Static server-delivered HTML only; no JavaScript rendering; redirects disabled |
+| Strict crawler request options | IMPLEMENTED; tests pass | Local-host override cannot be set by API caller |
+| Embedding reindex recovery | IMPLEMENTED; deterministic tests pass | Live Cloudflare usage/quota acceptance pending |
+| Authentication/authorization | PARTIAL | Local bind and optional Bearer token; no user/role/tenant isolation |
+| User-facing dashboard | NOT IMPLEMENTED | Founder product decision required |
 
-## 4. Zero-cost provider gates
+## 4. Crawler safety behavior
+
+The current untrusted-page crawler uses DNS-validated, pinned HTTP(S) connections and enforces the response byte ceiling while streaming before body assembly/parsing. It rejects compressed responses, oversized declared or streamed bodies, embedded URL credentials and nonstandard public ports; applies total and idle timeouts; and does not follow redirects.
+
+It deliberately extracts server-delivered HTML only. It does not run JavaScript or use Playwright to crawl untrusted pages. Older Playwright crawler diagrams are historical and superseded.
+
+## 5. Zero-cost provider status
+
+### OpenRouter chat models
+- Configured IDs: `qwen/qwen3.8-27b:free` and `google/gemma-4-31b-it:free`.
+- Current public OpenRouter pages list these free variants; the application enforces a shared 50-request/day and 20-request/minute budget.
+- Public model listings do not prove account status or live availability. Recheck current pricing/limits before use.
 
 ### Geoapify Places
-- Provider registration requires an explicit allowlist, API key and `GEOAPIFY_FREE_PLAN_CONFIRMED=true`.
-- Local application credit reservations are persistent and atomic, but are not proof of provider-side free-plan status.
-- Provider remains disabled until the Founder verifies the account is on the Free plan, confirms current terms/limits, and confirms required attribution is displayed.
-- Do not upgrade, add billing details or allow paid usage.
+- Current public Free plan information lists 3,000 credits/day, no credit card required and attribution requirements.
+- The application reserves from a local 3,000-credit/day budget and now refreshes it at UTC midnight; the rollover regression test passes.
+- Provider remains disabled until the Founder confirms the actual account is Free and performs a bounded live query while checking credits and attribution.
 
 ### Cloudflare Workers AI embeddings
-- Embeddings are disabled by default and require both `CLOUDFLARE_EMBEDDINGS_ENABLED=true` and `CLOUDFLARE_WORKERS_FREE_PLAN_CONFIRMED=true`.
-- Local character reservations are application-side safeguards, not proof of actual provider neuron consumption or account eligibility.
-- Keep disabled until the account plan, selected model eligibility and real usage accounting are verified without adding billing or upgrading.
+- Configured model: `@cf/baai/bge-m3`, 1024 dimensions.
+- Cloudflare’s public pricing page describes 10,000 Neurons/day on Workers Free; the application has a separate local character budget.
+- Embeddings remain disabled until the Founder confirms actual account plan, selected-model eligibility and actual neuron usage without adding billing or upgrading.
 
-### General zero-cost rules
-- A model name ending in `:free` or an application flag is not evidence of free service terms.
-- No paid fallback or automatic upgrade is permitted.
-- Stop when verified free capacity is exhausted.
-- Do not send individual lead identities/contact details or raw private lead records to external models.
+No provider is considered live-verified based solely on public documentation or an application flag. No paid fallback is configured or permitted.
 
-## 5. Remaining Phase 1 acceptance blockers
+## 6. Remaining Phase 1 acceptance blockers
 
-1. **Live Geoapify acceptance:** Founder must verify the Free account in the provider dashboard. Then run a tightly bounded public-data query, inspect result quality, attribution and actual credit consumption. Keep provider disabled until verified.
-2. **Live embedding acceptance:** Founder must verify Workers Free status and model eligibility. Then measure actual neuron usage and demonstrate hard-stop behavior without paid billing. Keep embeddings disabled until verified.
-3. **Reindex acceptance:** Run bounded embedding reindex on a disposable test database; test interruption/restart, quota exhaustion, idempotency, and stale/duplicate vector handling.
-4. **Evidence completeness:** Add and test redirect-chain representation (if redirects are later supported), per-field evidence pointers, extractor/version identifiers, and explicit crawler security-decision audit records. Do not weaken the current no-redirect policy to implement evidence.
-5. **API security review:** Complete endpoint-by-endpoint runtime-schema, request-size, authentication, error-handling and authorization review. User/role/tenant isolation is absent; maintain local-only/single-user operation until designed and tested.
-6. **Founder Windows acceptance:** On the actual project checkout, verify the working tree and database first; then perform clean dependency install, build, startup and end-to-end API checks without overwriting or migrating the protected original database.
-7. **Product acceptance:** Founder decision required on a minimal dashboard versus an API-only Phase 1 MVP. No dashboard has been implemented.
-8. **Documentation reconciliation:** Audit all architecture, model, provider and integration documents against the exact source commit; mark unsupported claims as unverified and align all status documents.
-9. **Final acceptance review:** Re-run all gates and produce a signed-off evidence matrix before considering Phase 1 complete.
+1. **Geoapify live acceptance:** Founder must confirm the Free account, run a bounded public-data query, inspect actual credits and confirm attribution. Keep provider disabled until then.
+2. **Cloudflare live acceptance:** Founder must confirm Workers Free account/model eligibility, inspect actual neuron usage and prove quota exhaustion stops requests without paid overage. Keep embeddings disabled until then.
+3. **Live embedding acceptance:** Automated tests now cover quota stop, restart/resume and idempotency with a deterministic adapter; a real provider run on a disposable database remains outstanding.
+4. **Evidence completeness:** Add/test field-level source pointers, extractor/version identifiers and security-decision audit records. Redirects remain disabled.
+5. **API security review:** Complete endpoint-by-endpoint request-size, authentication and authorization review. No user/role/tenant isolation exists; do not expose publicly or to multiple untrusted users.
+6. **Founder Windows acceptance:** On the actual project checkout, inspect the working tree and protect the original database before clean install/build/start and end-to-end API checks. Remote GitHub CI is not a substitute.
+7. **Product approval:** Decide whether Phase 1 requires a minimal dashboard or may be accepted as an API-only MVP. No dashboard is implemented.
+8. **Final acceptance:** Produce the evidence matrix and Founder sign-off after all above gates are closed.
 
-## 6. Phase and release decision
+## 7. Phase and release decision
 
 - **Phase 1:** IN PROGRESS — NOT ACCEPTED.
 - **Phase 2 (Lead Generation):** BLOCKED until Phase 1 is accepted.
+- **PR #4:** keep draft and unmerged.
 - **Merge to `main`, deployment, public exposure, paid services, billing changes and destructive database operations:** NOT AUTHORIZED.
-- CI success is necessary but not sufficient for Phase 1 acceptance.
 
-This report describes the remote GitHub branch and its CI evidence. It does not assert access to, or a successful test of, the Founder’s local Windows checkout, provider accounts or local database.
+This report describes remote GitHub source and CI evidence only. It does not claim access to the Founder’s Windows filesystem, provider accounts or local database.
