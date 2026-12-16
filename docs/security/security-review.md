@@ -1,3 +1,5 @@
+> **LIMITED / HISTORICAL SECURITY REVIEW — NOT PRODUCTION APPROVAL.** SSRF controls have implementation and test coverage, but this review does not establish complete application security. The current API routes have no demonstrated authentication, authorization or workspace/tenant isolation. CORS is not authentication. Do not expose this API to untrusted users or treat the application as production-ready. See [current readiness findings](../PROJECT_READINESS_STATUS.md).
+
 # Security Review
 
 ## Review Date
