@@ -372,3 +372,19 @@ function exportForCRM(leads: LeadCandidate[]): CRMLead[] {
   }));
 }
 ```
+
+---
+
+## Current implementation correction — 2026-12-17
+
+Older sections above that label structured-data mapping or the manual review API as NOT IMPLEMENTED are historical and superseded.
+
+Current source status:
+- `ContentExtractor.extract()` parses JSON-LD and Microdata into structured entities.
+- The research pipeline maps supported business entities into normalized lead candidates, deduplicates them, and persists candidates with append-only evidence summaries.
+- `LeadDatabase.getReviewQueue()` is implemented.
+- `GET /leads/review-queue`, `POST /leads/:id/review`, and `GET /leads/:id/evidence` are implemented.
+- New research candidates enter the manual-review queue as pending; model output does not mark them verified.
+
+Still not implemented: a user-facing verification dashboard, full user/role/tenant authorization, advanced lead-quality scoring, and complete field-level provenance. See [the current implementation reconciliation](../CURRENT_IMPLEMENTATION_RECONCILIATION.md).
+
