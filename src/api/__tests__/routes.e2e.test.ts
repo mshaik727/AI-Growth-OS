@@ -222,6 +222,37 @@ async function runTests(): Promise<TestResult> {
     if (body.status !== 'ok') throw new Error(`status should be ok, got ${body.status}`);
   });
 
+  // Lead verification queue and explicit human review decisions.
+  await test('GET /leads/review-queue returns pending leads', async () => {
+    const create = await app.inject({ method: 'POST', url: '/leads', payload: {
+      name: 'Pending Review Clinic', category: 'dental', source: 'manual'
+    }});
+    const created = JSON.parse(create.body);
+    const response = await app.inject({ method: 'GET', url: '/leads/review-queue' });
+    if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}`);
+    const queue = JSON.parse(response.body);
+    if (!Array.isArray(queue) || !queue.some((lead: any) => lead.id === created.id && lead.verificationStatus === 'pending')) {
+      throw new Error('new lead should appear in the pending review queue');
+    }
+  });
+
+  await test('POST /leads/:id/review records verified or rejected decisions and validates confidence', async () => {
+    const create = await app.inject({ method: 'POST', url: '/leads', payload: {
+      name: 'Review Decision Clinic', category: 'dental', source: 'manual'
+    }});
+    const created = JSON.parse(create.body);
+    const accepted = await app.inject({ method: 'POST', url: `/leads/${created.id}/review`,
+      payload: { status: 'verified', confidence: 0.92 }
+    });
+    if (accepted.statusCode !== 200) throw new Error(`review should succeed, got ${accepted.statusCode}: ${accepted.body}`);
+    const saved = db.getLeadById(created.id);
+    if (saved?.verificationStatus !== 'verified' || saved.confidence !== 0.92) throw new Error('verification decision should persist');
+    const invalid = await app.inject({ method: 'POST', url: `/leads/${created.id}/review`,
+      payload: { status: 'verified', confidence: 1.2 }
+    });
+    if (invalid.statusCode !== 400) throw new Error('out-of-range confidence must be rejected');
+  });
+
   // Leads CRUD
   await test('POST /leads creates a lead', async () => {
     const response = await app.inject({
