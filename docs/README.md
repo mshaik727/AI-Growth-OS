@@ -12,7 +12,9 @@ AI Growth OS is an AI Search & Research Engine. This documentation describes the
 - [Testing](testing/) — test strategy and recorded test evidence
 - [Operations](operations/) — configuration and operations
 - [Architecture decisions](decisions/) — key technical decisions
+- [Current implementation reconciliation](CURRENT_IMPLEMENTATION_RECONCILIATION.md)
 - [Current project readiness and Phase 1 exit gate](PROJECT_READINESS_STATUS.md)
+- [Documentation status](DOCUMENTATION_STATUS.md)
 
 ## Quick start (development)
 
