@@ -278,7 +278,6 @@ async function runTests(): Promise<TestResult> {
       ...config,
       GEOAPIFY_API_KEY: 'configured-but-not-approved',
       GOOGLE_PLACES_API_KEY: 'configured-but-not-approved',
-      GEOAPIFY_API_KEY: 'configured-but-not-approved',
       BRIGHT_DATA_SERP_API_KEY: 'configured-but-not-approved',
       LANGSEARCH_API_KEY: 'configured-but-not-approved',
       BRIGHT_DATA_WEB_SCRAPER_API_KEY: 'configured-but-not-approved',
