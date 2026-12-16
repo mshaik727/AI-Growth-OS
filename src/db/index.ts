@@ -1,6 +1,26 @@
+import { randomUUID } from 'node:crypto';
 import { Lead, LeadInput, LeadDbRow, LeadModel } from '../models/Lead';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+
+export interface LeadEvidenceInput {
+  leadId: string;
+  taskId: string;
+  provider: string;
+  discoveryUrl?: string;
+  fetchedUrl?: string;
+  fetchedAt: string;
+  crawlSuccess: boolean;
+  pageTitle?: string;
+  contentSha256?: string;
+  structuredEntities: Array<{ type: string; name?: string | null }>;
+  crawlError?: string;
+}
+
+export interface LeadEvidenceRecord extends LeadEvidenceInput {
+  id: string;
+  createdAt: string;
+}
 
 export class LeadDatabase {
   private db: any;
@@ -53,6 +73,25 @@ export class LeadDatabase {
         created_at TEXT DEFAULT CURRENT_TIMESTAMP,
         completed_at TEXT
       );
+
+      -- Append-only crawl/extraction evidence linked to each persisted lead.
+      CREATE TABLE IF NOT EXISTS lead_evidence (
+        id TEXT PRIMARY KEY,
+        lead_id TEXT NOT NULL,
+        task_id TEXT NOT NULL,
+        provider TEXT NOT NULL,
+        discovery_url TEXT,
+        fetched_url TEXT,
+        fetched_at TEXT NOT NULL,
+        crawl_success INTEGER NOT NULL CHECK (crawl_success IN (0, 1)),
+        page_title TEXT,
+        content_sha256 TEXT,
+        structured_entities_json TEXT NOT NULL DEFAULT '[]',
+        crawl_error TEXT,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_lead_evidence_lead_fetched
+        ON lead_evidence(lead_id, fetched_at);
 
       CREATE TABLE IF NOT EXISTS provider_quotas (
         provider TEXT PRIMARY KEY,
@@ -226,6 +265,65 @@ export class LeadDatabase {
       console.error('Error adding lead:', e);
       throw e;
     }
+  }
+
+  addLeadWithEvidence(
+    input: LeadInput,
+    evidence?: Omit<LeadEvidenceInput, 'leadId'>
+  ): Lead {
+    const persist = this.db.transaction(() => {
+      const lead = this.addLead(input);
+      if (evidence) this.addLeadEvidence({ ...evidence, leadId: lead.id });
+      return lead;
+    });
+    return persist();
+  }
+
+  addLeadEvidence(evidence: LeadEvidenceInput): LeadEvidenceRecord {
+    const id = randomUUID();
+    this.db.prepare(`
+      INSERT INTO lead_evidence (
+        id, lead_id, task_id, provider, discovery_url, fetched_url, fetched_at,
+        crawl_success, page_title, content_sha256, structured_entities_json, crawl_error
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      id,
+      evidence.leadId,
+      evidence.taskId,
+      evidence.provider,
+      evidence.discoveryUrl ?? null,
+      evidence.fetchedUrl ?? null,
+      evidence.fetchedAt,
+      evidence.crawlSuccess ? 1 : 0,
+      evidence.pageTitle ?? null,
+      evidence.contentSha256 ?? null,
+      JSON.stringify(evidence.structuredEntities ?? []),
+      evidence.crawlError ?? null
+    );
+    return { id, ...evidence, createdAt: new Date().toISOString() };
+  }
+
+  getLeadEvidenceByLeadId(leadId: string): LeadEvidenceRecord[] {
+    const rows = this.db.prepare(`
+      SELECT * FROM lead_evidence
+      WHERE lead_id = ?
+      ORDER BY fetched_at ASC, id ASC
+    `).all(leadId) as Array<Record<string, unknown>>;
+    return rows.map(row => ({
+      id: String(row.id),
+      leadId: String(row.lead_id),
+      taskId: String(row.task_id),
+      provider: String(row.provider),
+      discoveryUrl: row.discovery_url ? String(row.discovery_url) : undefined,
+      fetchedUrl: row.fetched_url ? String(row.fetched_url) : undefined,
+      fetchedAt: String(row.fetched_at),
+      crawlSuccess: Number(row.crawl_success) === 1,
+      pageTitle: row.page_title ? String(row.page_title) : undefined,
+      contentSha256: row.content_sha256 ? String(row.content_sha256) : undefined,
+      structuredEntities: JSON.parse(String(row.structured_entities_json || '[]')),
+      crawlError: row.crawl_error ? String(row.crawl_error) : undefined,
+      createdAt: String(row.created_at),
+    }));
   }
 
   searchLeads(query: string, limit: number = 50, offset: number = 0): Lead[] {
