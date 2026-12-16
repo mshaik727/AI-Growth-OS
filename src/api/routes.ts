@@ -1,13 +1,7 @@
 import { FastifyInstance, FastifyRequest } from 'fastify';
 import { getDatabase, LeadDatabase, type LeadEvidenceInput } from '../db';
 import { ProviderRegistry, DiscoveryResult } from '../providers';
-import { GooglePlacesProvider } from '../providers/GooglePlacesProvider';
 import { GeoapifyProvider } from '../providers/GeoapifyProvider';
-import { BrightDataSerpProvider } from '../providers/BrightDataSerpProvider';
-import { LangSearchProvider } from '../providers/LangSearchProvider';
-import { BrightDataWebScraperProvider } from '../providers/BrightDataWebScraperProvider';
-import { LocationIqProvider } from '../providers/LocationIqProvider';
-import { SerpApiProvider } from '../providers/SerpApiProvider';
 import { CrawlerService } from '../services/CrawlerService';
 import { ContentExtractor } from '../services/ContentExtractor';
 import { OpenRouterService } from '../services/OpenRouterService';
@@ -41,26 +35,8 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     );
     const isApproved = (provider: string) => approvedProviders.has(provider);
 
-    if (isApproved('google-places') && config.GOOGLE_PLACES_API_KEY) {
-      registry.register(new GooglePlacesProvider(config.GOOGLE_PLACES_API_KEY));
-    }
     if (isApproved('geoapify') && config.GEOAPIFY_API_KEY) {
       registry.register(new GeoapifyProvider(config.GEOAPIFY_API_KEY));
-    }
-    if (isApproved('bright-data-serp') && config.BRIGHT_DATA_SERP_API_KEY) {
-      registry.register(new BrightDataSerpProvider(config.BRIGHT_DATA_SERP_API_KEY));
-    }
-    if (isApproved('langsearch') && config.LANGSEARCH_API_KEY) {
-      registry.register(new LangSearchProvider(config.LANGSEARCH_API_KEY));
-    }
-    if (isApproved('bright-data-web-scraper') && config.BRIGHT_DATA_WEB_SCRAPER_API_KEY) {
-      registry.register(new BrightDataWebScraperProvider(config.BRIGHT_DATA_WEB_SCRAPER_API_KEY));
-    }
-    if (isApproved('locationiq') && config.LOCATIONIQ_API_KEY) {
-      registry.register(new LocationIqProvider(config.LOCATIONIQ_API_KEY));
-    }
-    if (isApproved('serpapi') && config.SERPAPI_API_KEY) {
-      registry.register(new SerpApiProvider(config.SERPAPI_API_KEY));
     }
   }
 
