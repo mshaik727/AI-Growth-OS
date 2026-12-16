@@ -407,3 +407,12 @@ The test suite verifies:
 2. **Integration Tests**: HTTP/HTTPS proxy functionality, Playwright crawling, error handling
 3. **TypeScript Compilation**: Strict mode compliance
 4. **Database Preservation**: Production database never modified by tests
+
+---
+
+## Current implementation correction — 2026-12-17
+
+The Playwright browser-crawler diagrams and redirect-validation flow above are historical design material, not current runtime behavior. Untrusted public pages are fetched through the bounded streaming HTTP(S) transport in `src/services/CrawlerService.ts`. The transport pins validated DNS addresses, caps response bytes while streaming, rejects compressed responses and does not follow redirects. JavaScript rendering is intentionally unavailable until the browser network boundary can enforce equivalent pre-buffer byte limits. The Playwright package remains in the dependency/CI setup but is not the untrusted-page crawler.
+
+Current implementation and limitations: [docs/CURRENT_IMPLEMENTATION_RECONCILIATION.md](../CURRENT_IMPLEMENTATION_RECONCILIATION.md).
+
