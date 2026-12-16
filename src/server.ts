@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import { timingSafeEqual } from 'node:crypto';
 import fastifyFormbody from '@fastify/formbody';
 import fastifyCors from '@fastify/cors';
 import { registerRoutes } from './api/routes';
@@ -21,9 +22,19 @@ const config = {
   TAVILY_API_KEY: process.env.TAVILY_API_KEY || '',
   SERPAPI_API_KEY: process.env.SERPAPI_API_KEY || '',
   OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY || '',
+  API_ACCESS_TOKEN: process.env.API_ACCESS_TOKEN || '',
 };
 
+function isLoopbackBindHost(host: string): boolean {
+  const normalized = host.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  return normalized === 'localhost' || normalized === '127.0.0.1' || normalized === '::1';
+}
+
 async function createServer() {
+  if (!isLoopbackBindHost(String(config.HOST)) && !config.API_ACCESS_TOKEN) {
+    throw new Error('Refusing to bind the API to a non-loopback interface without API_ACCESS_TOKEN. Keep HOST=localhost for local-only use.');
+  }
+
   const app = Fastify({
     logger: true,
     bodyLimit: 10 * 1024 * 1024
@@ -41,6 +52,23 @@ async function createServer() {
     });
 
     await app.register(fastifyFormbody);
+
+    // A local-only bind is the safe default for the single-user MVP.
+    // Any configured API token is enforced on every route except health.
+    if (config.API_ACCESS_TOKEN) {
+      app.addHook('preHandler', async (request, reply) => {
+        if (request.url.split('?')[0] === '/health') return;
+        const authorization = request.headers.authorization || '';
+        const supplied = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+        const expectedBuffer = Buffer.from(config.API_ACCESS_TOKEN, 'utf8');
+        const suppliedBuffer = Buffer.from(supplied, 'utf8');
+        const matches = suppliedBuffer.length === expectedBuffer.length &&
+          timingSafeEqual(suppliedBuffer, expectedBuffer);
+        if (!matches) {
+          return reply.status(401).send({ error: 'Unauthorized' });
+        }
+      });
+    }
 
     registerRoutes(app, config);
 
