@@ -1,3 +1,5 @@
+> **HISTORICAL REPORT — SUPERSEDED (2026-12-16).** The readiness conclusions and 95/95 test claim below are not current acceptance evidence. See [the current repository verification and Phase 1 gate](docs/PROJECT_READINESS_STATUS.md). Current CI has failed on prior runs and a newer run is pending; authentication, tenant isolation and full research-to-lead integration remain incomplete.
+
 # AI Growth OS — Phase 4 Engineering Readiness Assessment
 
 **Date:** 2026-12-16

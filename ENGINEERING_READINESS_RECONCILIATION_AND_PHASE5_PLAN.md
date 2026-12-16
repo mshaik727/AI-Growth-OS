@@ -1,3 +1,5 @@
+> **HISTORICAL REPORT — SUPERSEDED (2026-12-16).** The 95/95 test claim and MVP-ready conclusion below are not current acceptance evidence. The source branch has since changed and current CI has not yet passed. See [the current repository verification and Phase 1 gate](docs/PROJECT_READINESS_STATUS.md).
+
 # ENGINEERING READINESS RECONCILIATION AND PHASE 5 PLAN
 
 **Date:** 2026-12-16

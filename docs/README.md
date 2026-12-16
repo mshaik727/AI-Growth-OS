@@ -1,35 +1,32 @@
 # AI Growth OS Documentation
 
-AI Growth OS is an AI Search & Research Engine designed for automated lead discovery and intelligence gathering.
+AI Growth OS is an AI Search & Research Engine. This documentation describes the current implementation and clearly labels design-only material.
 
-## Documentation Structure
+## Documentation map
 
-- **[Architecture](../architecture/)** - System design, components, and data flow
-- **[AI Models](../ai-models/)** - Model roles and orchestration
-- **[Research Workflow](../research/)** - Lead discovery and intelligence gathering
-- **[Security](../security/)** - SSRF protection and security measures (canonical: `docs/security/ssrf-protection.md`)
-- **[Integrations](../integrations/)** - External service integrations
-- **[Testing](../testing/)** - Testing strategy and test results
-  - [OpenRouter Integration Tests](../testing/openrouter-integration-tests.md) - 37 tests for OpenRouter service
-- **[Operations](../operations/)** - Configuration and deployment
-- **[Architecture Decisions](../decisions/)** - Key architectural choices
+- [Architecture](architecture/) — system design and orchestration
+- [AI models](ai-models/) — model roles and configuration
+- [Research](research/) — research workflow, lead discovery and provenance
+- [Security](security/) — SSRF protection and security review
+- [Integrations](integrations/) — external service integrations
+- [Testing](testing/) — test strategy and recorded test evidence
+- [Operations](operations/) — configuration and operations
+- [Architecture decisions](decisions/) — key technical decisions
+- [Current project readiness and Phase 1 exit gate](PROJECT_READINESS_STATUS.md)
 
-## Quick Start
+## Quick start (development)
 
-1. Install dependencies: `npm install`
-2. Run typecheck: `npm run typecheck`
-3. Run tests: `npm run test`
+1. Install the Node.js version specified by the repository's CI workflow.
+2. Install dependencies with `npm ci`.
+3. Create a local `.env` from `.env.example` and supply only credentials for services you have explicitly approved.
+4. Run `npm run typecheck`.
+5. Install the Playwright Chromium browser required by crawler integration tests.
+6. Run `npm test`.
 
-## Security Notice
+The test suite requires local runtime prerequisites. A successful typecheck alone does not mean all tests or the production application have passed.
 
-This repository contains security-critical code for SSRF protection. Do not modify security implementations without proper review.
+## Important status
 
-## Reconstructed Documentation
+The repository is not yet approved to exit Phase 1. Read [PROJECT_READINESS_STATUS.md](PROJECT_READINESS_STATUS.md) for the current evidence, known implementation gaps, CI state and acceptance criteria.
 
-The following documents were reconstructed from source code analysis as the original versions were not recoverable:
-
-- OpenRouter Integration
-- System Architecture
-- AI Orchestration
-- Data Flow
-- Model Roles
+Documents describing planned provenance, enrichment, scoring, exports or CRM workflows are specifications unless the corresponding source implementation and tests are explicitly identified.

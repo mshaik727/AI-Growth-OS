@@ -1,9 +1,17 @@
 import { Lead, LeadInput, LeadDbRow, LeadModel } from '../models/Lead';
+import { mkdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 
 export class LeadDatabase {
   private db: any;
 
   constructor(dbPath: string = 'data/leads.db') {
+    // SQLite can create the database file, but not its parent directory.
+    // Create the directory for file-backed databases so a clean checkout can
+    // start and CI tests do not depend on an ignored local data/ folder.
+    if (dbPath !== ':memory:') {
+      mkdirSync(dirname(resolve(dbPath)), { recursive: true });
+    }
     this.db = require('better-sqlite3')(dbPath);
     this.initialize();
   }
