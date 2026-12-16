@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import Database from 'better-sqlite3';
 import * as sqliteVec from 'sqlite-vec';
 
+const Database = require('better-sqlite3');
 const db = new Database(':memory:');
 try {
   sqliteVec.load(db);
