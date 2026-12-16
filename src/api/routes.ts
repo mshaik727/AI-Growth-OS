@@ -84,6 +84,30 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     return db.getLeadsByCategory('general', parseInt(limit));
   });
 
+  app.get('/leads/review-queue', async () => {
+    return db.getReviewQueue().map(row => LeadModel.fromDbRow(row));
+  });
+
+  app.post('/leads/:id/review', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const data = request.body as { status?: string; confidence?: number };
+    if (data.status !== 'verified' && data.status !== 'rejected') {
+      return reply.status(400).send({ error: 'status must be verified or rejected' });
+    }
+    if (data.confidence !== undefined &&
+      (typeof data.confidence !== 'number' || !Number.isFinite(data.confidence) || data.confidence < 0 || data.confidence > 1)) {
+      return reply.status(400).send({ error: 'confidence must be a number between 0 and 1' });
+    }
+    try {
+      const updated = db.setLeadVerification(id, data.status, data.confidence);
+      if (!updated) return reply.status(404).send({ error: 'Lead not found' });
+      return { id, status: data.status, confidence: data.confidence ?? null, success: true };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Invalid review decision';
+      return reply.status(400).send({ error: message });
+    }
+  });
+
   app.get('/leads/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
     const lead = db.getLeadById(id);
