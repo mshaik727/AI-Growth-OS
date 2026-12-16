@@ -739,7 +739,7 @@ async function processResearchTask(
 
   } catch (error) {
     const errorType = error instanceof Error ? error.name : 'UnknownError';
-    app.log.error({ taskId: id, errorType }, 'Research task execution failed');
+    app?.log.error({ taskId: id, errorType }, 'Research task execution failed');
     db.updateResearchTaskStatus(id, 'failed', undefined, 'Research task failed (' + errorType + ')');
   }
 }
