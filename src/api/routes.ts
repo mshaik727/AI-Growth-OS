@@ -7,7 +7,7 @@ import { ContentExtractor } from '../services/ContentExtractor';
 import { OpenRouterService } from '../services/OpenRouterService';
 import { ResearchOrchestrationService, ResearchResult } from '../services/ResearchOrchestrationService';
 import { CloudflareEmbeddingService } from '../services/CloudflareEmbeddingService';
-import { Lead, LeadInput, LeadModel, normalizeLeadSource, MetadataValidationError } from '../models/Lead';
+import { Lead, LeadInput, LeadModel, normalizeLeadSource, MetadataValidationError, LEAD_SOURCES } from '../models/Lead';
 import { createHash, randomUUID } from 'crypto';
 
 export interface RouteDependencies {
@@ -17,6 +17,135 @@ export interface RouteDependencies {
   extractor?: ContentExtractor;
   embeddingService?: CloudflareEmbeddingService;
 }
+
+
+const leadBodyProperties = {
+  name: { type: 'string', minLength: 1, maxLength: 200 },
+  email: { type: 'string', maxLength: 320 },
+  phone: { type: 'string', maxLength: 50 },
+  website: { type: 'string', maxLength: 2048 },
+  address: { type: 'string', maxLength: 1000 },
+  latitude: { type: 'number', minimum: -90, maximum: 90 },
+  longitude: { type: 'number', minimum: -180, maximum: 180 },
+  category: { type: 'string', minLength: 1, maxLength: 100 },
+  description: { type: 'string', maxLength: 20000 },
+  source: { type: 'string', enum: [...LEAD_SOURCES] },
+  metadata: { type: 'object', maxProperties: 100, additionalProperties: true }
+} as const;
+
+const leadCreateSchema = {
+  type: 'object',
+  required: ['name'],
+  additionalProperties: false,
+  properties: leadBodyProperties
+} as const;
+
+const leadUpdateSchema = {
+  type: 'object',
+  minProperties: 1,
+  additionalProperties: false,
+  properties: leadBodyProperties
+} as const;
+
+const reviewSchema = {
+  type: 'object',
+  required: ['status'],
+  additionalProperties: false,
+  properties: {
+    status: { type: 'string', enum: ['verified', 'rejected'] },
+    confidence: { type: 'number', minimum: 0, maximum: 1 }
+  }
+} as const;
+
+const researchTaskSchema = {
+  type: 'object',
+  required: ['query', 'location'],
+  additionalProperties: false,
+  properties: {
+    query: { type: 'string', minLength: 1, maxLength: 500 },
+    location: { type: 'string', minLength: 1, maxLength: 200 },
+    category: { type: 'string', maxLength: 100 },
+    maxLeads: { type: 'integer', minimum: 1, maximum: 2500 }
+  }
+} as const;
+
+const reindexSchema = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    limit: { type: 'integer', minimum: 1, maximum: 64 },
+    ids: { type: 'array', maxItems: 64, items: { type: 'string', minLength: 1, maxLength: 128 } }
+  }
+} as const;
+
+const crawlSchema = {
+  type: 'object',
+  required: ['urls'],
+  additionalProperties: false,
+  properties: {
+    urls: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'string', minLength: 1, maxLength: 2048 } },
+    options: { type: 'object', maxProperties: 20, additionalProperties: true }
+  }
+} as const;
+
+const extractSchema = {
+  type: 'object',
+  required: ['html'],
+  additionalProperties: false,
+  properties: {
+    html: { type: 'string', minLength: 1, maxLength: 1000000 },
+    url: { type: 'string', maxLength: 2048 }
+  }
+} as const;
+
+const openRouterGenerateSchema = {
+  type: 'object',
+  required: ['model', 'messages'],
+  additionalProperties: false,
+  properties: {
+    model: { type: 'string', minLength: 1, maxLength: 200 },
+    messages: {
+      type: 'array',
+      minItems: 1,
+      maxItems: 30,
+      items: {
+        type: 'object',
+        required: ['role', 'content'],
+        additionalProperties: false,
+        properties: {
+          role: { type: 'string', enum: ['system', 'user', 'assistant'] },
+          content: { type: 'string', maxLength: 10000 }
+        }
+      }
+    },
+    max_tokens: { type: 'integer', minimum: 1, maximum: 4096 },
+    temperature: { type: 'number', minimum: 0, maximum: 2 },
+    top_p: { type: 'number', minimum: 0, maximum: 1 }
+  }
+} as const;
+
+const leadsQuerySchema = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    search: { type: 'string', maxLength: 500 },
+    limit: { type: 'integer', minimum: 1, maximum: 100 },
+    offset: { type: 'integer', minimum: 0, maximum: 1000000 }
+  }
+} as const;
+
+const providerSearchQuerySchema = {
+  type: 'object',
+  required: ['query', 'location'],
+  additionalProperties: false,
+  properties: {
+    query: { type: 'string', minLength: 1, maxLength: 500 },
+    location: { type: 'string', minLength: 1, maxLength: 200 },
+    category: { type: 'string', maxLength: 100 },
+    limit: { type: 'integer', minimum: 1, maximum: 2500 },
+    offset: { type: 'integer', minimum: 0, maximum: 1000000 }
+  }
+} as const;
 
 export function registerRoutes(app: FastifyInstance, config: any = {}, dependencies: RouteDependencies = {}) {
   const db = getDatabase();
@@ -52,7 +181,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     return { status: 'ok', timestamp: new Date().toISOString() };
   });
 
-  app.post('/leads/reindex-embeddings', async (request, reply) => {
+  app.post('/leads/reindex-embeddings', { schema: { body: reindexSchema } }, async (request, reply) => {
     if (!embeddingService.isEnabled()) {
       return reply.code(503).send({ error: 'Semantic embeddings are disabled until a verified Free plan is explicitly enabled' });
     }
@@ -69,7 +198,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     };
   });
 
-  app.get('/leads', async (request, reply) => {
+  app.get('/leads', { schema: { querystring: leadsQuerySchema } }, async (request, reply) => {
     const { category, search, limit = 50, offset = 0 } = request.query as any;
 
     if (search) {
@@ -97,7 +226,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     return db.getReviewQueue().map(row => LeadModel.fromDbRow(row));
   });
 
-  app.post('/leads/:id/review', async (request, reply) => {
+  app.post('/leads/:id/review', { schema: { body: reviewSchema } }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const data = request.body as { status?: string; confidence?: number };
     if (data.status !== 'verified' && data.status !== 'rejected') {
@@ -134,7 +263,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     return lead;
   });
 
-  app.post('/leads', async (request, reply) => {
+  app.post('/leads', { schema: { body: leadCreateSchema } }, async (request, reply) => {
     const data = request.body as {
       name?: string;
       email?: string;
@@ -177,7 +306,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     }
   });
 
-  app.put('/leads/:id', async (request, reply) => {
+  app.put('/leads/:id', { schema: { body: leadUpdateSchema } }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const data = request.body as any;
 
@@ -219,7 +348,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     return task;
   });
 
-  app.post('/research/tasks', async (request, reply) => {
+  app.post('/research/tasks', { schema: { body: researchTaskSchema } }, async (request, reply) => {
     const data = request.body as any;
     const id = randomUUID();
 
@@ -249,7 +378,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     return registry.getQuotaInfo();
   });
 
-  app.get('/providers/search', async (request, reply) => {
+  app.get('/providers/search', { schema: { querystring: providerSearchQuerySchema } }, async (request, reply) => {
     const { query, location, category, limit = 20, offset = 0 } = request.query as any;
 
     if (!query) {
@@ -266,7 +395,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     return results;
   });
 
-  app.post('/crawl', async (request, reply) => {
+  app.post('/crawl', { schema: { body: crawlSchema } }, async (request, reply) => {
     const data = request.body as { urls: string[]; options?: any };
 
     if (!data.urls || !Array.isArray(data.urls)) {
@@ -278,7 +407,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     return results;
   });
 
-  app.post('/extract', async (request, reply) => {
+  app.post('/extract', { schema: { body: extractSchema } }, async (request, reply) => {
     const data = request.body as { html: string; url?: string };
 
     if (!data.html) {
@@ -300,7 +429,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     return quotaInfo;
   });
 
-  app.post('/openrouter/generate', async (request, reply) => {
+  app.post('/openrouter/generate', { schema: { body: openRouterGenerateSchema } }, async (request, reply) => {
     const data = request.body as {
       model: string;
       messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
