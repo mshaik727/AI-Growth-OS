@@ -62,7 +62,7 @@ jobs:
 
       # Use the committed lockfile exactly. CI must not regenerate or push it.
       - name: Install dependencies from lockfile
-        run: npm ci
+        run: npm ci --strict-allow-scripts
 
       # Fail the workflow if npm reports any known dependency vulnerability.
       - name: Audit dependencies
