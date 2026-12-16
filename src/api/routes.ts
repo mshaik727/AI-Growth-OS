@@ -436,9 +436,9 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     try {
       await processResearchTask(id, db, registry, openRouterService, crawler, extractor, embeddingService, app);
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unknown research task failure';
-      db.updateResearchTaskStatus(id, 'failed', undefined, message);
-      app.log.error({ taskId: id, error: message }, 'Synchronous research task processing failed');
+      const errorType = error instanceof Error ? error.name : 'UnknownError';
+      db.updateResearchTaskStatus(id, 'failed', undefined, 'Research task failed (' + errorType + ')');
+      app.log.error({ taskId: id, errorType }, 'Synchronous research task processing failed');
     }
 
     const task = db.getResearchTask(id);
