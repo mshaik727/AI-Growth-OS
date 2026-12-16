@@ -18,6 +18,9 @@ const config = {
   LANGSEARCH_API_KEY: process.env.LANGSEARCH_API_KEY || '',
   BRIGHT_DATA_WEB_SCRAPER_API_KEY: process.env.BRIGHT_DATA_WEB_SCRAPER_API_KEY || '',
   LOCATIONIQ_API_KEY: process.env.LOCATIONIQ_API_KEY || '',
+  TAVILY_API_KEY: process.env.TAVILY_API_KEY || '',
+  SERPAPI_API_KEY: process.env.SERPAPI_API_KEY || '',
+  OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY || '',
 };
 
 async function createServer() {
