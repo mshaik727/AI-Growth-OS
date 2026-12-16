@@ -161,8 +161,16 @@ async function dnsValidatedHttp<T>(
       },
       // Connect to the already-validated, pinned address. TLS still uses the
       // URL hostname for SNI and certificate validation.
-      lookup: ((_host: string, _lookupOptions: unknown, callback: (error: NodeJS.ErrnoException | null, address: string, family: number) => void) => {
-        callback(null, connectIp, family);
+      family,
+      lookup: ((_host: string, lookupOptions: any, callback: any) => {
+        // Support both Node lookup callback overloads. A fixed family is set
+        // above, but handle all:true defensively for newer Node runtimes.
+        if (typeof lookupOptions === 'function') callback = lookupOptions;
+        if (lookupOptions && typeof lookupOptions === 'object' && lookupOptions.all === true) {
+          callback(null, [{ address: connectIp, family }]);
+        } else {
+          callback(null, connectIp, family);
+        }
       }) as any,
       timeout: options.timeout,
       agent: false
