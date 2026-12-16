@@ -415,6 +415,7 @@ export class LeadDatabase {
     const requestedIds = Array.isArray(ids)
       ? [...new Set(ids.filter(id => typeof id === 'string' && id.length > 0 && id.length <= 128))].slice(0, 64)
       : [];
+    if (Array.isArray(ids) && requestedIds.length === 0) return [];
     let rows: any[];
     if (requestedIds.length > 0) {
       const placeholders = requestedIds.map(() => '?').join(', ');
