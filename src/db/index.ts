@@ -566,8 +566,8 @@ export class LeadDatabase {
     maxLeads?: number;
   }): boolean {
     const stmt = this.db.prepare(`
-      INSERT INTO research_tasks (id, query, location, category, max_leads, status, created_at)
-      VALUES (@id, @query, @location, @category, @maxLeads, 'pending', CURRENT_TIMESTAMP)
+      INSERT INTO research_tasks (id, query, location, category, max_leads, status, created_at, updated_at)
+      VALUES (@id, @query, @location, @category, @maxLeads, 'pending', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
     `);
 
     try {
