@@ -20,6 +20,9 @@ try {
     );
     INSERT INTO leads (id, name, category, source)
     VALUES ('legacy-1', 'Legacy Clinic', 'dental', 'manual');
+    CREATE VIRTUAL TABLE leads_fts USING fts5(name, address, description, lead_id);
+    INSERT INTO leads_fts (name, address, description, lead_id)
+    VALUES ('Legacy Clinic', '', '', 'legacy-1');
   `);
   legacy.close();
 
@@ -33,6 +36,14 @@ try {
   assert.equal(legacyRow.name, 'Legacy Clinic');
   assert.equal(legacyRow.verification_status, 'pending');
   assert.equal(legacyRow.confidence, null);
+
+  // The old schema indexed lead IDs as searchable content. Migration must
+  // rebuild it as UNINDEXED while preserving the canonical lead row.
+  const ftsSchema = inspect.prepare(
+    "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'leads_fts'"
+  ).get() as { sql: string };
+  assert.match(ftsSchema.sql, /lead_id\s+UNINDEXED/i);
+  assert.equal(database.searchLeads('legacy-1').some(lead => lead.id === 'legacy-1'), false);
 
   // Existing rows must be searchable after the FTS backfill.
   assert.equal(database.searchLeads('Legacy').some(lead => lead.id === 'legacy-1'), true);
