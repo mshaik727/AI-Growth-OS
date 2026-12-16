@@ -34,10 +34,32 @@ export function assertSafeBindHost(host: string, accessToken: string): void {
   if (!isLoopbackBindHost(host) && !accessToken) {
     throw new Error('Refusing to bind the API to a non-loopback interface without API_ACCESS_TOKEN. Keep HOST=localhost for local-only use.');
   }
+  if (!isLoopbackBindHost(host) && Buffer.byteLength(accessToken, 'utf8') < 32) {
+    throw new Error('API_ACCESS_TOKEN must contain at least 32 UTF-8 bytes for non-loopback binding.');
+  }
+}
+
+export function validateAllowedOrigins(origins: string[]): void {
+  for (const origin of origins) {
+    if (origin === '*') {
+      throw new Error('Wildcard CORS origins are not permitted. Configure exact origins only.');
+    }
+    let parsed: URL;
+    try {
+      parsed = new URL(origin);
+    } catch {
+      throw new Error(`Invalid CORS origin: ${origin}`);
+    }
+    if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') ||
+      parsed.origin !== origin || parsed.username || parsed.password) {
+      throw new Error(`CORS entry must be an exact HTTP(S) origin without credentials or path: ${origin}`);
+    }
+  }
 }
 
 async function createServer() {
   assertSafeBindHost(String(config.HOST), config.API_ACCESS_TOKEN);
+  validateAllowedOrigins(allowedOrigins);
 
   const app = Fastify({
     logger: true,
