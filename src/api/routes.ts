@@ -534,16 +534,21 @@ function isSafeSearchForEmbedding(query: string): boolean {
   return !hasEmail && !hasUrl && !hasPhone && !hasStreetAddress;
 }
 
-function buildLeadEmbeddingText(lead: Pick<Lead, 'category' | 'description'>): string {
-  const description = String(lead.description || '')
+function sanitizeEmbeddingText(value: unknown): string {
+  return String(value || '')
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, ' ')
     .replace(/https?:\/\/\S+|www\.\S+/gi, ' ')
     .replace(/\+?\d[\d\s().-]{7,}\d/g, ' ')
     .replace(/\b\d{1,6}\s+[\p{L}\d .'-]{2,50}\s+(street|st|road|rd|avenue|ave|lane|ln|boulevard|blvd)\b/giu, ' ')
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
     .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 6000);
-  const parts = [lead.category ? 'Category: ' + lead.category : '', description ? 'Description: ' + description : ''].filter(Boolean);
+    .trim();
+}
+
+function buildLeadEmbeddingText(lead: Pick<Lead, 'category' | 'description'>): string {
+  const category = sanitizeEmbeddingText(lead.category);
+  const description = sanitizeEmbeddingText(lead.description).slice(0, 6000);
+  const parts = [category ? 'Category: ' + category : '', description ? 'Description: ' + description : ''].filter(Boolean);
   return parts.join('\n').slice(0, 8000);
 }
 
