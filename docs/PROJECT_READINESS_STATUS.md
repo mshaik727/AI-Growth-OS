@@ -35,6 +35,7 @@
 
 | Capability | Status | Notes |
 |---|---|---|
+| Semantic/vector search | NOT IMPLEMENTED | `sqlite-vec` is listed as a dependency, but no extension loading, embedding generation, vector table/query or hybrid RRF retrieval is present in the inspected source. No zero-cost embedding provider is verified. |
 | Provider search adapters | IMPLEMENTED | Availability and cost depend on provider configuration; no paid provider should be enabled without verified free terms and Founder approval. |
 | Protected website crawling | IMPLEMENTED | Existing DNS/IP/redirect controls are reused. |
 | Structured JSON-LD/Microdata extraction | IMPLEMENTED | Parser exists and is now called by the integrated research-task path. |
@@ -59,9 +60,10 @@
 ## 5. Remaining Phase 1 acceptance requirements
 
 - [ ] Latest CI passes on the current integration head, including all test suites and the FTS legacy migration test.
-- [ ] Inspect and resolve/accept all npm audit advisories; no unreviewed high-severity issue.
+- [x] Resolve prior npm audit findings; `npm audit` reported zero vulnerabilities on the tested integration commit. Re-run on the final branch head.
 - [ ] Add tests for API auth on non-loopback binds and verify the local-only default on the actual Windows environment.
-- [ ] Complete a full provenance model: source/fetch URL, timestamps, redirects, content hash, extraction records, validation/security outcome and traceability.
+- [ ] Extend current append-only evidence records with redirect chains, per-field evidence pointers, extraction version and security decision audit data.
+- [ ] Implement semantic/vector retrieval: load and test sqlite-vec on Windows, verify a genuinely free embedding model/provider, persist embeddings, run nearest-neighbor search and combine with FTS5 using tested RRF.
 - [ ] Improve candidate validation and robust deduplication (normalised domain, phone/email, business identity); preserve conflicts rather than silently merging uncertain entities.
 - [ ] Define review policy and confidence semantics; current review actions do not implement the previously proposed 0.5–0.8 queue filter.
 - [ ] Implement identity/roles/tenant isolation before any multi-user or network exposure.
