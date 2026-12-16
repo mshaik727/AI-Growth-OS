@@ -108,10 +108,10 @@ async function runTests(): Promise<TestResult> {
 
   await test('provider registry activates only explicitly allowlisted providers', async () => {
     const gateApp = fastify({ logger: false });
-    registerRoutes(gateApp, { ...config, APPROVED_ZERO_COST_PROVIDERS: 'openstreetmap' });
+    registerRoutes(gateApp, { ...config, GOOGLE_PLACES_API_KEY: 'test-key', APPROVED_ZERO_COST_PROVIDERS: 'google-places' });
     const response = await gateApp.inject({ method: 'GET', url: '/providers/quotas' });
     const providers = JSON.parse(response.body);
-    if (!providers.some((provider: any) => provider.name === 'openstreetmap')) {
+    if (!providers.some((provider: any) => provider.name === 'google_places')) {
       throw new Error('explicitly allowlisted provider should be registered');
     }
     await gateApp.close();
@@ -129,10 +129,24 @@ async function runTests(): Promise<TestResult> {
     }
   });
 
-  await test('OpenStreetMapProvider works without API key', async () => {
-    const provider = new OpenStreetMapProvider('');
-    const result = await provider.search('Bengaluru');
-    if (result.length === 0) throw new Error('OpenStreetMap should return results without API key');
+  await test('OpenStreetMapProvider parses results without live network access', async () => {
+    const originalFetch = global.fetch;
+    global.fetch = async () => new Response(JSON.stringify([{
+      osm_id: 123,
+      lat: '12.9716',
+      lon: '77.5946',
+      display_name: 'Bengaluru, Karnataka, India',
+      type: 'city'
+    }]), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    try {
+      const provider = new OpenStreetMapProvider('');
+      const result = await provider.search('Bengaluru');
+      if (result.length !== 1 || result[0].name !== 'Bengaluru') {
+        throw new Error('provider should parse the deterministic fixture');
+      }
+    } finally {
+      global.fetch = originalFetch;
+    }
   });
 
   await test('TavilyProvider throws when API key not configured', async () => {
