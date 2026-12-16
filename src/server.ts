@@ -30,10 +30,14 @@ function isLoopbackBindHost(host: string): boolean {
   return normalized === 'localhost' || normalized === '127.0.0.1' || normalized === '::1';
 }
 
-async function createServer() {
-  if (!isLoopbackBindHost(String(config.HOST)) && !config.API_ACCESS_TOKEN) {
+export function assertSafeBindHost(host: string, accessToken: string): void {
+  if (!isLoopbackBindHost(host) && !accessToken) {
     throw new Error('Refusing to bind the API to a non-loopback interface without API_ACCESS_TOKEN. Keep HOST=localhost for local-only use.');
   }
+}
+
+async function createServer() {
+  assertSafeBindHost(String(config.HOST), config.API_ACCESS_TOKEN);
 
   const app = Fastify({
     logger: true,
@@ -105,9 +109,11 @@ async function start() {
   });
 }
 
-start().catch(err => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+if (require.main === module) {
+  start().catch(err => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}
 
 export { createServer };
