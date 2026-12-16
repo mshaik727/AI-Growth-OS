@@ -410,6 +410,36 @@ export class LeadDatabase {
     return [...scores.entries()].sort((a, b) => b[1] - a[1]).slice(safeOffset, safeOffset + safeLimit)
       .map(([leadId]) => this.getLeadById(leadId)).filter((lead): lead is Lead => Boolean(lead));
   }
+  getLeadsMissingEmbeddings(limit: number = 64, ids?: string[]): Lead[] {
+    const safeLimit = Math.min(64, Math.max(1, Math.floor(limit)));
+    const requestedIds = Array.isArray(ids)
+      ? [...new Set(ids.filter(id => typeof id === 'string' && id.length > 0 && id.length <= 128))].slice(0, 64)
+      : [];
+    let rows: any[];
+    if (requestedIds.length > 0) {
+      const placeholders = requestedIds.map(() => '?').join(', ');
+      rows = this.db.prepare(
+        'SELECT l.id FROM leads l LEFT JOIN lead_embedding_map m ON m.lead_id = l.id ' +
+        'WHERE l.deleted_at IS NULL AND m.lead_id IS NULL AND l.id IN (' + placeholders + ') ' +
+        'ORDER BY l.created_at ASC LIMIT ' + safeLimit
+      ).all(...requestedIds);
+    } else {
+      rows = this.db.prepare(
+        'SELECT l.id FROM leads l LEFT JOIN lead_embedding_map m ON m.lead_id = l.id ' +
+        'WHERE l.deleted_at IS NULL AND m.lead_id IS NULL ORDER BY l.created_at ASC LIMIT ' + safeLimit
+      ).all();
+    }
+    return rows.map(row => this.getLeadById(String(row.id))).filter((lead): lead is Lead => Boolean(lead));
+  }
+
+  countLeadsMissingEmbeddings(): number {
+    const row = this.db.prepare(
+      'SELECT COUNT(*) AS total FROM leads l LEFT JOIN lead_embedding_map m ON m.lead_id = l.id ' +
+      'WHERE l.deleted_at IS NULL AND m.lead_id IS NULL'
+    ).get();
+    return Number(row?.total || 0);
+  }
+
   searchLeads(query: string, limit: number = 50, offset: number = 0): Lead[] {
     const searchStmt = this.db.prepare(`
       SELECT l.* FROM leads l
