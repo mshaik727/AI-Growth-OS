@@ -4,7 +4,7 @@
 **Repository:** `mshaik727/AI-Growth-OS`  
 **Working PR:** [#4 — Phase 1 foundation and safety hardening](https://github.com/mshaik727/AI-Growth-OS/pull/4)  
 **Working branch:** `fix/phase1-safety-hardening`  
-**Latest verified source commit:** `975192cc26132c37ac28873f5c862ef43623f14e`  
+**Latest verified source commit:** `36861b315f012707545f02e602d72f5bee6f33ec`  
 **Decision:** **PHASE 1 NOT ACCEPTED — PHASE 2 BLOCKED.**
 
 ## 1. Git and release safety
@@ -17,7 +17,7 @@
 
 ## 2. Latest automated verification
 
-**Latest source-head CI:** [run 49891208805](https://github.com/mshaik727/AI-Growth-OS/actions/runs/49891208805)  
+**Latest source-head CI:** [run 49893038245](https://github.com/mshaik727/AI-Growth-OS/actions/runs/49891208805)  
 **Source commit:** `975192cc26132c37ac28873f5c862ef43623f14e`  
 **Result:** **PASS — both Linux and Windows jobs completed successfully.**
 
