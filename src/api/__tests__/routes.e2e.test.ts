@@ -136,6 +136,57 @@ async function runTests(): Promise<TestResult> {
     }
   });
 
+
+  await test('Geoapify paginates large result sets and reserves credits conservatively', async () => {
+    const originalFetch = global.fetch;
+    const placeRequests: URL[] = [];
+    global.fetch = async (input: any) => {
+      const url = new URL(String(input));
+      if (url.pathname === '/v1/geocode/search') {
+        return new Response(JSON.stringify({ results: [{ place_id: 'place-bengaluru' }] }), {
+          status: 200, headers: { 'Content-Type': 'application/json' }
+        });
+      }
+      placeRequests.push(url);
+      const offset = Number(url.searchParams.get('offset') || 0);
+      const count = offset === 0 ? 500 : 100;
+      const features = Array.from({ length: count }, (_value, index) => ({
+        type: 'Feature',
+        properties: {
+          place_id: 'geo-place-' + (offset + index),
+          name: 'Dental Clinic ' + (offset + index),
+          formatted: 'Dental Clinic ' + (offset + index) + ', Bengaluru, India',
+          lat: 12.97,
+          lon: 77.59,
+          categories: ['healthcare.dentist']
+        },
+        geometry: { type: 'Point', coordinates: [77.59, 12.97] }
+      }));
+      return new Response(JSON.stringify({ features }), {
+        status: 200, headers: { 'Content-Type': 'application/json' }
+      });
+    };
+
+    try {
+      const provider = new GeoapifyProvider('test-geoapify-key');
+      const before = provider.getQuotaInfo().usedToday;
+      const results = await provider.search('dentists', { location: 'Bengaluru, India', limit: 600 });
+      if (results.length !== 600) throw new Error('should return all 600 fixture places');
+      if (placeRequests.length !== 2) throw new Error('600 results should use two paginated Places calls');
+      if (placeRequests[0].searchParams.get('limit') !== '500' || placeRequests[0].searchParams.get('offset') !== '0') {
+        throw new Error('first page must request 500 results at offset 0');
+      }
+      if (placeRequests[1].searchParams.get('limit') !== '100' || placeRequests[1].searchParams.get('offset') !== '500') {
+        throw new Error('second page must request 100 results at offset 500');
+      }
+      if (provider.getQuotaInfo().usedToday - before !== 31) {
+        throw new Error('must reserve 1 geocode credit plus 25 and 5 Places credits');
+      }
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
   await test('Geoapify rejects unsupported categories before network access', async () => {
     const originalFetch = global.fetch;
     let called = false;
