@@ -6,9 +6,8 @@ import { getDatabase } from '../db';
  *
  * The official Places API is category + spatial-filter based. A city is first
  * geocoded to a Geoapify place_id, then Places API is queried inside that
- * boundary. We deliberately cap results at 20 per request so local quota
- * accounting remains conservative and predictable (one Places credit per
- * 20 returned places, plus one geocoding request).
+ * boundary. Each Places API page is capped at 500 results; local quota accounting
+ * reserves one credit per 20 requested places, plus one geocoding credit.
  */
 export class GeoapifyProvider implements DiscoveryProvider {
   name = 'geoapify';
