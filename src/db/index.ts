@@ -604,7 +604,7 @@ export class LeadDatabase {
           END,
           updated_at = CURRENT_TIMESTAMP,
           completed_at = CASE WHEN ? IN ('completed', 'failed') THEN CURRENT_TIMESTAMP ELSE NULL END,
-          started_at = CASE WHEN ? IN ('pending', 'completed', 'failed') THEN NULL ELSE started_at END,
+          started_at = CASE WHEN ? = 'processing' THEN COALESCE(started_at, CURRENT_TIMESTAMP) WHEN ? IN ('pending', 'completed', 'failed') THEN NULL ELSE started_at END,
           lease_expires_at = CASE WHEN ? IN ('pending', 'completed', 'failed') THEN NULL ELSE lease_expires_at END
       WHERE id = ?
     `);
@@ -616,6 +616,7 @@ export class LeadDatabase {
         resultsJson,
         errorMessage || null,
         errorMessage || null,
+        status,
         status,
         status,
         status,
