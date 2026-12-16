@@ -144,6 +144,29 @@ export class LeadDatabase {
     `).all() as LeadDbRow[];
   }
 
+  setLeadVerification(
+    id: string,
+    status: 'verified' | 'rejected',
+    confidence?: number
+  ): boolean {
+    if (confidence !== undefined && (!Number.isFinite(confidence) || confidence < 0 || confidence > 1)) {
+      throw new Error('Confidence must be a number between 0 and 1');
+    }
+    const stmt = confidence === undefined
+      ? this.db.prepare(`
+          UPDATE leads SET verification_status = ?, updated_at = CURRENT_TIMESTAMP
+          WHERE id = ? AND deleted_at IS NULL
+        `)
+      : this.db.prepare(`
+          UPDATE leads SET verification_status = ?, confidence = ?, updated_at = CURRENT_TIMESTAMP
+          WHERE id = ? AND deleted_at IS NULL
+        `);
+    const result = confidence === undefined
+      ? stmt.run(status, id)
+      : stmt.run(status, confidence, id);
+    return result.changes > 0;
+  }
+
   addLead(input: LeadInput): Lead {
     const dbRow = LeadModel.toDbRow(input);
 
