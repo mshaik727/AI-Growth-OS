@@ -19,10 +19,10 @@ try {
       updated_at TEXT DEFAULT CURRENT_TIMESTAMP, deleted_at TEXT
     );
     INSERT INTO leads (id, name, category, source)
-    VALUES ('legacy-1', 'Legacy Clinic', 'dental', 'manual');
+    VALUES ('internalidtoken', 'Legacy Clinic', 'dental', 'manual');
     CREATE VIRTUAL TABLE leads_fts USING fts5(name, address, description, lead_id);
     INSERT INTO leads_fts (name, address, description, lead_id)
-    VALUES ('Legacy Clinic', '', '', 'legacy-1');
+    VALUES ('Legacy Clinic', '', '', 'internalidtoken');
   `);
   legacy.close();
 
@@ -32,7 +32,7 @@ try {
   assert.ok(columns.includes('verification_status'));
   assert.ok(columns.includes('confidence'));
 
-  const legacyRow = inspect.prepare('SELECT * FROM leads WHERE id = ?').get('legacy-1');
+  const legacyRow = inspect.prepare('SELECT * FROM leads WHERE id = ?').get('internalidtoken');
   assert.equal(legacyRow.name, 'Legacy Clinic');
   assert.equal(legacyRow.verification_status, 'pending');
   assert.equal(legacyRow.confidence, null);
@@ -43,17 +43,17 @@ try {
     "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'leads_fts'"
   ).get() as { sql: string };
   assert.match(ftsSchema.sql, /lead_id\s+UNINDEXED/i);
-  assert.equal(database.searchLeads('legacy-1').some(lead => lead.id === 'legacy-1'), false);
+  assert.equal(database.searchLeads('internalidtoken').some(lead => lead.id === 'internalidtoken'), false);
 
   // Existing rows must be searchable after the FTS backfill.
-  assert.equal(database.searchLeads('Legacy').some(lead => lead.id === 'legacy-1'), true);
+  assert.equal(database.searchLeads('Legacy').some(lead => lead.id === 'internalidtoken'), true);
 
   // FTS must follow searchable-field updates and remove soft-deleted records.
-  assert.equal(database.updateLead('legacy-1', { name: 'Renamed Clinic' }), true);
-  assert.equal(database.searchLeads('Legacy').some(lead => lead.id === 'legacy-1'), false);
-  assert.equal(database.searchLeads('Renamed').some(lead => lead.id === 'legacy-1'), true);
-  assert.equal(database.deleteLead('legacy-1'), true);
-  assert.equal(database.searchLeads('Renamed').some(lead => lead.id === 'legacy-1'), false);
+  assert.equal(database.updateLead('internalidtoken', { name: 'Renamed Clinic' }), true);
+  assert.equal(database.searchLeads('Legacy').some(lead => lead.id === 'internalidtoken'), false);
+  assert.equal(database.searchLeads('Renamed').some(lead => lead.id === 'internalidtoken'), true);
+  assert.equal(database.deleteLead('internalidtoken'), true);
+  assert.equal(database.searchLeads('Renamed').some(lead => lead.id === 'internalidtoken'), false);
 
   const newlyAdded = database.addLead({
     name: 'Atomic Search Clinic',
