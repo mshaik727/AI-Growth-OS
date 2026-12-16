@@ -31,36 +31,43 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
   const extractor = dependencies.extractor || new ContentExtractor();
   const openRouterService = dependencies.openRouterService || new OpenRouterService(config.OPENROUTER_API_KEY);
 
-  // Production defaults are registered only when a registry is not injected.
-  // Tests can provide a deterministic registry without constructing live providers.
-  // Only register keyed providers when their API keys are actually configured.
+  // Provider activation is deny-by-default. An API key alone must never enable
+  // a service because it may incur charges. Only explicitly approved provider
+  // IDs from APPROVED_ZERO_COST_PROVIDERS are eligible for registration.
   if (!dependencies.registry) {
-    // Key-free provider: OpenStreetMap always available
-    registry.register(new OpenStreetMapProvider());
+    const approvedProviders = new Set(
+      String(config.APPROVED_ZERO_COST_PROVIDERS || '')
+        .split(',')
+        .map((provider: string) => provider.trim().toLowerCase())
+        .filter(Boolean)
+    );
+    const isApproved = (provider: string) => approvedProviders.has(provider);
 
-    // Keyed providers: only register when API key is actually configured
-    if (config.GOOGLE_PLACES_API_KEY) {
+    if (isApproved('openstreetmap')) {
+      registry.register(new OpenStreetMapProvider());
+    }
+    if (isApproved('google-places') && config.GOOGLE_PLACES_API_KEY) {
       registry.register(new GooglePlacesProvider(config.GOOGLE_PLACES_API_KEY));
     }
-    if (config.GEOAPIFY_API_KEY) {
+    if (isApproved('geoapify') && config.GEOAPIFY_API_KEY) {
       registry.register(new GeoapifyProvider(config.GEOAPIFY_API_KEY));
     }
-    if (config.BRIGHT_DATA_SERP_API_KEY) {
+    if (isApproved('bright-data-serp') && config.BRIGHT_DATA_SERP_API_KEY) {
       registry.register(new BrightDataSerpProvider(config.BRIGHT_DATA_SERP_API_KEY));
     }
-    if (config.LANGSEARCH_API_KEY) {
+    if (isApproved('langsearch') && config.LANGSEARCH_API_KEY) {
       registry.register(new LangSearchProvider(config.LANGSEARCH_API_KEY));
     }
-    if (config.BRIGHT_DATA_WEB_SCRAPER_API_KEY) {
+    if (isApproved('bright-data-web-scraper') && config.BRIGHT_DATA_WEB_SCRAPER_API_KEY) {
       registry.register(new BrightDataWebScraperProvider(config.BRIGHT_DATA_WEB_SCRAPER_API_KEY));
     }
-    if (config.LOCATIONIQ_API_KEY) {
+    if (isApproved('locationiq') && config.LOCATIONIQ_API_KEY) {
       registry.register(new LocationIqProvider(config.LOCATIONIQ_API_KEY));
     }
-    if (config.TAVILY_API_KEY) {
+    if (isApproved('tavily') && config.TAVILY_API_KEY) {
       registry.register(new TavilyProvider(config.TAVILY_API_KEY));
     }
-    if (config.SERPAPI_API_KEY) {
+    if (isApproved('serpapi') && config.SERPAPI_API_KEY) {
       registry.register(new SerpApiProvider(config.SERPAPI_API_KEY));
     }
   }
