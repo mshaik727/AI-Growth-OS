@@ -246,7 +246,7 @@ async function runTests(): Promise<TestResult> {
           phone: '+91 9876543210',
           website: 'https://private.example.test',
           address: '123 Main Street, Bengaluru',
-          category: 'dentist',
+          category: 'dentist owner@example.test',
           description: 'Family dental care. Contact owner@example.test or +91 9876543210. Visit https://private.example.test at 123 Main Street.'
         }
       });
