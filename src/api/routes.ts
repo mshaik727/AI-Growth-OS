@@ -1,5 +1,5 @@
 import { FastifyInstance, FastifyRequest } from 'fastify';
-import { getDatabase, LeadDatabase, LeadEvidenceInput } from '../db';
+import { getDatabase, LeadDatabase, type LeadEvidenceInput } from '../db';
 import { ProviderRegistry, DiscoveryResult } from '../providers';
 import { GooglePlacesProvider } from '../providers/GooglePlacesProvider';
 import { GeoapifyProvider } from '../providers/GeoapifyProvider';
