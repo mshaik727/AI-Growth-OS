@@ -33,6 +33,8 @@ export class LeadDatabase {
       mkdirSync(dirname(resolve(dbPath)), { recursive: true });
     }
     this.db = require('better-sqlite3')(dbPath);
+    // Load sqlite-vec on the same connection used by the application database.
+    require('sqlite-vec').load(this.db);
     this.initialize();
   }
 
@@ -60,6 +62,24 @@ export class LeadDatabase {
 
       CREATE VIRTUAL TABLE IF NOT EXISTS leads_fts USING fts5(
         name, address, description, lead_id UNINDEXED
+      );
+
+      -- One fixed 1024-dimensional index; incompatible model vectors cannot be mixed.
+      CREATE VIRTUAL TABLE IF NOT EXISTS lead_vectors USING vec0(
+        embedding float[1024],
+        +lead_id text
+      );
+      CREATE TABLE IF NOT EXISTS lead_embedding_map (
+        lead_id TEXT PRIMARY KEY,
+        vector_rowid INTEGER NOT NULL,
+        model_id TEXT NOT NULL,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE TABLE IF NOT EXISTS embedding_index_meta (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        model_id TEXT NOT NULL,
+        dimensions INTEGER NOT NULL,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
       );
 
       CREATE TABLE IF NOT EXISTS research_tasks (
@@ -332,6 +352,63 @@ export class LeadDatabase {
     }));
   }
 
+  private normalizeEmbedding(vector: number[]): number[] {
+    if (!Array.isArray(vector) || vector.length !== 1024 || vector.some(value => typeof value !== 'number' || !Number.isFinite(value))) {
+      throw new Error('Embedding must contain exactly 1024 finite numeric values');
+    }
+    const magnitude = Math.sqrt(vector.reduce((sum, value) => sum + value * value, 0));
+    if (!Number.isFinite(magnitude) || magnitude === 0) throw new Error('Embedding vector must have a non-zero magnitude');
+    return vector.map(value => value / magnitude);
+  }
+
+  storeLeadEmbedding(leadId: string, vector: number[], modelId: string): void {
+    if (!this.getLeadById(leadId)) throw new Error('Cannot embed a lead that does not exist');
+    if (!modelId.trim()) throw new Error('Embedding model ID is required');
+    const normalized = this.normalizeEmbedding(vector);
+    const bytes = Buffer.from(Float32Array.from(normalized).buffer);
+    const persist = this.db.transaction(() => {
+      const meta = this.db.prepare('SELECT model_id, dimensions FROM embedding_index_meta WHERE id = 1').get();
+      if (meta && (meta.model_id !== modelId || Number(meta.dimensions) !== 1024)) {
+        throw new Error('Embedding model mismatch: rebuild the vector index before changing models');
+      }
+      if (!meta) this.db.prepare('INSERT INTO embedding_index_meta (id, model_id, dimensions) VALUES (1, ?, 1024)').run(modelId);
+      this.deleteLeadEmbedding(leadId);
+      const inserted = this.db.prepare('INSERT INTO lead_vectors (embedding, lead_id) VALUES (?, ?)').run(bytes, leadId);
+      this.db.prepare('INSERT INTO lead_embedding_map (lead_id, vector_rowid, model_id) VALUES (?, ?, ?)').run(leadId, Number(inserted.lastInsertRowid), modelId);
+    });
+    persist();
+  }
+
+  deleteLeadEmbedding(leadId: string): void {
+    const mapping = this.db.prepare('SELECT vector_rowid FROM lead_embedding_map WHERE lead_id = ?').get(leadId);
+    if (!mapping) return;
+    this.db.prepare('DELETE FROM lead_vectors WHERE rowid = ?').run(mapping.vector_rowid);
+    this.db.prepare('DELETE FROM lead_embedding_map WHERE lead_id = ?').run(leadId);
+  }
+
+  searchLeadVectors(vector: number[], modelId: string, limit: number = 50): Array<{ leadId: string; distance: number }> {
+    const meta = this.db.prepare('SELECT model_id, dimensions FROM embedding_index_meta WHERE id = 1').get();
+    if (!meta) return [];
+    if (meta.model_id !== modelId || Number(meta.dimensions) !== 1024) throw new Error('Query embedding model does not match the stored vector index');
+    const normalized = this.normalizeEmbedding(vector);
+    const bytes = Buffer.from(Float32Array.from(normalized).buffer);
+    const safeLimit = Math.min(100, Math.max(1, Math.floor(limit)));
+    const rows = this.db.prepare('SELECT lead_id, distance FROM lead_vectors WHERE embedding MATCH ? ORDER BY distance LIMIT ' + safeLimit).all(bytes);
+    return rows.map((row: any) => ({ leadId: String(row.lead_id), distance: Number(row.distance) }));
+  }
+
+  searchLeadsHybrid(query: string, queryVector: number[], modelId: string, limit: number = 50): Lead[] {
+    const safeLimit = Math.min(100, Math.max(1, Math.floor(limit)));
+    let lexical: Lead[] = [];
+    try { lexical = this.searchLeads(query, safeLimit * 3, 0); } catch { /* Invalid FTS syntax must not block semantic search. */ }
+    const semantic = this.searchLeadVectors(queryVector, modelId, safeLimit * 3);
+    const scores = new Map<string, number>();
+    const rrfConstant = 60;
+    lexical.forEach((lead, index) => scores.set(lead.id, (scores.get(lead.id) || 0) + 1 / (rrfConstant + index + 1)));
+    semantic.forEach((item, index) => scores.set(item.leadId, (scores.get(item.leadId) || 0) + 1 / (rrfConstant + index + 1)));
+    return [...scores.entries()].sort((a, b) => b[1] - a[1]).slice(0, safeLimit)
+      .map(([leadId]) => this.getLeadById(leadId)).filter((lead): lead is Lead => Boolean(lead));
+  }
   searchLeads(query: string, limit: number = 50, offset: number = 0): Lead[] {
     const searchStmt = this.db.prepare(`
       SELECT l.* FROM leads l
@@ -360,7 +437,7 @@ export class LeadDatabase {
   }
 
   getLeadById(id: string): Lead | undefined {
-    const stmt = this.db.prepare('SELECT * FROM leads WHERE id = ?');
+    const stmt = this.db.prepare('SELECT * FROM leads WHERE id = ? AND deleted_at IS NULL');
     const row = stmt.get(id);
     if (!row) return undefined;
     return LeadModel.fromDbRow(row as LeadDbRow);
@@ -399,6 +476,7 @@ export class LeadDatabase {
             VALUES (?, ?, ?, ?)
           `).run(row.name, row.address ?? '', row.description ?? '', row.id);
         }
+        this.deleteLeadEmbedding(id);
         return true;
       });
 
@@ -416,6 +494,7 @@ export class LeadDatabase {
         const info = stmt.run(id);
         if (info.changes <= 0) return false;
         this.db.prepare('DELETE FROM leads_fts WHERE lead_id = ?').run(id);
+        this.deleteLeadEmbedding(id);
         return true;
       });
       return deleteLeadTransaction();
@@ -504,14 +583,15 @@ export class LeadDatabase {
     return stmt.all(limit);
   }
 
-  incrementProviderUsage(provider: string, endpoint: string, date?: string): void {
+  incrementProviderUsage(provider: string, endpoint: string, date?: string, amount: number = 1): void {
     const dateStr = date || new Date().toISOString().split('T')[0];
+    const safeAmount = Math.max(1, Math.floor(amount));
     const stmt = this.db.prepare(`
       INSERT INTO provider_usage (provider, endpoint, count, date)
-      VALUES (?, ?, 1, ?)
-      ON CONFLICT(provider, endpoint, date) DO UPDATE SET count = count + 1
+      VALUES (?, ?, ?, ?)
+      ON CONFLICT(provider, endpoint, date) DO UPDATE SET count = count + excluded.count
     `);
-    stmt.run(provider, endpoint, dateStr);
+    stmt.run(provider, endpoint, safeAmount, dateStr);
   }
 
   getProviderUsage(provider: string, date?: string): number {
