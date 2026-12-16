@@ -73,7 +73,7 @@ async function runTests(): Promise<TestResult> {
   const testDb = setTestDatabase(testDbPath);
   const db = testDb;
 
-  const app = fastify({ logger: false });
+  const app = fastify({ logger: false, ajv: { customOptions: { removeAdditional: false } } });
 
   const config = {
     GOOGLE_PLACES_API_KEY: '',
@@ -251,7 +251,7 @@ async function runTests(): Promise<TestResult> {
   });
 
   await test('opt-in semantic search sends only minimized public lead text to Cloudflare', async () => {
-    const embeddingApp = fastify({ logger: false });
+    const embeddingApp = fastify({ logger: false, ajv: { customOptions: { removeAdditional: false } } });
     const originalFetch = global.fetch;
     const outboundTexts: string[][] = [];
     global.fetch = async (_input: any, init?: RequestInit) => {
