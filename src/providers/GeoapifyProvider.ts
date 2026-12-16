@@ -1,10 +1,20 @@
 import { DiscoveryProvider, DiscoveryResult, SearchOptions, ProviderQuotaInfo } from './index';
 import { getDatabase } from '../db';
 
+/**
+ * Geoapify Places adapter.
+ *
+ * The official Places API is category + spatial-filter based. A city is first
+ * geocoded to a Geoapify place_id, then Places API is queried inside that
+ * boundary. We deliberately cap results at 20 per request so local quota
+ * accounting remains conservative and predictable (one Places credit per
+ * 20 returned places, plus one geocoding request).
+ */
 export class GeoapifyProvider implements DiscoveryProvider {
   name = 'geoapify';
   private apiKey: string;
-  private baseUrl = 'https://api.geoapify.com/v2';
+  private baseUrl = 'https://api.geoapify.com';
+  private readonly dailyLimit = 3000;
   private quota: ProviderQuotaInfo = {
     dailyLimit: 3000,
     usedToday: 0,
@@ -19,94 +29,140 @@ export class GeoapifyProvider implements DiscoveryProvider {
 
   async search(query: string, options: SearchOptions = {}): Promise<DiscoveryResult[]> {
     if (!this.apiKey) {
-      throw new Error(`Geoapify API key not configured`);
+      throw new Error('Geoapify API key not configured');
     }
-
+    if (!options.location?.trim()) {
+      throw new Error('Geoapify Places search requires a location');
+    }
     if (!this.isAvailable()) {
-      throw new Error(`Geoapify API quota exceeded`);
+      throw new Error('Geoapify local request budget exhausted');
     }
 
-    const url = new URL(`${this.baseUrl}/search`);
-    url.searchParams.set('text', query);
-    url.searchParams.set('apiKey', this.apiKey);
+    const category = this.resolveCategory(query, options.category);
+    const geocodeUrl = new URL(`${this.baseUrl}/v1/geocode/search`);
+    geocodeUrl.searchParams.set('text', options.location.trim());
+    geocodeUrl.searchParams.set('format', 'json');
+    geocodeUrl.searchParams.set('limit', '1');
+    geocodeUrl.searchParams.set('apiKey', this.apiKey);
+    if (options.language) geocodeUrl.searchParams.set('lang', options.language);
 
-    if (options.location) {
-      url.searchParams.set('location', options.location);
+    // Reserve a local request unit before contacting the provider. The
+    // provider's dashboard remains the authoritative quota source.
+    this.incrementUsage('geocoding');
+    const geocodeResponse = await fetch(geocodeUrl.toString());
+    if (!geocodeResponse.ok) {
+      throw new Error(`Geoapify geocoding error: HTTP ${geocodeResponse.status}`);
+    }
+    const geocodeData = await geocodeResponse.json() as any;
+    const place = Array.isArray(geocodeData.results) ? geocodeData.results[0] : undefined;
+    if (!place?.place_id) {
+      throw new Error('Geoapify could not resolve the requested search location');
     }
 
-    if (options.radius) {
-      url.searchParams.set('radius', options.radius.toString());
+    if (this.quota.remaining <= 0) {
+      throw new Error('Geoapify local request budget exhausted before Places lookup');
     }
 
-    if (options.category) {
-      url.searchParams.set('category', options.category);
+    const placesUrl = new URL(`${this.baseUrl}/v2/places`);
+    placesUrl.searchParams.set('categories', category);
+    placesUrl.searchParams.set('filter', `place:${place.place_id}`);
+    // Geoapify charges one Places credit per 20 returned places. Keep this
+    // adapter at 20 per request until multi-page credit accounting is tested.
+    placesUrl.searchParams.set('limit', String(Math.min(20, Math.max(1, Math.floor(options.limit || 20)))));
+    placesUrl.searchParams.set('apiKey', this.apiKey);
+    if (options.language) placesUrl.searchParams.set('lang', options.language);
+
+    this.incrementUsage('places');
+    const placesResponse = await fetch(placesUrl.toString());
+    if (!placesResponse.ok) {
+      throw new Error(`Geoapify Places API error: HTTP ${placesResponse.status}`);
     }
-
-    url.searchParams.set('limit', (options.limit || 20).toString());
-
-    const response = await fetch(url.toString());
-
-    if (!response.ok) {
-      throw new Error(`Geoapify API error: ${response.statusText}`);
-    }
-
-    const data = (await response.json()) as any;
-    this.incrementUsage();
-
-    return this.parseResults(data.features || [], options);
+    const placesData = await placesResponse.json() as any;
+    return this.parseResults(Array.isArray(placesData.features) ? placesData.features : [], category);
   }
 
-  private parseResults(features: any[], options: SearchOptions): DiscoveryResult[] {
-    return (features || []).map((feature, index) => {
-      const props = feature.properties || {};
-      const coords = feature.geometry?.coordinates || [];
+  private resolveCategory(query: string, requestedCategory?: string): string {
+    const value = `${requestedCategory || ''} ${query || ''}`.toLowerCase().replace(/[_-]+/g, ' ');
+    const mappings: Array<[RegExp, string]> = [
+      [/\\b(dentist|dentists|dental|dental clinic|dental clinics)\\b/, 'healthcare.dentist'],
+      [/\\b(pharmacy|pharmacies|chemist|chemists)\\b/, 'healthcare.pharmacy'],
+      [/\\b(hospital|hospitals)\\b/, 'healthcare.hospital'],
+      [/\\b(clinic|clinics|medical clinic|medical clinics)\\b/, 'healthcare.clinic_or_praxis'],
+      [/\\b(doctor|doctors|physician|physicians)\\b/, 'healthcare.clinic_or_praxis'],
+      [/\\b(restaurant|restaurants)\\b/, 'catering.restaurant'],
+      [/\\b(cafe|cafes|coffee shop|coffee shops)\\b/, 'catering.cafe'],
+      [/\\b(hotel|hotels)\\b/, 'accommodation.hotel'],
+      [/\\b(school|schools)\\b/, 'education.school'],
+      [/\\b(accountant|accountants|accounting firm|accounting firms)\\b/, 'office.accountant'],
+      [/\\b(lawyer|lawyers|law firm|law firms|attorney|attorneys)\\b/, 'office.lawyer'],
+      [/\\b(real estate agent|real estate agents|realtor|realtors)\\b/, 'office.estate_agent'],
+      [/\\b(salon|beauty salon|hair salon|hair salons)\\b/, 'service.beauty.hairdresser'],
+      [/\\b(veterinary|vet|vets|veterinarian|veterinarians)\\b/, 'pet.veterinary'],
+      [/\\b(auto repair|car repair|mechanic|mechanics)\\b/, 'service.vehicle.repair']
+    ];
+    for (const [pattern, category] of mappings) {
+      if (pattern.test(value)) return category;
+    }
+
+    const explicit = requestedCategory?.trim().toLowerCase();
+    if (explicit && /^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)*$/.test(explicit)) {
+      return explicit;
+    }
+    throw new Error('Unsupported Geoapify business category. Provide a supported category such as dentist, clinic, restaurant or hotel.');
+  }
+
+  private parseResults(features: any[], category: string): DiscoveryResult[] {
+    return features.map((feature, index) => {
+      const props = feature?.properties || {};
+      const coords = feature?.geometry?.coordinates || [];
+      const latitude = typeof props.lat === 'number' ? props.lat : coords[1];
+      const longitude = typeof props.lon === 'number' ? props.lon : coords[0];
+      const categories = Array.isArray(props.categories) ? props.categories : [];
 
       return {
-        id: `geoapify-${props.feature_id || index}`,
-        name: props.name || props.title || '',
+        id: `geoapify-${props.place_id || props.datasource?.raw?.osm_id || index}`,
+        name: props.name || props.address_line1 || props.formatted || '',
         email: props.email || props.contact?.email,
         phone: props.phone || props.contact?.phone,
         website: props.website || props.url,
-        address: props.formatted || props.formatted_street,
-        latitude: coords.length > 1 ? coords[1] || 0 : (props.lat || 0),
-        longitude: coords.length > 0 ? coords[0] || 0 : (props.lng || 0),
-        category: options.category || props.category?.name || 'place',
+        address: props.formatted || [props.address_line1, props.address_line2].filter(Boolean).join(', '),
+        latitude: typeof latitude === 'number' ? latitude : undefined,
+        longitude: typeof longitude === 'number' ? longitude : undefined,
+        category: categories[0] || category,
         description: props.description,
         source: this.name,
         metadata: {
           datasource: props.datasource,
-          updated: props.updated,
-          timezone: props.timezone,
-          place_id: props.place_id
+          attribution: props.datasource?.attribution,
+          license: props.datasource?.license,
+          categories,
+          place_id: props.place_id,
+          rank: props.rank
         }
       };
-    });
+    }).filter(result => result.name.trim().length > 0);
   }
 
   getQuotaInfo(): ProviderQuotaInfo {
-    return { ...this.quota };
+    return { ...this.quota, resetsAt: new Date(this.quota.resetsAt) };
   }
 
-  incrementUsage(): void {
+  incrementUsage(endpoint = 'search'): void {
     this.quota.usedToday++;
-    this.quota.remaining--;
-    this.saveQuota();
-    getDatabase().incrementProviderUsage(this.name, 'search');
+    this.quota.remaining = Math.max(0, this.dailyLimit - this.quota.usedToday);
+    getDatabase().incrementProviderUsage(this.name, endpoint);
   }
 
   private loadQuota(): void {
     const today = new Date().toISOString().split('T')[0];
     const usage = getDatabase().getProviderUsage(this.name, today);
     this.quota.usedToday = usage;
-    this.quota.remaining = this.quota.dailyLimit - usage;
+    this.quota.remaining = Math.max(0, this.dailyLimit - usage);
     this.quota.resetsAt = new Date(new Date().setHours(24, 0, 0, 0));
   }
 
-  private saveQuota(): void {
-    // Quota persisted via database
-  }
-
   isAvailable(): boolean {
-    return this.quota.remaining > 0;
+    // Each search needs one geocoding request and one Places request.
+    return Boolean(this.apiKey) && this.quota.remaining >= 2;
   }
 }
