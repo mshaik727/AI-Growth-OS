@@ -131,6 +131,8 @@ export interface LeadDbRow {
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
+  verification_status: 'pending' | 'verified' | 'rejected';
+  confidence: number | null;
 }
 
 export class MetadataValidationError extends Error {
@@ -366,6 +368,8 @@ export class LeadModel {
       created_at: now,
       updated_at: now,
       deleted_at: null,
+      verification_status: 'pending',
+      confidence: null,
     };
   }
 }
