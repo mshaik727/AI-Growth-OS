@@ -1,51 +1,33 @@
 # Documentation Status
 
-**Status:** RECONSTRUCTED  
-**Date:** 2026-12-15  
-**Phase:** Phase 2 - Documentation Reconstruction
+**Status:** PARTIALLY CURRENT — INDEPENDENT VERIFICATION REQUIRED  
+**Last reviewed:** 2026-12-16  
+**Phase:** Phase 1 — Search & Research (not accepted as complete)
 
-## Overview
+## Important correction
 
-The documentation files in this directory were reconstructed from source code analysis as the original versions were not recoverable. This reconstruction is based on:
+This file previously stated that all documentation, integration tests and security implementations had been verified. That statement is no longer valid as a current repository-wide conclusion. The latest CI run must pass, and several documents still contain design-only or stale implementation descriptions.
 
-- Source TypeScript implementation in `src/services/`
-- Test files and integration documentation
-- Configuration in `package.json`
-- Architecture patterns in the codebase
+The evidence-based current assessment is maintained in [PROJECT_READINESS_STATUS.md](PROJECT_READINESS_STATUS.md). That report supersedes earlier broad readiness claims.
 
-## Reconstructed Documentation Files
+## Documentation inventory
 
-| File | Status | Description |
-|------|--------|-------------|
-| README.md | ✅ Complete | Main documentation index |
-| DOCUMENTATION_STATUS.md | ✅ Complete | This file |
-| ssrf-protection.md | ⚠️ Redirect | Redirects to canonical `docs/security/ssrf-protection.md` |
-| integrations/openrouter-integration.md | ✅ Complete | OpenRouter API integration details |
-| architecture/openrouter-integration-architecture.md | ✅ Complete | Architecture for OpenRouter integration |
-| architecture/system-architecture.md | ✅ Complete | Overall system architecture |
-| architecture/ai-orchestration.md | ✅ Complete | AI model orchestration flow |
-| ai-models/model-roles.md | ✅ Complete | Qwen and Gemma model role definitions |
-| research/research-workflow.md | ✅ Complete | Lead discovery process |
-| research/lead-discovery.md | ✅ Complete | Lead extraction methodology |
-| research/source-provenance.md | ✅ Complete | Data source tracking |
-| security/ssrf-protection.md | ✅ Complete | DNS rebinding and SSRF protection (canonical) |
-| security/security-review.md | ✅ Complete | Security audit findings |
-| testing/testing-strategy.md | ✅ Complete | Test suite organization |
-| testing/openrouter-integration-tests.md | ✅ Complete | OpenRouter test evidence (37 tests) |
-| operations/configuration.md | ✅ Complete | Configuration management |
-| decisions/architecture-decisions.md | ✅ Complete | Key architectural decisions |
+| Area | Current status |
+|---|---|
+| Architecture and orchestration | Present; must be checked against the final integrated branch |
+| AI model roles | Model IDs have current official free-model references; availability and quotas can change |
+| Research workflow | Partially implemented; the full crawl-to-lead pipeline is not integrated |
+| Lead discovery | Partially stale; structured parsing and DB review queue exist, but lead mapping and review API are incomplete |
+| Source provenance | Design specification; full persistent provenance model is not implemented |
+| SSRF/security | SSRF controls exist; API authentication, authorization and tenant isolation are not demonstrated |
+| Testing | Tests exist; latest GitHub Actions verification has not yet passed |
+| Operations/configuration | Present; must be updated after final environment and provider decisions |
 
-## Verification
+## Required documentation rules
 
-All documentation has been verified against:
-
-1. ✅ TypeScript compilation passes (`npm run typecheck`)
-2. ✅ Integration tests pass (`npm run test`)
-3. ✅ Security implementations validated (connection-time DNS validation)
-4. ✅ Database preservation verified (leads.db unchanged)
-
-## Limitations
-
-- Some implementation details may have evolved since original documentation was written
-- Configuration examples are based on current `.env` patterns
-- API endpoints reflect current implementation state
+- Label each capability **IMPLEMENTED**, **PARTIAL**, **PLANNED**, or **NOT IMPLEMENTED**.
+- A design document is not evidence that a feature exists.
+- A typecheck is not a test-suite pass.
+- A local test report is not a GitHub Actions result.
+- A database constant is not proof of a provider's current quota or free availability.
+- Update this file only after verifying the source branch and test evidence.
