@@ -397,7 +397,7 @@ export class LeadDatabase {
     return rows.map((row: any) => ({ leadId: String(row.lead_id), distance: Number(row.distance) }));
   }
 
-  searchLeadsHybrid(query: string, queryVector: number[], modelId: string, limit: number = 50): Lead[] {
+  searchLeadsHybrid(query: string, queryVector: number[], modelId: string, limit: number = 50, offset: number = 0): Lead[] {
     const safeLimit = Math.min(100, Math.max(1, Math.floor(limit)));
     let lexical: Lead[] = [];
     try { lexical = this.searchLeads(query, safeLimit * 3, 0); } catch { /* Invalid FTS syntax must not block semantic search. */ }
@@ -406,7 +406,8 @@ export class LeadDatabase {
     const rrfConstant = 60;
     lexical.forEach((lead, index) => scores.set(lead.id, (scores.get(lead.id) || 0) + 1 / (rrfConstant + index + 1)));
     semantic.forEach((item, index) => scores.set(item.leadId, (scores.get(item.leadId) || 0) + 1 / (rrfConstant + index + 1)));
-    return [...scores.entries()].sort((a, b) => b[1] - a[1]).slice(0, safeLimit)
+    const safeOffset = Math.max(0, Math.floor(offset));
+    return [...scores.entries()].sort((a, b) => b[1] - a[1]).slice(safeOffset, safeOffset + safeLimit)
       .map(([leadId]) => this.getLeadById(leadId)).filter((lead): lead is Lead => Boolean(lead));
   }
   searchLeads(query: string, limit: number = 50, offset: number = 0): Lead[] {
