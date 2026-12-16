@@ -56,11 +56,8 @@ export class CloudflareEmbeddingService {
     const characters = texts.reduce((total, text) => total + text.length, 0);
     const today = new Date().toISOString().slice(0, 10);
     const providerId = 'cloudflare-workers-ai-bge-m3';
-    const used = getDatabase().getProviderUsage(providerId, today);
-    if (used + characters > this.dailyCharacterBudget) {
-      throw new Error('Cloudflare embedding application budget exhausted; no paid fallback is configured');
-    }
-    getDatabase().incrementProviderUsage(providerId, 'input-characters', today, characters);
+    const reserved = getDatabase().reserveProviderUsageBudget(providerId, 'input-characters', today, characters, this.dailyCharacterBudget);
+    if (!reserved) throw new Error('Cloudflare embedding application budget exhausted; no paid fallback is configured');
 
     const endpoint = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(this.accountId)}/ai/run/${CLOUDFLARE_BGE_M3_MODEL_ID}`;
     const response = await fetch(endpoint, {
