@@ -22,10 +22,9 @@ AI Growth OS is an AI Search & Research Engine. This documentation describes the
 2. Install dependencies with `npm ci`.
 3. Create a local `.env` from `.env.example` and supply only credentials for services you have explicitly approved.
 4. Run `npm run typecheck`.
-5. Install the Playwright Chromium browser required by crawler integration tests.
-6. Run `npm test`.
+5. Run `npm test`.
 
-The test suite requires local runtime prerequisites. A successful typecheck alone does not mean all tests or the production application have passed.
+The current crawler tests use bounded local HTTP fixtures and do not require a Playwright browser. The Playwright dependency remains in the repository, but it is not used to crawl untrusted pages. The test suite requires local runtime prerequisites; a successful typecheck alone does not mean all tests or the production application have passed.
 
 ## Important status
 
