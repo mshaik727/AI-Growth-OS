@@ -5,7 +5,7 @@ const extractor = new ContentExtractor();
 const structured = (html: string) => extractor.extract(html).structuredData;
 
 function testMicrodataNestedScopesStaySeparate(): void {
-  const items = structured(\`
+  const items = structured(`
     <div itemscope itemtype="https://schema.org/Organization">
       <span itemprop="name">ABC Dental</span>
       <div itemprop="employee" itemscope itemtype="https://schema.org/Person">
@@ -13,7 +13,7 @@ function testMicrodataNestedScopesStaySeparate(): void {
         <span itemprop="jobTitle">Dentist</span>
       </div>
     </div>
-  \`);
+  `);
   const organization = items.find(item => item.type.endsWith('Organization'));
   const person = items.find(item => item.type.endsWith('Person'));
   assert.ok(organization);
@@ -27,7 +27,7 @@ function testMicrodataNestedScopesStaySeparate(): void {
 }
 
 function testMicrodataRepeatedAndMultipleProperties(): void {
-  const items = structured(\`
+  const items = structured(`
     <div itemscope itemtype="https://schema.org/Organization">
       <span itemprop="name alternateName">ABC Dental</span>
       <span itemprop="employee">One</span><span itemprop="employee">Two</span>
@@ -37,7 +37,7 @@ function testMicrodataRepeatedAndMultipleProperties(): void {
       <img itemprop="image" src="https://example.test/logo.png">
       <input itemprop="telephone" value="12345">
     </div>
-  \`);
+  `);
   const organization = items.find(item => item.type.endsWith('Organization'));
   assert.ok(organization);
   assert.equal(organization.properties.name, 'ABC Dental');
@@ -51,7 +51,7 @@ function testMicrodataRepeatedAndMultipleProperties(): void {
 }
 
 function testJsonLdArraysGraphMultipleTypesAndNestedValues(): void {
-  const items = structured(\`
+  const items = structured(`
     <script type="application/ld+json">
       {"@context":"https://schema.org","@graph":[{
         "@type":["Organization","LocalBusiness"],"@id":"https://example.test/#org",
@@ -59,7 +59,7 @@ function testJsonLdArraysGraphMultipleTypesAndNestedValues(): void {
         "sameAs":["https://social.test/a","https://social.test/b"]
       }]}
     </script>
-  \`);
+  `);
   assert.equal(items.filter(item => item.type === 'Organization').length, 1);
   assert.equal(items.filter(item => item.type === 'LocalBusiness').length, 1);
   assert.equal(items.filter(item => item.type === 'Person').length, 1);
@@ -78,13 +78,17 @@ function testJsonLdDeduplicatesIdsAcrossScripts(): void {
     <script type="application/ld+json">{"@type":"Organization","@id":"https://example.test/#org","name":"ABC duplicate"}</script>
   `);
   assert.equal(items.filter(item => item.type === 'Organization').length, 1);
+  const organization = items.find(item => item.type === 'Organization');
+  assert.ok(organization);
+  assert.deepEqual(organization.properties.name, ['ABC', 'ABC duplicate']);
+  assert.ok(organization.extractionErrors?.some(error => error.includes('Conflicting values')));
 }
 
 function testMalformedJsonLdDoesNotAbortExtraction(): void {
-  const items = structured(\`
+  const items = structured(`
     <script type="application/ld+json">{ invalid json }</script>
     <script type="application/ld+json">{"@type":"Organization","name":"Valid"}</script>
-  \`);
+  `);
   assert.ok(items.some(item => item.type === 'InvalidJSONLD' && item.extractionErrors?.length));
   assert.ok(items.some(item => item.type === 'Organization' && item.properties.name === 'Valid'));
 }
