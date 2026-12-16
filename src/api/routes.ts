@@ -502,7 +502,7 @@ async function processResearchTask(
         } as Record<string, unknown>,
       };
 
-      db.addLeadWithEvidence(leadInput, buildLeadEvidence(id, source, result.metadata));
+      db.addLeadWithEvidence(leadInput, buildLeadEvidence(id, result.source ?? source, result.metadata));
     }
 
     // Step 5: Update task with completion status and auditable evidence summaries.
