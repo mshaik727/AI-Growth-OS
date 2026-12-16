@@ -113,6 +113,10 @@ async function dnsValidatedHttp<T>(
   if (urlObj.protocol !== 'http:' && urlObj.protocol !== 'https:') {
     throw new Error('Only HTTP and HTTPS URLs are supported');
   }
+  if (urlObj.username || urlObj.password) throw new Error('URLs containing embedded credentials are not allowed');
+  if (!options.allowLocalHost && urlObj.port && !['80', '443'].includes(urlObj.port)) {
+    throw new Error('Only standard HTTP and HTTPS ports are allowed');
+  }
 
   const hostname = urlObj.hostname.replace(/^\\[|\\]$/g, '');
   const addresses = await resolveAllAddresses(hostname);
@@ -241,6 +245,34 @@ export class CrawlerService {
       maxResponseSize: Math.max(1024, Math.min(config.maxResponseSize || 2 * 1024 * 1024, 10 * 1024 * 1024))
     };
     this.pinnedIpMap = new Map<string, string>();
+  }
+
+  /**
+   * Validate the URL and resolve/pin its destination before any network request.
+   * Credentials and nonstandard public ports are rejected to prevent credential
+   * leakage and turning the crawler into a general-purpose port scanner.
+   */
+  async validateAndResolveUrl(url: string, baseUrl?: string): Promise<string | null> {
+    let absoluteUrl: string;
+    try {
+      absoluteUrl = baseUrl ? new URL(url, baseUrl).toString() : new URL(url).toString();
+    } catch {
+      return null;
+    }
+
+    let parsed: URL;
+    try {
+      parsed = new URL(absoluteUrl);
+    } catch {
+      return null;
+    }
+
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (parsed.username || parsed.password) return null;
+    if (!this.config.allowLocalHost && parsed.port && !['80', '443'].includes(parsed.port)) return null;
+
+    const addresses = await validateDnsResolution(parsed.hostname, this.config.allowLocalHost, this.pinnedIpMap);
+    return addresses === null ? null : absoluteUrl;
   }
 
   private resolveUrl(href: string, baseUrl: string): string {
