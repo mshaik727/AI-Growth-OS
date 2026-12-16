@@ -39,7 +39,7 @@ export class LeadDatabase {
       );
 
       CREATE VIRTUAL TABLE IF NOT EXISTS leads_fts USING fts5(
-        name, address, description, lead_id
+        name, address, description, lead_id UNINDEXED
       );
 
       CREATE TABLE IF NOT EXISTS research_tasks (
@@ -107,6 +107,36 @@ export class LeadDatabase {
       CREATE INDEX IF NOT EXISTS idx_quota_reservations_model ON quota_reservations(model_name);
     `);
     this.migrateLeadVerificationColumns();
+    this.migrateFtsIndexSchema();
+  }
+
+  /**
+   * lead_id is a join key, not searchable content. Older schema versions
+   * indexed it, which could make an ID token match a search query even after
+   * the lead's name/address/description changed. Rebuild only the derived FTS
+   * index from canonical lead rows; the leads table is never modified here.
+   */
+  private migrateFtsIndexSchema(): void {
+    const schema = this.db.prepare(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'leads_fts'"
+    ).get() as { sql?: string } | undefined;
+    if (schema?.sql && /lead_id\s+UNINDEXED/i.test(schema.sql)) return;
+
+    const migrate = this.db.transaction(() => {
+      this.db.exec('DROP TABLE IF EXISTS leads_fts');
+      this.db.exec(`
+        CREATE VIRTUAL TABLE leads_fts USING fts5(
+          name, address, description, lead_id UNINDEXED
+        );
+      `);
+      this.db.exec(`
+        INSERT INTO leads_fts (name, address, description, lead_id)
+        SELECT name, COALESCE(address, ''), COALESCE(description, ''), id
+        FROM leads
+        WHERE deleted_at IS NULL;
+      `);
+    });
+    migrate();
   }
 
   private migrateLeadVerificationColumns(): void {
