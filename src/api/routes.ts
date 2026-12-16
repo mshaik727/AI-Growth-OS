@@ -478,7 +478,8 @@ async function processResearchTask(
     // Step 4: Persist normalized provider and structured-data candidates.
     // LeadModel/database validation remains the final gate; all new records enter
     // the manual-review queue as pending rather than being marked verified by AI.
-    for (const result of normalizedCandidates) {
+    const leadsToEmbed: Lead[] = [];
+  for (const result of normalizedCandidates) {
       const { source, legacySource } = normalizeLeadSource(
         result.source ?? 'manual'
       );
@@ -501,11 +502,15 @@ async function processResearchTask(
       };
 
       const savedLead = db.addLeadWithEvidence(leadInput, buildLeadEvidence(id, result.source ?? source, result.metadata));
-      if (embeddingService && app) await embedLeadSafely(savedLead, db, embeddingService, app);
+      if (embeddingService && app) leadsToEmbed.push(savedLead);
     }
 
     // Step 5: Update task with completion status and auditable evidence summaries.
-    const finalResults = {
+    if (embeddingService && app && leadsToEmbed.length > 0) {
+    await embedLeadBatchSafely(leadsToEmbed, db, embeddingService, app);
+  }
+
+  const finalResults = {
       leads: normalizedCandidates,
       analysis: researchResult?.analysis ?? null,
       verification: researchResult?.verification ?? null,
@@ -543,16 +548,31 @@ function buildLeadEmbeddingText(lead: Pick<Lead, 'category' | 'description'>): s
 }
 
 async function embedLeadSafely(lead: Lead, db: LeadDatabase, embeddingService: CloudflareEmbeddingService, app: FastifyInstance): Promise<void> {
-  if (!embeddingService.isEnabled()) return;
-  const text = buildLeadEmbeddingText(lead);
-  if (!text) return;
-  try {
-    const vectors = await embeddingService.embed([text]);
-    const vector = vectors[0];
-    if (vector) db.storeLeadEmbedding(lead.id, vector, embeddingService.modelId);
-  } catch (error) {
-    // Never log lead text or contact data. FTS5 remains the local fallback.
-    app.log.warn({ error: error instanceof Error ? error.message : 'Embedding unavailable' }, 'Lead embedding deferred');
+  await embedLeadBatchSafely([lead], db, embeddingService, app);
+}
+
+async function embedLeadBatchSafely(leads: Lead[], db: LeadDatabase, embeddingService: CloudflareEmbeddingService, app: FastifyInstance): Promise<void> {
+  if (!embeddingService.isEnabled() || leads.length === 0) return;
+  const items = leads.map(lead => ({ lead, text: buildLeadEmbeddingText(lead) })).filter(item => item.text.length > 0);
+  const batchSize = 64;
+
+  for (let index = 0; index < items.length; index += batchSize) {
+    const batch = items.slice(index, index + batchSize);
+    try {
+      const vectors = await embeddingService.embed(batch.map(item => item.text));
+      vectors.forEach((vector, vectorIndex) => {
+        const lead = batch[vectorIndex]?.lead;
+        if (lead && vector) db.storeLeadEmbedding(lead.id, vector, embeddingService.modelId);
+      });
+    } catch (error) {
+      // Never log lead text or contact data. FTS5 remains the local fallback.
+      app.log.warn({ error: error instanceof Error ? error.message : 'Embedding unavailable' }, 'Lead embedding batch deferred');
+      break;
+    }
+    if (index + batchSize < items.length) {
+      // Keep batch requests below a conservative 4 requests/second.
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
   }
 }
 
