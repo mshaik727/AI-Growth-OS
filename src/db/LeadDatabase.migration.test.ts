@@ -10,7 +10,7 @@ const databasePath = join(directory, 'legacy.db');
 
 try {
   const legacy = new BetterSqlite3(databasePath);
-  legacy.exec(\`
+  legacy.exec(`
     CREATE TABLE leads (
       id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT, phone TEXT,
       website TEXT, address TEXT, latitude REAL, longitude REAL,
@@ -20,7 +20,7 @@ try {
     );
     INSERT INTO leads (id, name, category, source)
     VALUES ('legacy-1', 'Legacy Clinic', 'dental', 'manual');
-  \`);
+  `);
   legacy.close();
 
   const database = new LeadDatabase(databasePath);
@@ -34,12 +34,12 @@ try {
   assert.equal(legacyRow.verification_status, 'pending');
   assert.equal(legacyRow.confidence, null);
 
-  const insert = inspect.prepare(\`
+  const insert = inspect.prepare(`
     INSERT INTO leads (id, name, category, source, created_at, verification_status, confidence)
     VALUES (?, ?, 'dental', 'manual', ?, ?, ?)
-  \`);
+  `);
   for (let index = 0; index < 105; index += 1) {
-    insert.run(\`pending-\${index}\`, \`Pending \${index}\`, \`2026-01-\${String((index % 28) + 1).padStart(2, '0')} 00:00:00\`, 'pending', null);
+    insert.run(`pending-${index}`, `Pending ${index}`, `2026-01-${String((index % 28) + 1).padStart(2, '0')} 00:00:00`, 'pending', null);
   }
   insert.run('verified-1', 'Verified', '2026-12-01 00:00:00', 'verified', 0.9);
   insert.run('deleted-1', 'Deleted', '2026-12-02 00:00:00', 'pending', null);
