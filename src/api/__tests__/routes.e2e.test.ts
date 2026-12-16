@@ -322,6 +322,15 @@ async function runTests(): Promise<TestResult> {
       if (reindex.statusCode !== 200 || reindexResult.requested !== 1 || reindexResult.processed !== 1) {
         throw new Error('bounded embedding reindex should process the selected missing lead');
       }
+      const emptyReindex = await embeddingApp.inject({
+        method: 'POST',
+        url: '/leads/reindex-embeddings',
+        payload: { ids: [], limit: 1 }
+      });
+      const emptyReindexResult = JSON.parse(emptyReindex.body);
+      if (emptyReindexResult.requested !== 0 || emptyReindexResult.processed !== 0) {
+        throw new Error('an explicitly empty reindex ID list must be a no-op');
+      }
       const reindexedSearch = await embeddingApp.inject({ method: 'GET', url: '/leads?search=dentist' });
       const invalidLead = await embeddingApp.inject({
         method: 'POST',
