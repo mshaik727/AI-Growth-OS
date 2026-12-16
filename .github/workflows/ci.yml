@@ -6,10 +6,12 @@ on:
       - main
       - 'fix/**'
       - 'hardening/**'
+      - 'integration/**'
       - 'phase-1/**'
   pull_request:
     branches:
       - main
+      - 'fix/complete-project-consolidation'
   workflow_dispatch:
 
 permissions:
