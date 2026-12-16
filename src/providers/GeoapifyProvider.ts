@@ -33,6 +33,10 @@ export class GeoapifyProvider implements DiscoveryProvider {
     if (!this.isAvailable()) throw new Error('Geoapify local credit budget exhausted');
 
     const category = this.resolveCategory(query, options.category);
+    const targetLimit = Math.min(2500, Math.max(1, Math.floor(options.limit || 20)));
+    const firstPageLimit = Math.min(500, targetLimit);
+    const firstPageCredits = Math.ceil(firstPageLimit / 20);
+    if (this.quota.remaining < 1 + firstPageCredits) throw new Error('Geoapify local credit budget cannot cover the first page');
     const geocodeUrl = new URL(this.baseUrl + '/v1/geocode/search');
     geocodeUrl.searchParams.set('text', options.location.trim());
     geocodeUrl.searchParams.set('format', 'json');
@@ -48,7 +52,6 @@ export class GeoapifyProvider implements DiscoveryProvider {
     const place = Array.isArray(geocodeData.results) ? geocodeData.results[0] : undefined;
     if (!place?.place_id) throw new Error('Geoapify could not resolve the requested search location');
 
-    const targetLimit = Math.min(2500, Math.max(1, Math.floor(options.limit || 20)));
     const startOffset = Math.max(0, Math.floor(options.offset || 0));
     const results: DiscoveryResult[] = [];
     let pageOffset = startOffset;
@@ -76,7 +79,9 @@ export class GeoapifyProvider implements DiscoveryProvider {
       if (!placesResponse.ok) throw new Error('Geoapify Places API error: HTTP ' + placesResponse.status);
       const placesData = await placesResponse.json() as any;
       const features = Array.isArray(placesData.features) ? placesData.features : [];
-      results.push(...this.parseResults(features, category));
+      const parsed = this.parseResults(features, category);
+      if (parsed.length === 0) break;
+      results.push(...parsed);
       pageOffset += features.length;
       if (features.length < pageLimit || features.length === 0) break;
       if (results.length < targetLimit) {
