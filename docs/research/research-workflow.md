@@ -318,3 +318,12 @@ Structured logging captures:
 - Duration per stage
 - Confidence scores
 - Errors encountered
+
+---
+
+## Current crawler and worker behavior — 2026-12-17
+
+The Playwright/browser flow described in earlier sections is historical and is not the current untrusted-page crawler. Current research tasks are persisted in SQLite and processed by the worker with claims, leases, retries and expired-lease recovery. The crawler uses DNS-validated, pinned HTTP(S) requests and enforces response-body limits during streaming before HTML parsing. It does not follow redirects and does not execute page JavaScript. It extracts server-delivered HTML only.
+
+Research candidates are mapped from JSON-LD/Microdata, deduplicated, persisted as pending review, and accompanied by limited append-only evidence. Field-level evidence pointers, extractor version and explicit security-decision audit records remain incomplete. See [the current implementation reconciliation](../CURRENT_IMPLEMENTATION_RECONCILIATION.md).
+
