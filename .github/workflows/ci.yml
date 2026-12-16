@@ -43,6 +43,8 @@ jobs:
         run: npm run typecheck
       - name: Build production output
         run: npm run build
+      - name: Smoke-test production server startup
+        run: npm run smoke:start
       - name: Test sqlite-vec on Windows
         run: npm run test:vector
 
@@ -76,6 +78,9 @@ jobs:
 
       - name: Build production output
         run: npm run build
+
+      - name: Smoke-test production server startup
+        run: npm run smoke:start
 
       - name: Run test suites
         run: npm test
