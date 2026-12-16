@@ -21,6 +21,7 @@ const config = {
   LOCATIONIQ_API_KEY: process.env.LOCATIONIQ_API_KEY || '',
   TAVILY_API_KEY: process.env.TAVILY_API_KEY || '',
   SERPAPI_API_KEY: process.env.SERPAPI_API_KEY || '',
+  APPROVED_ZERO_COST_PROVIDERS: process.env.APPROVED_ZERO_COST_PROVIDERS || '',
   OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY || '',
   API_ACCESS_TOKEN: process.env.API_ACCESS_TOKEN || '',
 };
