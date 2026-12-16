@@ -25,7 +25,9 @@ export class LeadDatabase {
         metadata TEXT,
         created_at TEXT DEFAULT CURRENT_TIMESTAMP,
         updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
-        deleted_at TEXT
+        deleted_at TEXT,
+        verification_status TEXT NOT NULL DEFAULT 'pending' CHECK (verification_status IN ('pending', 'verified', 'rejected')),
+        confidence REAL CHECK (confidence IS NULL OR (confidence >= 0 AND confidence <= 1))
       );
 
       CREATE VIRTUAL TABLE IF NOT EXISTS leads_fts USING fts5(
@@ -96,14 +98,38 @@ export class LeadDatabase {
       CREATE INDEX IF NOT EXISTS idx_quota_reservations_timestamp ON quota_reservations(timestamp);
       CREATE INDEX IF NOT EXISTS idx_quota_reservations_model ON quota_reservations(model_name);
     `);
+    this.migrateLeadVerificationColumns();
+  }
+
+  private migrateLeadVerificationColumns(): void {
+    const migrate = this.db.transaction(() => {
+      const columns = this.db.prepare('PRAGMA table_info(leads)').all() as Array<{ name: string }>;
+      const existing = new Set(columns.map(column => column.name));
+      if (!existing.has('verification_status')) {
+        this.db.exec(`ALTER TABLE leads ADD COLUMN verification_status TEXT NOT NULL DEFAULT 'pending' CHECK (verification_status IN ('pending', 'verified', 'rejected'))`);
+      }
+      if (!existing.has('confidence')) {
+        this.db.exec(`ALTER TABLE leads ADD COLUMN confidence REAL CHECK (confidence IS NULL OR (confidence >= 0 AND confidence <= 1))`);
+      }
+    });
+    migrate();
+  }
+
+  getReviewQueue(): LeadDbRow[] {
+    return this.db.prepare(`
+      SELECT * FROM leads
+      WHERE verification_status = 'pending' AND deleted_at IS NULL
+      ORDER BY created_at DESC, id ASC
+      LIMIT 100
+    `).all() as LeadDbRow[];
   }
 
   addLead(input: LeadInput): Lead {
     const dbRow = LeadModel.toDbRow(input);
 
     const stmt = this.db.prepare(`
-      INSERT INTO leads (id, name, email, phone, website, address, latitude, longitude, category, description, source, metadata, created_at, updated_at, deleted_at)
-      VALUES (@id, @name, @email, @phone, @website, @address, @latitude, @longitude, @category, @description, @source, @metadata, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL)
+      INSERT INTO leads (id, name, email, phone, website, address, latitude, longitude, category, description, source, metadata, created_at, updated_at, deleted_at, verification_status, confidence)
+      VALUES (@id, @name, @email, @phone, @website, @address, @latitude, @longitude, @category, @description, @source, @metadata, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL, @verification_status, @confidence)
     `);
 
     try {
