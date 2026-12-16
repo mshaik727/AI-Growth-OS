@@ -41,6 +41,8 @@ jobs:
         run: npm ci
       - name: Typecheck application and tests
         run: npm run typecheck
+      - name: Build production output
+        run: npm run build
       - name: Test sqlite-vec on Windows
         run: npm run test:vector
 
@@ -71,6 +73,9 @@ jobs:
 
       - name: Typecheck application and tests
         run: npm run typecheck
+
+      - name: Build production output
+        run: npm run build
 
       - name: Run test suites
         run: npm test
