@@ -71,6 +71,44 @@ async function run(): Promise<void> {
     }
   });
 
+  const policyCrawler = new CrawlerService();
+  assert.equal(await policyCrawler.validateAndResolveUrl('http://user:pass@example.com/'), null,
+    'embedded credentials must be rejected before DNS or network access');
+  assert.equal(await policyCrawler.validateAndResolveUrl('http://example.com:8080/'), null,
+    'nonstandard public ports must be rejected before DNS or network access');
+  await policyCrawler.close();
+
+  await withServer((_request, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/html', 'Content-Encoding': 'gzip' });
+    response.end('not actually compressed');
+  }, async url => {
+    const crawler = new CrawlerService({ allowLocalHost: true, maxResponseSize: limit });
+    try {
+      const result = await crawler.crawl(url);
+      assert.equal(result.success, false, 'compressed responses must fail closed');
+      assert.match(result.error || '', /Compressed HTTP responses are not accepted/);
+    } finally {
+      await crawler.close();
+    }
+  });
+
+  let requestCount = 0;
+  await withServer((_request, response) => {
+    requestCount += 1;
+    const html = '<html><head><title>Bounded batch</title></head><body>ok</body></html>';
+    response.writeHead(200, { 'Content-Type': 'text/html', 'Content-Length': String(Buffer.byteLength(html)) });
+    response.end(html);
+  }, async url => {
+    const crawler = new CrawlerService({ allowLocalHost: true, maxPages: 2, maxResponseSize: limit });
+    try {
+      const results = await crawler.crawlMultiple([url, url, url], { batchSize: -5, delay: -10 });
+      assert.equal(results.length, 2, 'batch processing must honor the configured page cap');
+      assert.equal(requestCount, 2, 'invalid negative batch sizes must not create an infinite loop');
+    } finally {
+      await crawler.close();
+    }
+  });
+
   console.log('Crawler streaming byte-limit tests passed');
 }
 
