@@ -18,8 +18,8 @@ PR #4 is open, draft, and unmerged. No merge, deployment, force-push, branch del
 
 ## 2. Automated validation
 
-**Last fully green commit:** `50665ebf8cbbcfbb4603f4aaab84c2c948a58b9f`  
-**CI runs:** [push run 49884402358](https://github.com/mshaik727/AI-Growth-OS/actions/runs/49884402358) and its pull-request run 49884410234.
+**Latest fully green commit:** `283693bcb0934bbfcbbe3fed1b2c5b8e04777775`  
+**CI run:** [pull-request run 49887660633](https://github.com/mshaik727/AI-Growth-OS/actions/runs/49887660633). Both Linux and Windows jobs completed successfully.
 
 Both Windows and Linux jobs passed on that commit:
 - Strict lockfile dependency installation.
@@ -30,7 +30,7 @@ Both Windows and Linux jobs passed on that commit:
 - Full automated test suites on Linux.
 - Windows native SQLite / sqlite-vec loading and application vector-search checks.
 
-**Latest working commit:** `2c330218a4125fddf4e7c13a47b2ef55783d0ff8`. It adds a real queued-task worker integration test. CI run 49887446513 was still in progress at the time of this snapshot. Therefore, the new test and this exact head are **NOT YET VERIFIED**. Do not infer a green result from the earlier commit.
+The worker integration test was added in commit `2c330218a4125fddf4e7c13a47b2ef55783d0ff8`. The subsequent documentation snapshot commit `283693bcb0934bbfcbbe3fed1b2c5b8e04777775` passed both Linux and Windows CI, so the worker test and current source code are **VERIFIED BY CI**. The latest PR run completed both jobs successfully.
 
 ## 3. Implemented capabilities (source reviewed; distinguish from live acceptance)
 
