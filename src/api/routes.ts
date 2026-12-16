@@ -3,7 +3,6 @@ import { getDatabase, LeadDatabase, type LeadEvidenceInput } from '../db';
 import { ProviderRegistry, DiscoveryResult } from '../providers';
 import { GooglePlacesProvider } from '../providers/GooglePlacesProvider';
 import { GeoapifyProvider } from '../providers/GeoapifyProvider';
-import { OpenStreetMapProvider } from '../providers/OpenStreetMapProvider';
 import { BrightDataSerpProvider } from '../providers/BrightDataSerpProvider';
 import { LangSearchProvider } from '../providers/LangSearchProvider';
 import { BrightDataWebScraperProvider } from '../providers/BrightDataWebScraperProvider';
@@ -42,9 +41,6 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     );
     const isApproved = (provider: string) => approvedProviders.has(provider);
 
-    if (isApproved('openstreetmap')) {
-      registry.register(new OpenStreetMapProvider());
-    }
     if (isApproved('google-places') && config.GOOGLE_PLACES_API_KEY) {
       registry.register(new GooglePlacesProvider(config.GOOGLE_PLACES_API_KEY));
     }
