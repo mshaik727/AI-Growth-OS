@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import * as sqliteVec from 'sqlite-vec';
+import { setTestDatabase, resetDatabase } from './index';
 
 const Database = require('better-sqlite3');
 const db = new Database(':memory:');
@@ -26,6 +27,64 @@ try {
   assert.equal(nearest.rowid, 1);
   assert.ok(nearest.distance <= 0.00001);
   console.log(`sqlite-vec smoke test passed (version ${version.version})`);
+
+  const appDb = setTestDatabase(':memory:');
+  try {
+    const dentist = appDb.addLead({
+      name: 'Dentist Alpha',
+      category: 'healthcare',
+      description: 'General dentistry and preventive dental care',
+      source: 'vector-test'
+    });
+    const clinic = appDb.addLead({
+      name: 'Dental Clinic Gamma',
+      category: 'healthcare',
+      description: 'Family dental clinic and oral health services',
+      source: 'vector-test'
+    });
+    const restaurant = appDb.addLead({
+      name: 'Pizza Restaurant Beta',
+      category: 'food',
+      description: 'Pizza and Italian dining',
+      source: 'vector-test'
+    });
+
+    const modelId = '@cf/baai/bge-m3';
+    const dentistVector = new Array(1024).fill(0);
+    dentistVector[0] = 1;
+    const clinicVector = new Array(1024).fill(0);
+    clinicVector[0] = 0.98;
+    clinicVector[1] = 0.2;
+    const restaurantVector = new Array(1024).fill(0);
+    restaurantVector[1] = 1;
+
+    appDb.storeLeadEmbedding(dentist.id, dentistVector, modelId);
+    appDb.storeLeadEmbedding(clinic.id, clinicVector, modelId);
+    appDb.storeLeadEmbedding(restaurant.id, restaurantVector, modelId);
+
+    const semantic = appDb.searchLeadVectors(dentistVector, modelId, 3);
+    assert.equal(semantic[0]?.leadId, dentist.id);
+    assert.equal(semantic[1]?.leadId, clinic.id);
+
+    const hybrid = appDb.searchLeadsHybrid('dentist', dentistVector, modelId, 3);
+    assert.equal(hybrid[0]?.id, dentist.id);
+    assert.equal(hybrid[1]?.id, clinic.id);
+    assert.ok(hybrid.some(lead => lead.id === restaurant.id) === false || hybrid.length === 3);
+
+    assert.throws(
+      () => appDb.searchLeadVectors(dentistVector, 'different-model', 3),
+      /does not match/
+    );
+
+    appDb.updateLead(dentist.id, { description: 'Updated business description' });
+    const afterUpdate = appDb.searchLeadVectors(dentistVector, modelId, 3);
+    assert.ok(!afterUpdate.some(item => item.leadId === dentist.id), 'lead update must invalidate stale vector');
+
+    console.log('Application sqlite-vec persistence and hybrid RRF tests passed');
+  } finally {
+    resetDatabase();
+  }
+
 } finally {
   db.close();
 }
