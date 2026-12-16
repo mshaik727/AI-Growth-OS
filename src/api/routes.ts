@@ -29,7 +29,7 @@ const leadBodyProperties = {
   longitude: { type: 'number', minimum: -180, maximum: 180 },
   category: { type: 'string', minLength: 1, maxLength: 100 },
   description: { type: 'string', maxLength: 20000 },
-  source: { type: 'string', enum: [...LEAD_SOURCES] },
+  source: { type: 'string', maxLength: 100 },
   metadata: { type: 'object', maxProperties: 100, additionalProperties: true }
 } as const;
 
