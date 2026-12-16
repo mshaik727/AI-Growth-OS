@@ -883,7 +883,7 @@ async function runTests(): Promise<TestResult> {
   await test('POST /crawl processes URLs through the injected crawler', async () => {
     const response = await app.inject({
       method: 'POST', url: '/crawl',
-      payload: { urls: ['https://example.test'], options: { maxDepth: 1 } }
+      payload: { urls: ['https://example.test'], options: { batchSize: 1 } }
     });
     if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}`);
     const body = JSON.parse(response.body);
