@@ -36,7 +36,10 @@ export class GeoapifyProvider implements DiscoveryProvider {
     const targetLimit = Math.min(2500, Math.max(1, Math.floor(options.limit || 20)));
     const firstPageLimit = Math.min(500, targetLimit);
     const firstPageCredits = Math.ceil(firstPageLimit / 20);
-    if (this.quota.remaining < 1 + firstPageCredits) throw new Error('Geoapify local credit budget cannot cover the first page');
+    if (this.quota.remaining < 1 + firstPageCredits) {
+      throw new Error('Geoapify local credit budget cannot cover the first page');
+    }
+
     const geocodeUrl = new URL(this.baseUrl + '/v1/geocode/search');
     geocodeUrl.searchParams.set('text', options.location.trim());
     geocodeUrl.searchParams.set('format', 'json');
@@ -44,7 +47,6 @@ export class GeoapifyProvider implements DiscoveryProvider {
     geocodeUrl.searchParams.set('apiKey', this.apiKey);
     if (options.language) geocodeUrl.searchParams.set('lang', options.language);
 
-    // Geoapify geocoding costs one credit. Reserve locally before the call.
     this.incrementUsage('geocoding', 1);
     const geocodeResponse = await fetch(geocodeUrl.toString());
     if (!geocodeResponse.ok) throw new Error('Geoapify geocoding error: HTTP ' + geocodeResponse.status);
@@ -55,12 +57,17 @@ export class GeoapifyProvider implements DiscoveryProvider {
     const startOffset = Math.max(0, Math.floor(options.offset || 0));
     const results: DiscoveryResult[] = [];
     let pageOffset = startOffset;
+    let pages = 0;
+    let stoppedByCreditBudget = false;
+    let providerExhausted = false;
+    let stoppedForInvalidRecords = false;
 
     while (results.length < targetLimit) {
       const pageLimit = Math.min(500, targetLimit - results.length);
       const reservedCredits = Math.ceil(pageLimit / 20);
       if (this.quota.remaining < reservedCredits) {
         if (results.length === 0) throw new Error('Geoapify local credit budget exhausted before Places lookup');
+        stoppedByCreditBudget = true;
         break;
       }
 
@@ -72,25 +79,56 @@ export class GeoapifyProvider implements DiscoveryProvider {
       placesUrl.searchParams.set('apiKey', this.apiKey);
       if (options.language) placesUrl.searchParams.set('lang', options.language);
 
-      // Places costs one credit per 20 returned records. Reserve against the
-      // maximum page size before sending; over-counting is intentional and safe.
+      // Reserve against the maximum page size before sending; over-counting is intentional.
       this.incrementUsage('places', reservedCredits);
       const placesResponse = await fetch(placesUrl.toString());
       if (!placesResponse.ok) throw new Error('Geoapify Places API error: HTTP ' + placesResponse.status);
       const placesData = await placesResponse.json() as any;
       const features = Array.isArray(placesData.features) ? placesData.features : [];
       const parsed = this.parseResults(features, category);
-      if (parsed.length === 0) break;
+      pages++;
+      if (parsed.length === 0) {
+        providerExhausted = features.length < pageLimit || features.length === 0;
+        stoppedForInvalidRecords = !providerExhausted;
+        break;
+      }
+
       results.push(...parsed);
       pageOffset += features.length;
-      if (features.length < pageLimit || features.length === 0) break;
+      if (features.length < pageLimit || features.length === 0) {
+        providerExhausted = true;
+        break;
+      }
       if (results.length < targetLimit) {
         // Stay below Geoapify Free plan's published 5 requests/second ceiling.
         await new Promise(resolve => setTimeout(resolve, 250));
       }
     }
 
-    return results.slice(0, targetLimit);
+    const returnedCount = Math.min(results.length, targetLimit);
+    const complete = returnedCount >= targetLimit || providerExhausted;
+    const stopReason = returnedCount >= targetLimit
+      ? 'requested_limit_reached'
+      : stoppedByCreditBudget
+        ? 'local_credit_budget'
+        : providerExhausted
+          ? 'provider_results_exhausted'
+          : stoppedForInvalidRecords
+            ? 'no_valid_business_names'
+            : 'unknown';
+    return results.slice(0, targetLimit).map(result => ({
+      ...result,
+      metadata: {
+        ...result.metadata,
+        searchPagination: {
+          requestedLimit: targetLimit,
+          returnedCount,
+          pages,
+          complete,
+          stopReason
+        }
+      }
+    }));
   }
 
   private resolveCategory(query: string, requestedCategory?: string): string {
@@ -134,7 +172,7 @@ export class GeoapifyProvider implements DiscoveryProvider {
 
       return {
         id: `geoapify-${props.place_id || props.datasource?.raw?.osm_id || index}`,
-        name: props.name || props.address_line1 || props.formatted || '',
+        name: props.name || props.datasource?.raw?.name || '',
         email: props.email || props.contact?.email,
         phone: props.phone || props.contact?.phone,
         website: props.website || props.url,
