@@ -101,6 +101,7 @@ export class ContentExtractor {
 
       const visited = new WeakSet<object>();
       let visitedCount = 0;
+      const emittedEntityIds = new Set<string>();
       const walk = (value: unknown, depth: number): void => {
         if (depth > MAX_JSON_LD_DEPTH || visitedCount >= MAX_JSON_LD_NODES) return;
         if (value === null || typeof value !== 'object') return;
@@ -124,6 +125,10 @@ export class ContentExtractor {
             if (!key.startsWith('@') && propertyValue !== undefined) properties[key] = propertyValue;
           }
           for (const type of types) {
+            const entityId = entity['@id'];
+            const dedupeKey = typeof entityId === 'string' ? `${type}|${entityId}` : undefined;
+            if (dedupeKey && emittedEntityIds.has(dedupeKey)) continue;
+            if (dedupeKey) emittedEntityIds.add(dedupeKey);
             results.push({ type, properties: { ...properties }, sourceFormat: 'json-ld' });
           }
         }
@@ -205,7 +210,7 @@ export class ContentExtractor {
 
   private resolveUrl(href: string, baseUrl?: string): string | null {
     try {
-      return baseUrl ? new URL(href, baseUrl).toString() : new URL(href).toString();
+      return baseUrl ? new URL(href, baseUrl).toString() : href;
     } catch {
       return null;
     }
