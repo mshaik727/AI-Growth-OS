@@ -323,6 +323,28 @@ async function runTests(): Promise<TestResult> {
         throw new Error('bounded embedding reindex should process the selected missing lead');
       }
       const reindexedSearch = await embeddingApp.inject({ method: 'GET', url: '/leads?search=dentist' });
+      const invalidLead = await embeddingApp.inject({
+        method: 'POST',
+        url: '/leads',
+        payload: { name: 'Bad Lead', category: 'dentist', unexpectedField: true }
+      });
+      if (invalidLead.statusCode !== 400) throw new Error('unknown lead fields must be rejected by runtime schema');
+
+      const invalidTask = await embeddingApp.inject({
+        method: 'POST',
+        url: '/research/tasks',
+        payload: { query: 'dentists', location: 'Bengaluru', maxLeads: 3000 }
+      });
+      if (invalidTask.statusCode !== 400) throw new Error('research task limits must be validated at runtime');
+
+      const createdLeadId = JSON.parse(created.body).id;
+      const invalidReview = await embeddingApp.inject({
+        method: 'POST',
+        url: '/leads/' + createdLeadId + '/review',
+        payload: { status: 'verified', confidence: 2 }
+      });
+      if (invalidReview.statusCode !== 400) throw new Error('review confidence must be bounded by runtime schema');
+
       const reindexedFound = JSON.parse(reindexedSearch.body);
       if (!Array.isArray(reindexedFound) || reindexedFound.length !== 2) {
         throw new Error('reindexed lead should participate in hybrid search');
