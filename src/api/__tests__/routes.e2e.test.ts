@@ -288,6 +288,58 @@ async function runTests(): Promise<TestResult> {
     if (!Array.isArray(body)) throw new Error('should return array');
   });
 
+  await test('GET /leads/review-queue lists pending leads', async () => {
+    const createResponse = await app.inject({
+      method: 'POST',
+      url: '/leads',
+      payload: { name: 'Pending Review Lead', category: 'business', source: 'manual' }
+    });
+    if (createResponse.statusCode !== 200) throw new Error(`lead creation failed: ${createResponse.body}`);
+    const response = await app.inject({ method: 'GET', url: '/leads/review-queue' });
+    if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}`);
+    const queue = JSON.parse(response.body);
+    if (!Array.isArray(queue) || !queue.some((lead: { name: string }) => lead.name === 'Pending Review Lead')) {
+      throw new Error('new lead should appear in the pending review queue');
+    }
+  });
+
+  await test('POST /leads/:id/review approves a pending lead and removes it from queue', async () => {
+    const created = db.addLead({ name: 'Lead For Approval', category: 'business', source: 'manual' });
+    const response = await app.inject({
+      method: 'POST',
+      url: `/leads/${created.id}/review`,
+      payload: { status: 'verified', confidence: 0.93 }
+    });
+    if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}: ${response.body}`);
+    const saved = db.getLeadById(created.id);
+    if (saved?.verificationStatus !== 'verified') throw new Error('approval status should persist');
+    if (saved?.confidence !== 0.93) throw new Error('review confidence should persist');
+    if (db.getReviewQueue().some(lead => lead.id === created.id)) throw new Error('approved lead must leave pending queue');
+  });
+
+  await test('POST /leads/:id/review rejects invalid status and confidence', async () => {
+    const created = db.addLead({ name: 'Lead For Invalid Review', category: 'business', source: 'manual' });
+    const invalidStatus = await app.inject({
+      method: 'POST', url: `/leads/${created.id}/review`, payload: { status: 'maybe' }
+    });
+    if (invalidStatus.statusCode !== 400) throw new Error('invalid review status should return 400');
+    const invalidConfidence = await app.inject({
+      method: 'POST', url: `/leads/${created.id}/review`, payload: { status: 'rejected', confidence: 1.5 }
+    });
+    if (invalidConfidence.statusCode !== 400) throw new Error('out-of-range confidence should return 400');
+    const unchanged = db.getLeadById(created.id);
+    if (unchanged?.verificationStatus !== 'pending') throw new Error('invalid review must not change lead status');
+  });
+
+  await test('POST /leads/:id/review returns 404 for unknown lead', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/leads/not-a-real-lead/review',
+      payload: { status: 'verified' }
+    });
+    if (response.statusCode !== 404) throw new Error(`unknown lead review should return 404, got ${response.statusCode}`);
+  });
+
   await test('GET /leads/:id returns specific lead', async () => {
     const createResponse = await app.inject({
       method: 'POST',
