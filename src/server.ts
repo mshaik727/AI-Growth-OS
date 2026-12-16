@@ -63,7 +63,8 @@ async function createServer() {
 
   const app = Fastify({
     logger: true,
-    bodyLimit: 10 * 1024 * 1024
+    bodyLimit: 10 * 1024 * 1024,
+    ajv: { customOptions: { removeAdditional: false } }
   });
 
   try {
