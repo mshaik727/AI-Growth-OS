@@ -145,3 +145,10 @@ All f5d3 verification requirements are resolved:
 All documentation corrections are complete, verified, and aligned with actual source code implementation. The six tracked documentation files and one new validation report are ready for ChatGPT and project owner independent review before any GitHub publication authorization.
 
 No further action required until independent review is complete.
+
+---
+
+## Historical-report notice — 2026-12-17
+
+This report verifies an earlier Phase 3.1 snapshot only. It is not current acceptance evidence for the present Phase 1 implementation. Use [docs/CURRENT_IMPLEMENTATION_RECONCILIATION.md](docs/CURRENT_IMPLEMENTATION_RECONCILIATION.md) and [docs/PROJECT_READINESS_STATUS.md](docs/PROJECT_READINESS_STATUS.md) for current source/CI status. Later code adds structured-data mapping, review APIs, durable task queue, evidence storage, vector retrieval and bounded streaming crawling. Phase 1 remains NOT ACCEPTED pending live provider, evidence, authorization, product and Founder Windows acceptance.
+
