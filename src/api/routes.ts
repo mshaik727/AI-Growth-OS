@@ -25,7 +25,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
   const extractor = dependencies.extractor || new ContentExtractor();
   const openRouterService = dependencies.openRouterService || new OpenRouterService(config.OPENROUTER_API_KEY);
   const embeddingService = dependencies.embeddingService || new CloudflareEmbeddingService({
-    enabled: config.CLOUDFLARE_EMBEDDINGS_ENABLED === true || config.CLOUDFLARE_EMBEDDINGS_ENABLED === 'true',
+    enabled: (config.CLOUDFLARE_EMBEDDINGS_ENABLED === true || config.CLOUDFLARE_EMBEDDINGS_ENABLED === 'true') && config.CLOUDFLARE_WORKERS_FREE_PLAN_CONFIRMED === true,
     accountId: config.CLOUDFLARE_ACCOUNT_ID,
     apiToken: config.CLOUDFLARE_API_TOKEN,
     dailyCharacterBudget: config.CLOUDFLARE_EMBEDDING_DAILY_CHAR_BUDGET
@@ -43,7 +43,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     );
     const isApproved = (provider: string) => approvedProviders.has(provider);
 
-    if (isApproved('geoapify') && config.GEOAPIFY_API_KEY) {
+    if (isApproved('geoapify') && config.GEOAPIFY_FREE_PLAN_CONFIRMED === true && config.GEOAPIFY_API_KEY) {
       registry.register(new GeoapifyProvider(config.GEOAPIFY_API_KEY));
     }
   }
