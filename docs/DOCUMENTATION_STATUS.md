@@ -1,33 +1,31 @@
 # Documentation Status
 
-**Status:** PARTIALLY CURRENT — INDEPENDENT VERIFICATION REQUIRED  
-**Last reviewed:** 2026-12-16  
-**Phase:** Phase 1 — Search & Research (not accepted as complete)
+**Status:** PARTIALLY CURRENT — FINAL ACCEPTANCE PENDING  
+**Snapshot:** 2026-12-16  
+**Phase:** Phase 1 — Search & Research (not accepted)
 
-## Important correction
+The current evidence-based gate is [PROJECT_READINESS_STATUS.md](PROJECT_READINESS_STATUS.md).
 
-This file previously stated that all documentation, integration tests and security implementations had been verified. That statement is no longer valid as a current repository-wide conclusion. The latest CI run must pass, and several documents still contain design-only or stale implementation descriptions.
+## Current documentation map
 
-The evidence-based current assessment is maintained in [PROJECT_READINESS_STATUS.md](PROJECT_READINESS_STATUS.md). That report supersedes earlier broad readiness claims.
-
-## Documentation inventory
-
-| Area | Current status |
+| Area | Status |
 |---|---|
-| Architecture and orchestration | Present; must be checked against the final integrated branch |
-| AI model roles | Model IDs have current official free-model references; availability and quotas can change |
-| Research workflow | Partially implemented; the full crawl-to-lead pipeline is not integrated |
-| Lead discovery | Partially stale; structured parsing and DB review queue exist, but lead mapping and review API are incomplete |
-| Source provenance | Design specification; full persistent provenance model is not implemented |
-| SSRF/security | SSRF controls exist; API authentication, authorization and tenant isolation are not demonstrated |
-| Testing | Tests exist; latest GitHub Actions verification has not yet passed |
-| Operations/configuration | Present; must be updated after final environment and provider decisions |
+| Architecture / orchestration | Present; final integrated-code cross-check still required |
+| AI model roles | Free model IDs documented; provider availability and quotas must be rechecked |
+| Research workflow | Search-to-crawl-to-structured-candidate pipeline implemented on integration branch; CI pending |
+| Lead discovery | Updated for structured enrichment, partial evidence metadata and review endpoints |
+| Source provenance | Partial runtime metadata exists; full persistent provenance/audit model remains planned |
+| Security | Local-only default and optional token guard implemented in code; CI pending; no roles or tenant isolation |
+| Testing | Regression tests added; current integration CI pending |
+| Dependency safety | 5 prior npm audit findings (4 moderate, 1 high); package-level triage pending |
+| Frontend / operations | No integrated dashboard or verified production build |
 
-## Required documentation rules
+## Documentation rules
 
-- Label each capability **IMPLEMENTED**, **PARTIAL**, **PLANNED**, or **NOT IMPLEMENTED**.
-- A design document is not evidence that a feature exists.
-- A typecheck is not a test-suite pass.
-- A local test report is not a GitHub Actions result.
-- A database constant is not proof of a provider's current quota or free availability.
-- Update this file only after verifying the source branch and test evidence.
+- Mark capabilities IMPLEMENTED, PARTIAL, PLANNED or NOT IMPLEMENTED.
+- A design document is not proof of implementation.
+- A successful typecheck is not a successful test run.
+- A mocked integration test is not a live-provider acceptance run.
+- A CI pass on an earlier commit does not certify the current branch head.
+- CORS is not authentication.
+- Provider quotas and free terms must be verified from current official sources.
