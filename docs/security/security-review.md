@@ -40,3 +40,12 @@ The crawler includes DNS/IP validation, redirect destination checks, timeouts an
 - [ ] Independent security review and deployment threat model are completed.
 
 See [PROJECT_READINESS_STATUS.md](../PROJECT_READINESS_STATUS.md) for the phase gate.
+
+---
+
+## Current security and CI status — 2026-12-17
+
+The prior “CI pending” labels in this review are superseded for the tested source commit. CI run [49893038245](https://github.com/mshaik727/AI-Growth-OS/actions/runs/49893038245) passed Linux and Windows jobs on commit `36861b315f012707545f02e602d72f5bee6f33ec`. Linux ran the full suite; Windows ran dependency install, typecheck, production build/start smoke test and native SQLite/sqlite-vec checks.
+
+Current crawler behavior is bounded streaming HTTP(S), DNS pinning, no redirects and no JavaScript rendering; older references to a Playwright redirect-following crawler are obsolete. The API remains local/single-user only: no user identity, roles or tenant isolation exists. Do not expose it publicly or to untrusted users. See [current implementation reconciliation](../CURRENT_IMPLEMENTATION_RECONCILIATION.md).
+
