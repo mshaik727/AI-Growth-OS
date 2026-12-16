@@ -429,10 +429,16 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
       return reply.status(500).send({ error: 'Failed to create research task' });
     }
 
+    if (startResearchWorker) {
+      return { id, success: true, status: 'pending' };
+    }
+
     try {
       await processResearchTask(id, db, registry, openRouterService, crawler, extractor, embeddingService, app);
     } catch (error) {
-      console.error('Research task processing error:', error);
+      const message = error instanceof Error ? error.message : 'Unknown research task failure';
+      db.updateResearchTaskStatus(id, 'failed', undefined, message);
+      app.log.error({ taskId: id, error: message }, 'Synchronous research task processing failed');
     }
 
     const task = db.getResearchTask(id);
@@ -546,7 +552,7 @@ async function processResearchTask(
     const task = db.getResearchTask(id);
     if (!task) {
       console.error(`Research task ${id} not found`);
-      db.updateResearchTaskStatus(id, 'failed', undefined, error instanceof Error ? error.message : 'Unknown research task failure');
+      db.updateResearchTaskStatus(id, 'failed', undefined, 'Research task not found');
       return;
     }
 
@@ -733,7 +739,8 @@ async function processResearchTask(
 
   } catch (error) {
     console.error('Research task error:', error);
-    db.updateResearchTaskStatus(id, 'failed');
+    const message = error instanceof Error ? error.message : 'Unknown research task failure';
+    db.updateResearchTaskStatus(id, 'failed', undefined, message);
   }
 }
 function isSafeSearchForEmbedding(query: string): boolean {
