@@ -67,3 +67,14 @@ Use the same Node.js major version as CI (Node 24). On Linux CI, `--with-deps` i
 3. Reproduce with the same Node version and browser prerequisites.
 4. Fix the root cause in a feature branch.
 5. Re-run the full CI workflow; do not report success based on typecheck alone.
+
+---
+
+## Current CI and test-command correction — 2026-12-17
+
+The earlier CI commit reference and Playwright-crawler test description above are historical. Current CI run [49893038245](https://github.com/mshaik727/AI-Growth-OS/actions/runs/49893038245) passed both jobs on commit `36861b315f012707545f02e602d72f5bee6f33ec`.
+
+The authoritative test commands are those in the current root `package.json`. The Linux full suite includes OpenRouter, research orchestration, API routes, content extraction, database migration, task queue, worker lifecycle, server security, vector/RRF, embedding safety, crawler streaming byte limits and Geoapify UTC quota rollover. The Windows job validates dependency installation, typecheck, production build/start and native SQLite/sqlite-vec vector behavior; it does not run every Linux test suite.
+
+The crawler test is now a local HTTP streaming test, not a Playwright browser test. See [current implementation reconciliation](../CURRENT_IMPLEMENTATION_RECONCILIATION.md).
+
