@@ -133,8 +133,9 @@ export class GeoapifyProvider implements DiscoveryProvider {
         source: this.name,
         metadata: {
           datasource: props.datasource,
-          attribution: props.datasource?.attribution,
-          license: props.datasource?.license,
+          dataSourceAttribution: props.datasource?.attribution,
+          dataSourceLicense: props.datasource?.license,
+          providerAttribution: { label: 'Powered by Geoapify', url: 'https://www.geoapify.com/' },
           categories,
           place_id: props.place_id,
           rank: props.rank
