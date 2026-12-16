@@ -283,6 +283,32 @@ export class CrawlerService {
     return addresses === null ? null : absoluteUrl;
   }
 
+  async crawl(url: string, options: CrawlConfig = {}): Promise<CrawlResult> {
+    const validatedUrl = await this.validateAndResolveUrl(url);
+    if (!validatedUrl) {
+      return {
+        url,
+        title: '',
+        content: '',
+        textContent: '',
+        metadata: {
+          error: 'URL validation failed - blocked destination',
+          crawlTime: 0,
+          headings: [],
+          linksFound: 0,
+          imagesFound: 0
+        },
+        success: false,
+        error: 'URL validation failed - blocked destination'
+      };
+    }
+
+    // All untrusted pages use the byte-bounded streaming HTTP(S) transport.
+    // Browser rendering is intentionally not available until its network layer
+    // can enforce the same response-body cap before buffering.
+    return this.crawlWithFetch(validatedUrl, options);
+  }
+
   private resolveUrl(href: string, baseUrl: string): string {
     if (!baseUrl) return href;
 
@@ -358,18 +384,8 @@ export class CrawlerService {
         };
       }
 
+      // The transport does not follow redirects; finalUrl is the original validated URL.
       const fetchUrl = response.finalUrl;
-      if (!(await this.validateRedirectDestination(fetchUrl, url))) {
-        return {
-          url,
-          title: '',
-          content: '',
-          textContent: '',
-          metadata: { error: 'Redirect to blocked destination', crawlTime: Date.now() - startTime, headings: [], linksFound: 0, imagesFound: 0 },
-          success: false,
-          error: 'Redirect to blocked destination'
-        };
-      }
 
       const $ = cheerio.load(html);
 
