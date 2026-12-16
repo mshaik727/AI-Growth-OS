@@ -34,6 +34,27 @@ try {
   assert.equal(legacyRow.verification_status, 'pending');
   assert.equal(legacyRow.confidence, null);
 
+  // Existing rows must be searchable after the FTS backfill.
+  assert.equal(database.searchLeads('Legacy').some(lead => lead.id === 'legacy-1'), true);
+
+  // FTS must follow searchable-field updates and remove soft-deleted records.
+  assert.equal(database.updateLead('legacy-1', { name: 'Renamed Clinic' }), true);
+  assert.equal(database.searchLeads('Legacy').some(lead => lead.id === 'legacy-1'), false);
+  assert.equal(database.searchLeads('Renamed').some(lead => lead.id === 'legacy-1'), true);
+  assert.equal(database.deleteLead('legacy-1'), true);
+  assert.equal(database.searchLeads('Renamed').some(lead => lead.id === 'legacy-1'), false);
+
+  const newlyAdded = database.addLead({
+    name: 'Atomic Search Clinic',
+    category: 'dental',
+    source: 'manual',
+    address: 'Bengaluru',
+    description: 'New test lead',
+  });
+  assert.equal(database.searchLeads('Atomic').some(lead => lead.id === newlyAdded.id), true);
+  assert.equal(database.updateLead(newlyAdded.id, { description: 'Updated test description' }), true);
+  assert.equal(database.searchLeads('Atomic').some(lead => lead.id === newlyAdded.id), true);
+
   const insert = inspect.prepare(`
     INSERT INTO leads (id, name, category, source, created_at, verification_status, confidence)
     VALUES (?, ?, 'dental', 'manual', ?, ?, ?)

@@ -78,6 +78,10 @@ function testJsonLdDeduplicatesIdsAcrossScripts(): void {
     <script type="application/ld+json">{"@type":"Organization","@id":"https://example.test/#org","name":"ABC duplicate"}</script>
   `);
   assert.equal(items.filter(item => item.type === 'Organization').length, 1);
+  const organization = items.find(item => item.type === 'Organization');
+  assert.ok(organization);
+  assert.deepEqual(organization.properties.name, ['ABC', 'ABC duplicate']);
+  assert.ok(organization.extractionErrors?.some(error => error.includes('Conflicting values')));
 }
 
 function testMalformedJsonLdDoesNotAbortExtraction(): void {

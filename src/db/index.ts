@@ -119,6 +119,18 @@ export class LeadDatabase {
       if (!existing.has('confidence')) {
         this.db.exec(`ALTER TABLE leads ADD COLUMN confidence REAL CHECK (confidence IS NULL OR (confidence >= 0 AND confidence <= 1))`);
       }
+
+      // Backfill the external-content FTS index for records created before it existed.
+      // The lead_id check makes this safe to run on every application startup.
+      this.db.exec(`
+        INSERT INTO leads_fts (name, address, description, lead_id)
+        SELECT l.name, COALESCE(l.address, ''), COALESCE(l.description, ''), l.id
+        FROM leads AS l
+        WHERE l.deleted_at IS NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM leads_fts AS f WHERE f.lead_id = l.id
+          )
+      `);
     });
     migrate();
   }
@@ -141,17 +153,22 @@ export class LeadDatabase {
     `);
 
     try {
-      const info = stmt.run(dbRow);
+      // Keep the canonical lead row and its searchable representation atomic.
+      const insertLead = this.db.transaction(() => {
+        const info = stmt.run(dbRow);
+        if (info.changes <= 0) {
+          throw new Error('Failed to insert lead');
+        }
 
-      if (info.changes > 0) {
         const ftsStmt = this.db.prepare(`
           INSERT INTO leads_fts(name, address, description, lead_id)
           VALUES (?, ?, ?, ?)
         `);
         ftsStmt.run(dbRow.name, dbRow.address ?? '', dbRow.description ?? '', dbRow.id);
         return LeadModel.fromDbRow(dbRow as LeadDbRow);
-      }
-      throw new Error('Failed to insert lead');
+      });
+
+      return insertLead();
     } catch (e) {
       console.error('Error adding lead:', e);
       throw e;
@@ -213,11 +230,22 @@ export class LeadDatabase {
     `);
 
     try {
-      const info = stmt.run(...values);
-      if (info.changes > 0) {
+      const updateLeadTransaction = this.db.transaction(() => {
+        const info = stmt.run(...values);
+        if (info.changes <= 0) return false;
+
+        const row = this.db.prepare('SELECT id, name, address, description, deleted_at FROM leads WHERE id = ?').get(id);
+        this.db.prepare('DELETE FROM leads_fts WHERE lead_id = ?').run(id);
+        if (row && row.deleted_at === null) {
+          this.db.prepare(`
+            INSERT INTO leads_fts (name, address, description, lead_id)
+            VALUES (?, ?, ?, ?)
+          `).run(row.name, row.address ?? '', row.description ?? '', row.id);
+        }
         return true;
-      }
-      return false;
+      });
+
+      return updateLeadTransaction();
     } catch (e) {
       console.error('Error updating lead:', e);
       return false;
@@ -227,8 +255,13 @@ export class LeadDatabase {
   deleteLead(id: string): boolean {
     const stmt = this.db.prepare('UPDATE leads SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?');
     try {
-      const info = stmt.run(id);
-      return info.changes > 0;
+      const deleteLeadTransaction = this.db.transaction(() => {
+        const info = stmt.run(id);
+        if (info.changes <= 0) return false;
+        this.db.prepare('DELETE FROM leads_fts WHERE lead_id = ?').run(id);
+        return true;
+      });
+      return deleteLeadTransaction();
     } catch (e) {
       console.error('Error deleting lead:', e);
       return false;
