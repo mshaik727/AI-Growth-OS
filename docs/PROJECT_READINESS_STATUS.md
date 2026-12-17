@@ -57,7 +57,7 @@ This verifies GitHub-hosted Linux and Windows runners. It does not prove that th
 | Streaming HTTP(S) crawler | IMPLEMENTED WITH LIMITS | Static server-delivered HTML only; no JavaScript rendering; redirects disabled |
 | Strict crawler request options | IMPLEMENTED; tests pass | Local-host override cannot be set by API caller |
 | Embedding reindex recovery | IMPLEMENTED; deterministic tests pass | Live Cloudflare usage/quota acceptance pending |
-| Authentication/authorization | LOCAL SINGLE-USER GUARD IMPLEMENTED; CI PENDING | Configured Bearer token is enforced on dashboard and API routes; loopback default; no user/role/tenant isolation |
+| Authentication/authorization | LOCAL SINGLE-USER GUARD IMPLEMENTED; CI VERIFIED | Configured Bearer token is enforced on dashboard and API routes; loopback default; no user/role/tenant isolation |
 | User-facing dashboard | IMPLEMENTED; browser end-to-end test added | Await latest CI result and Founder-machine acceptance |
 
 ## 4. Crawler safety behavior
@@ -98,7 +98,7 @@ No provider is considered live-verified based solely on public documentation or 
 2. **Cloudflare live acceptance:** Founder must confirm Workers Free account/model eligibility, inspect actual neuron usage and prove quota exhaustion stops requests without paid overage. Keep embeddings disabled until then.
 3. **Live embedding acceptance:** Automated tests now cover quota stop, restart/resume and idempotency with a deterministic adapter; a real provider run on a disposable database remains outstanding.
 4. **Evidence completeness:** Field-level structured-data pointers, extractor version and crawler security-decision metadata are persisted and displayed in dashboard inspection. Linux tests pass. Redirects remain disabled.
-5. **API security review:** Bearer-token enforcement is now covered for dashboard and API routes, and non-loopback binding requires a strong token. This is single-user local protection, not user/role/tenant isolation. Keep local-only; no public or multi-user exposure.
+5. **API security review:** Request bodies, query strings and dynamic path parameters have strict schemas; malformed lead/task/model IDs are tested. Bearer-token enforcement is tested for dashboard and API routes, and non-loopback binding requires a strong token. This remains single-user local protection, not user/role/tenant isolation. Keep local-only; no public or multi-user exposure.
 6. **Founder Windows acceptance:** Remote Windows CI passes, but the actual Founder checkout still needs a clean install/build/start and local acceptance after inspecting the working tree and protecting the original database.
 7. **Dashboard acceptance:** Founder-approved dashboard includes research submission, task status tracking, saved-result search, provider usage, detailed evidence inspection and Geoapify/OpenStreetMap attribution. Browser end-to-end test passes in CI; Founder local acceptance remains.
 8. **Final acceptance:** Produce the evidence matrix and Founder sign-off after all above gates are closed.
