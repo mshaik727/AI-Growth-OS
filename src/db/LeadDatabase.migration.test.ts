@@ -23,6 +23,14 @@ try {
     CREATE VIRTUAL TABLE leads_fts USING fts5(name, address, description, lead_id);
     INSERT INTO leads_fts (name, address, description, lead_id)
     VALUES ('Legacy Clinic', '', '', 'internalidtoken');
+    CREATE TABLE lead_evidence (
+      id TEXT PRIMARY KEY, lead_id TEXT NOT NULL, task_id TEXT NOT NULL,
+      provider TEXT NOT NULL, discovery_url TEXT, fetched_url TEXT,
+      fetched_at TEXT NOT NULL, crawl_success INTEGER NOT NULL,
+      page_title TEXT, content_sha256 TEXT,
+      structured_entities_json TEXT NOT NULL DEFAULT '[]',
+      crawl_error TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
   `);
   legacy.close();
 
