@@ -55,6 +55,20 @@ async function run(): Promise<void> {
     }
     assert.equal(budgetRejected, true, 'must stop before exceeding the local budget');
 
+    let hardCapFetchCalled = false;
+    global.fetch = async () => {
+      hardCapFetchCalled = true;
+      return new Response('{}', { status: 200 });
+    };
+    const hardCap = new CloudflareEmbeddingService({
+      enabled: true,
+      accountId: 'test-account',
+      apiToken: 'test-token',
+      dailyCharacterBudget: 600_000
+    });
+    await assert.rejects(() => hardCap.embed(Array.from({ length: 64 }, () => 'x'.repeat(8000))), /budget exhausted/);
+    assert.equal(hardCapFetchCalled, false, 'hard application ceiling must block the request before network access');
+
     let disabledFetchCalled = false;
     global.fetch = async () => {
       disabledFetchCalled = true;
