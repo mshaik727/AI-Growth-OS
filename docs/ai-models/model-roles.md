@@ -1,59 +1,64 @@
 # AI Model Roles
 
-**Verification date:** 2026-12-16  
-**Status:** Current model IDs verified against OpenRouter's official model pages; availability and provider terms can change.
+**Verification snapshot:** 2026-12-17  
+**Scope:** Current Phase 1 runtime behavior on `fix/phase1-safety-hardening`. Provider availability, price and terms can change and must be rechecked before use.
 
-## Current model assignment
+## Current runtime assignments
 
-| Model | Application role | Runtime model ID | Provider price status at verification |
+| Model | Runtime model ID | Actual application role | Cost control |
 |---|---|---|---|
-| Qwen3.8 27B | Primary research analysis | `qwen/qwen3.8-27b:free` | Free variant listed by OpenRouter |
-| Gemma 4 31B Instruct | Independent verification | `google/gemma-4-31b-it:free` | Free variant listed by OpenRouter |
+| Qwen3.8 27B | `qwen/qwen3.8-27b:free` | Primary research analysis | Explicit free-model allowlist and shared application quota |
+| Gemma 4 31B Instruct | `google/gemma-4-31b-it:free` | AI quality review of aggregate analysis | Explicit free-model allowlist and shared application quota |
 
-Official references:
+The runtime model IDs are compile-time constants in `src/services/ResearchOrchestrationService.ts`. Older references to `Qwen_MODEL` or `Gemma_MODEL` environment variables do not control runtime selection.
+
+Official model references:
 - [Qwen3.8 27B free variant](https://openrouter.ai/qwen/qwen3.8-27b%3Afree)
 - [Gemma 4 31B free variant](https://openrouter.ai/google/gemma-4-31b-it%3Afree)
 - [OpenRouter free models and limits](https://openrouter.ai/collections/free-models)
 
-OpenRouter currently describes `:free` model variants as zero-priced and documents free-account limits of 50 requests/day and 20 requests/minute. These limits and model availability are provider-controlled and may change. The application conservatively enforces a shared 50/day and 20/minute quota for its configured free models. The database seed values are application controls, not a guarantee that the provider will always serve a model.
+OpenRouter's public listing and published limits are not proof of the Founder's live account status, availability or continuing free access. The application applies a shared 50-request/day and 20-request/minute ceiling for the configured free variants. These are application safeguards, not provider guarantees.
 
-## Runtime implementation
+## Qwen — primary research analysis
 
-The actual model IDs are hardcoded in `src/services/ResearchOrchestrationService.ts` as compile-time constants. The `Qwen_MODEL` and `Gemma_MODEL` examples sometimes shown in older configuration material do not control runtime model selection.
+The orchestration service uses Qwen to synthesize research-level information and produce structured analysis. It must not be treated as an authoritative source of facts. Claims require traceable source evidence and, where appropriate, human review.
 
-The application validates a requested model by requiring the `:free` suffix and a matching database model record marked free. It does not implement an application-level paid-model fallback. Do not remove the `:free` suffix or configure paid model IDs.
+## Gemma — AI quality review only
 
-The server reads `OPENROUTER_API_KEY` from the environment. Never commit real credentials. Provider/model free status must be checked again before enabling or changing a model.
+**Gemma is NOT an independent factual verifier.**
 
-## Intended roles
+The current implementation sends the analysis and anonymized aggregate counts to Gemma. It intentionally withholds individual lead names, contact details, URLs, street addresses, coordinates, raw metadata, the original query and location. Therefore Gemma cannot inspect the original source material or establish whether individual business facts are true.
 
-### Qwen — primary analysis
+Its role is limited to:
+- Reviewing whether an analysis is consistent with the aggregate counts supplied.
+- Highlighting unsupported statements or internal inconsistencies visible from that limited input.
+- Identifying where additional source-level research is needed.
+- Returning a review outcome that does not certify factual accuracy.
 
-- Synthesize provider search results.
-- Identify patterns and missing information.
-- Produce a structured research analysis.
-- Highlight data-quality concerns.
+The runtime result type does not permit a `verified` factual-certification status. A model-generated quality review is not proof that a business, contact detail or claim is true.
 
-### Gemma — independent verification
+## Runtime and configuration facts
 
-- Review the Qwen analysis against the supplied lead evidence.
-- Identify unsupported claims, contradictions and weak evidence.
-- Return a verification status and issue lists.
-
-The verifier is only as reliable as the evidence supplied to it. A model-generated verification result is not proof that a business, contact detail or claim is true.
+- The actual model IDs are defined in `src/services/ResearchOrchestrationService.ts`.
+- The server reads `OPENROUTER_API_KEY` from the environment. Never commit credentials.
+- The application requires approved free model IDs and does not implement a paid-model fallback.
+- Do not remove the `:free` suffix, use auto/fusion routing, or substitute a paid model.
+- Model IDs, provider pricing, terms, rate limits and availability must be checked again before use.
 
 ## Reliability and cost safeguards
 
-- Stop when the free-model quota is exhausted; do not upgrade or fall back to a paid model.
-- Treat provider errors, rate limits and model unavailability as explicit incomplete/failed research states.
-- Do not report a successful verification when the verifier did not return usable content.
-- Monitor actual usage and provider-side availability.
-- Re-verify pricing, model identifiers, terms and rate limits before production use.
+- Stop when the application quota is exhausted; do not upgrade or fall back to paid inference.
+- Treat provider errors, rate limits and unavailable models as incomplete/failed research states.
+- Do not report factual verification when the model did not inspect source-level evidence.
+- Monitor actual provider usage and confirm the account remains eligible for the free route.
+- If free access cannot be verified, disable the integration rather than risk charges.
 
 ## Performance evidence
 
-No reproducible benchmark or production telemetry is currently published for these configured model IDs in this application. Latency and success-rate figures in older versions of this document were not supported by benchmark evidence and have been removed. Do not infer service-level guarantees from example values.
+No reproducible benchmark or production telemetry is published for these model IDs in this application. Do not infer latency, accuracy or service-level guarantees from example values.
 
 ## Scope limitations
 
-The current orchestration service analyzes and verifies provider search results. It does not by itself complete the full crawl → structured extraction → normalized lead → provenance → human review workflow. See [the current Phase 1 readiness gate](../PROJECT_READINESS_STATUS.md).
+AI orchestration is one part of the Phase 1 research workflow. It does not replace provider discovery, bounded crawling, structured extraction, evidence persistence or human review. The complete product-development and n8n automation phases remain planned work; they are not delivered by the current model integration.
+
+See [the current Phase 1 readiness gate](../PROJECT_READINESS_STATUS.md) and [the current system architecture](../architecture/system-architecture.md).
