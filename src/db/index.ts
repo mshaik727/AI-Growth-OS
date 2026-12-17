@@ -14,6 +14,9 @@ export interface LeadEvidenceInput {
   pageTitle?: string;
   contentSha256?: string;
   structuredEntities: Array<{ type: string; name?: string | null }>;
+  fieldEvidence?: Record<string, { sourceFormat: 'json-ld' | 'microdata'; pointer: string }>;
+  extractorVersion?: string;
+  securityDecisions?: Record<string, unknown>;
   crawlError?: string;
 }
 
@@ -114,6 +117,9 @@ export class LeadDatabase {
         page_title TEXT,
         content_sha256 TEXT,
         structured_entities_json TEXT NOT NULL DEFAULT '[]',
+        field_evidence_json TEXT NOT NULL DEFAULT '{}',
+        extractor_version TEXT,
+        security_decisions_json TEXT NOT NULL DEFAULT '{}',
         crawl_error TEXT,
         created_at TEXT DEFAULT CURRENT_TIMESTAMP
       );
@@ -180,6 +186,7 @@ export class LeadDatabase {
     `);
     this.migrateLeadVerificationColumns();
     this.migrateResearchTaskQueueColumns();
+    this.migrateLeadEvidenceColumns();
     this.migrateFtsIndexSchema();
   }
 
@@ -189,6 +196,14 @@ export class LeadDatabase {
    * the lead's name/address/description changed. Rebuild only the derived FTS
    * index from canonical lead rows; the leads table is never modified here.
    */
+  private migrateLeadEvidenceColumns(): void {
+    const columns = this.db.prepare('PRAGMA table_info(lead_evidence)').all() as Array<{ name: string }>;
+    const existing = new Set(columns.map(column => column.name));
+    if (!existing.has('field_evidence_json')) this.db.exec("ALTER TABLE lead_evidence ADD COLUMN field_evidence_json TEXT NOT NULL DEFAULT '{}'");
+    if (!existing.has('extractor_version')) this.db.exec('ALTER TABLE lead_evidence ADD COLUMN extractor_version TEXT');
+    if (!existing.has('security_decisions_json')) this.db.exec("ALTER TABLE lead_evidence ADD COLUMN security_decisions_json TEXT NOT NULL DEFAULT '{}'");
+  }
+
   private migrateResearchTaskQueueColumns(): void {
     const migrate = this.db.transaction(() => {
       const columns = this.db.prepare('PRAGMA table_info(research_tasks)').all() as Array<{ name: string }>;
@@ -332,8 +347,9 @@ export class LeadDatabase {
     this.db.prepare(`
       INSERT INTO lead_evidence (
         id, lead_id, task_id, provider, discovery_url, fetched_url, fetched_at,
-        crawl_success, page_title, content_sha256, structured_entities_json, crawl_error
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        crawl_success, page_title, content_sha256, structured_entities_json,
+        field_evidence_json, extractor_version, security_decisions_json, crawl_error
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
       evidence.leadId,
@@ -346,6 +362,9 @@ export class LeadDatabase {
       evidence.pageTitle ?? null,
       evidence.contentSha256 ?? null,
       JSON.stringify(evidence.structuredEntities ?? []),
+      JSON.stringify(evidence.fieldEvidence ?? {}),
+      evidence.extractorVersion ?? null,
+      JSON.stringify(evidence.securityDecisions ?? {}),
       evidence.crawlError ?? null
     );
     return { id, ...evidence, createdAt: new Date().toISOString() };
@@ -369,6 +388,9 @@ export class LeadDatabase {
       pageTitle: row.page_title ? String(row.page_title) : undefined,
       contentSha256: row.content_sha256 ? String(row.content_sha256) : undefined,
       structuredEntities: JSON.parse(String(row.structured_entities_json || '[]')),
+      fieldEvidence: JSON.parse(String(row.field_evidence_json || '{}')),
+      extractorVersion: row.extractor_version ? String(row.extractor_version) : undefined,
+      securityDecisions: JSON.parse(String(row.security_decisions_json || '{}')),
       crawlError: row.crawl_error ? String(row.crawl_error) : undefined,
       createdAt: String(row.created_at),
     }));
