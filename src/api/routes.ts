@@ -164,7 +164,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
   const registry = dependencies.registry || new ProviderRegistry();
   const crawler = dependencies.crawler || new CrawlerService();
   const extractor = dependencies.extractor || new ContentExtractor();
-  const openRouterService = dependencies.openRouterService || new OpenRouterService(config.OPENROUTER_API_KEY);
+  const openRouterService = dependencies.openRouterService || new OpenRouterService(config.OPENROUTER_API_KEY, config.OPENROUTER_BASE_URL || 'https://openrouter.ai/api/v1');
   const startResearchWorker = dependencies.startResearchWorker === true;
   const embeddingService = dependencies.embeddingService || new CloudflareEmbeddingService({
     enabled: (config.CLOUDFLARE_EMBEDDINGS_ENABLED === true || config.CLOUDFLARE_EMBEDDINGS_ENABLED === 'true') && config.CLOUDFLARE_WORKERS_FREE_PLAN_CONFIRMED === true,
