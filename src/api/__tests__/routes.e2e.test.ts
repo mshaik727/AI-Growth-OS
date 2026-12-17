@@ -737,6 +737,15 @@ async function runTests(): Promise<TestResult> {
     if (response.statusCode !== 404) throw new Error(`status should be 404, got ${response.statusCode}`);
   });
 
+  await test('path parameters reject malformed lead, task and model identifiers', async () => {
+    const invalidLead = await app.inject({ method: 'GET', url: '/leads/%3Cscript%3E' });
+    const invalidTask = await app.inject({ method: 'GET', url: '/research/tasks/%3Cscript%3E' });
+    const invalidModel = await app.inject({ method: 'GET', url: '/openrouter/quotas/bad%3Cmodel%3E' });
+    if (invalidLead.statusCode !== 400) throw new Error(`invalid lead id should return 400, got ${invalidLead.statusCode}`);
+    if (invalidTask.statusCode !== 400) throw new Error(`invalid task id should return 400, got ${invalidTask.statusCode}`);
+    if (invalidModel.statusCode !== 400) throw new Error(`invalid model id should return 400, got ${invalidModel.statusCode}`);
+  });
+
   // Research routes run with deterministic search and mocked model responses; no external network is used.
   let completedResearchTaskId = '';
   await test('POST /research/tasks runs Qwen analysis then Gemma aggregate quality review', async () => {
