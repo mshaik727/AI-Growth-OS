@@ -2,6 +2,7 @@ import fastify from 'fastify';
 import { getDatabase, setTestDatabase, resetDatabase } from '../../db';
 import { registerRoutes } from '../routes';
 import { OpenRouterService, OpenRouterMessage, OpenRouterRequest, OpenRouterResponse } from '../../services/OpenRouterService';
+import { CloudflareEmbeddingService } from '../../services/CloudflareEmbeddingService';
 import { ProviderRegistry, DiscoveryResult } from '../../providers';
 import { CrawlerService, CrawlResult } from '../../services/CrawlerService';
 import { GooglePlacesProvider } from '../../providers/GooglePlacesProvider';
@@ -72,7 +73,7 @@ async function runTests(): Promise<TestResult> {
   const testDb = setTestDatabase(testDbPath);
   const db = testDb;
 
-  const app = fastify({ logger: false });
+  const app = fastify({ logger: false, ajv: { customOptions: { removeAdditional: false } } });
 
   const config = {
     GOOGLE_PLACES_API_KEY: '',
@@ -84,7 +85,333 @@ async function runTests(): Promise<TestResult> {
     OPENROUTER_API_KEY: 'sk-test-key-for-e2e-tests'
   };
 
+
+
+  await test('Geoapify uses the official geocoding and Places API endpoints', async () => {
+    const originalFetch = global.fetch;
+    const requestedUrls: URL[] = [];
+    global.fetch = async (input: any) => {
+      const url = new URL(String(input));
+      requestedUrls.push(url);
+      if (url.pathname === '/v1/geocode/search') {
+        return new Response(JSON.stringify({
+          results: [{ place_id: 'place-bengaluru', lat: 12.9716, lon: 77.5946 }]
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return new Response(JSON.stringify({
+        features: [{
+          type: 'Feature',
+          properties: {
+            place_id: 'geo-dental-1',
+            name: 'Example Dental Clinic',
+            formatted: 'Example Dental Clinic, Bengaluru, India',
+            lat: 12.97,
+            lon: 77.59,
+            categories: ['healthcare.dentist'],
+            datasource: { attribution: '© OpenStreetMap contributors', license: 'Open Database License' }
+          },
+          geometry: { type: 'Point', coordinates: [77.59, 12.97] }
+        }, {
+          type: 'Feature',
+          properties: {
+            place_id: 'geo-unnamed-2',
+            formatted: 'Unnamed place address, Bengaluru, India',
+            lat: 12.97,
+            lon: 77.59,
+            categories: ['healthcare.dentist']
+          },
+          geometry: { type: 'Point', coordinates: [77.59, 12.97] }
+        }]
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    };
+
+    try {
+      const provider = new GeoapifyProvider('test-geoapify-key');
+      const results = await provider.search('dentists in Bengaluru', {
+        location: 'Bengaluru, India',
+        category: 'dentist',
+        limit: 20
+      });
+      if (requestedUrls.length !== 2) throw new Error('expected one geocoding and one Places API request');
+      if (requestedUrls[0].pathname !== '/v1/geocode/search') throw new Error('must use official Geoapify geocoding endpoint');
+      if (requestedUrls[1].pathname !== '/v2/places') throw new Error('must use official Geoapify Places endpoint');
+      if (requestedUrls[1].searchParams.get('categories') !== 'healthcare.dentist') throw new Error('must map dentist query to official category');
+      if (requestedUrls[1].searchParams.get('filter') !== 'place:place-bengaluru') throw new Error('must constrain Places search to resolved city boundary');
+      if (results.length !== 1 || results[0].name !== 'Example Dental Clinic') throw new Error('must parse named Geoapify feature and reject unnamed places');
+      if (results[0].metadata.dataSourceAttribution !== '© OpenStreetMap contributors') throw new Error('must preserve source attribution');
+      if ((results[0].metadata.providerAttribution as any)?.url !== 'https://www.geoapify.com/') throw new Error('must provide required Geoapify follow-link attribution');
+      if ((results[0].metadata.searchPagination as any)?.complete !== true) throw new Error('must report pagination completeness');
+      if (provider.getQuotaInfo().usedToday < 2) throw new Error('must account for both external requests');
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
+
+  await test('Geoapify paginates large result sets and reserves credits conservatively', async () => {
+    const originalFetch = global.fetch;
+    const placeRequests: URL[] = [];
+    global.fetch = async (input: any) => {
+      const url = new URL(String(input));
+      if (url.pathname === '/v1/geocode/search') {
+        return new Response(JSON.stringify({ results: [{ place_id: 'place-bengaluru' }] }), {
+          status: 200, headers: { 'Content-Type': 'application/json' }
+        });
+      }
+      placeRequests.push(url);
+      const offset = Number(url.searchParams.get('offset') || 0);
+      const count = offset === 0 ? 500 : 100;
+      const features = Array.from({ length: count }, (_value, index) => ({
+        type: 'Feature',
+        properties: {
+          place_id: 'geo-place-' + (offset + index),
+          name: 'Dental Clinic ' + (offset + index),
+          formatted: 'Dental Clinic ' + (offset + index) + ', Bengaluru, India',
+          lat: 12.97,
+          lon: 77.59,
+          categories: ['healthcare.dentist']
+        },
+        geometry: { type: 'Point', coordinates: [77.59, 12.97] }
+      }));
+      return new Response(JSON.stringify({ features }), {
+        status: 200, headers: { 'Content-Type': 'application/json' }
+      });
+    };
+
+    try {
+      const provider = new GeoapifyProvider('test-geoapify-key');
+      const before = provider.getQuotaInfo().usedToday;
+      const results = await provider.search('dentists', { location: 'Bengaluru, India', limit: 600 });
+      if (results.length !== 600) throw new Error('should return all 600 fixture places');
+      if ((results[0].metadata.searchPagination as any)?.pages !== 2 || (results[0].metadata.searchPagination as any)?.complete !== true) throw new Error('must report complete two-page search metadata');
+      if (placeRequests.length !== 2) throw new Error('600 results should use two paginated Places calls');
+      if (placeRequests[0].searchParams.get('limit') !== '500' || placeRequests[0].searchParams.get('offset') !== '0') {
+        throw new Error('first page must request 500 results at offset 0');
+      }
+      if (placeRequests[1].searchParams.get('limit') !== '100' || placeRequests[1].searchParams.get('offset') !== '500') {
+        throw new Error('second page must request 100 results at offset 500');
+      }
+      if (provider.getQuotaInfo().usedToday - before !== 31) {
+        throw new Error('must reserve 1 geocode credit plus 25 and 5 Places credits');
+      }
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
+  await test('Geoapify rejects unsupported categories before network access', async () => {
+    const originalFetch = global.fetch;
+    let called = false;
+    global.fetch = async () => {
+      called = true;
+      return new Response('{}', { status: 200 });
+    };
+    try {
+      const provider = new GeoapifyProvider('test-geoapify-key');
+      let rejected = false;
+      try {
+        await provider.search('unknown business category', { location: 'Bengaluru, India' });
+      } catch {
+        rejected = true;
+      }
+      if (!rejected || called) throw new Error('unsupported category must fail closed without a network request');
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
+
+
+  await test('Cloudflare embeddings remain disabled without explicit Workers Free-plan confirmation', async () => {
+    const gatedApp = fastify({ logger: false });
+    const originalFetch = global.fetch;
+    let providerCalled = false;
+    global.fetch = async () => {
+      providerCalled = true;
+      return new Response('{}', { status: 200 });
+    };
+    try {
+      registerRoutes(gatedApp, {
+        CLOUDFLARE_EMBEDDINGS_ENABLED: true,
+        CLOUDFLARE_WORKERS_FREE_PLAN_CONFIRMED: false,
+        CLOUDFLARE_ACCOUNT_ID: 'test-account',
+        CLOUDFLARE_API_TOKEN: 'test-token'
+      }, { registry: new ProviderRegistry() });
+      await gatedApp.inject({
+        method: 'POST',
+        url: '/leads',
+        payload: { name: 'Gate Test Dental', category: 'dentist', description: 'Public dental services' }
+      });
+      await gatedApp.inject({ method: 'GET', url: '/leads?search=dentist' });
+      if (providerCalled) throw new Error('Cloudflare must not be called without Free-plan confirmation');
+    } finally {
+      global.fetch = originalFetch;
+      await gatedApp.close();
+    }
+  });
+
+  await test('opt-in semantic search sends only minimized public lead text to Cloudflare', async () => {
+    const embeddingApp = fastify({ logger: false, ajv: { customOptions: { removeAdditional: false } } });
+    const originalFetch = global.fetch;
+    const outboundTexts: string[][] = [];
+    global.fetch = async (_input: any, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body || '{}'));
+      outboundTexts.push(body.text);
+      const vector = new Array(1024).fill(0);
+      vector[0] = 1;
+      return new Response(JSON.stringify({
+        success: true,
+        result: { shape: [body.text.length, 1024], data: body.text.map(() => vector), pooling: 'mean' }
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    };
+    try {
+      const embeddingService = new CloudflareEmbeddingService({
+        enabled: true,
+        accountId: 'test-account',
+        apiToken: 'test-token',
+        dailyCharacterBudget: 100000
+      });
+      registerRoutes(embeddingApp, {
+        CLOUDFLARE_EMBEDDINGS_ENABLED: true,
+        CLOUDFLARE_WORKERS_FREE_PLAN_CONFIRMED: true,
+        CLOUDFLARE_ACCOUNT_ID: 'test-account',
+        CLOUDFLARE_API_TOKEN: 'test-token',
+        CLOUDFLARE_EMBEDDING_DAILY_CHAR_BUDGET: 100000
+      }, { registry: new ProviderRegistry(), embeddingService });
+
+      const created = await embeddingApp.inject({
+        method: 'POST',
+        url: '/leads',
+        payload: {
+          name: 'Private Dental Clinic Name',
+          email: 'owner@example.test',
+          phone: '+91 9876543210',
+          website: 'https://private.example.test',
+          address: '123 Main Street, Bengaluru',
+          category: 'dentist owner@example.test',
+          description: 'Family dental care. Contact owner@example.test or +91 9876543210. Visit https://private.example.test at 123 Main Street.'
+        }
+      });
+      if (created.statusCode !== 200) throw new Error('lead creation should succeed');
+      const firstOutbound = outboundTexts[0]?.[0] || '';
+      if (!firstOutbound.includes('Category: dentist')) throw new Error('category should be embedded');
+      for (const sensitive of ['Private Dental Clinic Name', 'owner@example.test', '+91 9876543210', 'private.example.test', '123 Main Street']) {
+        if (firstOutbound.includes(sensitive)) throw new Error('sensitive lead field leaked into embedding request: ' + sensitive);
+      }
+
+      const search = await embeddingApp.inject({ method: 'GET', url: '/leads?search=dentist' });
+      if (search.statusCode !== 200) throw new Error('hybrid search should succeed');
+      const found = JSON.parse(search.body);
+      if (!Array.isArray(found) || found.length !== 1) throw new Error('semantic search should find the embedded lead');
+      if (outboundTexts.length !== 2 || outboundTexts[1][0] !== 'dentist') {
+        throw new Error('safe search query should be embedded for hybrid retrieval');
+      }
+
+      const missingLead = getDatabase().addLead({
+        name: 'Backfill Dental Clinic',
+        category: 'dentist',
+        description: 'Public family dental services',
+        source: 'reindex-test'
+      });
+      const reindex = await embeddingApp.inject({
+        method: 'POST',
+        url: '/leads/reindex-embeddings',
+        payload: { ids: [missingLead.id], limit: 1 }
+      });
+      const reindexResult = JSON.parse(reindex.body);
+      if (reindex.statusCode !== 200 || reindexResult.requested !== 1 || reindexResult.processed !== 1) {
+        throw new Error('bounded embedding reindex should process the selected missing lead');
+      }
+      const emptyReindex = await embeddingApp.inject({
+        method: 'POST',
+        url: '/leads/reindex-embeddings',
+        payload: { ids: [], limit: 1 }
+      });
+      const emptyReindexResult = JSON.parse(emptyReindex.body);
+      if (emptyReindexResult.requested !== 0 || emptyReindexResult.processed !== 0) {
+        throw new Error('an explicitly empty reindex ID list must be a no-op');
+      }
+      const reindexedSearch = await embeddingApp.inject({ method: 'GET', url: '/leads?search=dentist' });
+      const invalidLead = await embeddingApp.inject({
+        method: 'POST',
+        url: '/leads',
+        payload: { name: 'Bad Lead', category: 'dentist', unexpectedField: true }
+      });
+      if (invalidLead.statusCode !== 400) throw new Error('unknown lead fields must be rejected by runtime schema');
+
+      const invalidTask = await embeddingApp.inject({
+        method: 'POST',
+        url: '/research/tasks',
+        payload: { query: 'dentists', location: 'Bengaluru', maxLeads: 3000 }
+      });
+      if (invalidTask.statusCode !== 400) throw new Error('research task limits must be validated at runtime');
+
+      const createdLeadId = JSON.parse(created.body).id;
+      const invalidReview = await embeddingApp.inject({
+        method: 'POST',
+        url: '/leads/' + createdLeadId + '/review',
+        payload: { status: 'verified', confidence: 2 }
+      });
+      if (invalidReview.statusCode !== 400) throw new Error('review confidence must be bounded by runtime schema');
+
+      const reindexedFound = JSON.parse(reindexedSearch.body);
+      if (!Array.isArray(reindexedFound) || reindexedFound.length !== 2) {
+        throw new Error('reindexed lead should participate in hybrid search');
+      }
+    } finally {
+      global.fetch = originalFetch;
+      await embeddingApp.close();
+    }
+  });
+
   console.log('Testing provider initialization with empty API keys...');
+
+  await test('provider registry is deny-by-default even when API keys are present', async () => {
+    const gateApp = fastify({ logger: false });
+    registerRoutes(gateApp, {
+      ...config,
+      GEOAPIFY_API_KEY: 'configured-but-not-approved',
+      GOOGLE_PLACES_API_KEY: 'configured-but-not-approved',
+      BRIGHT_DATA_SERP_API_KEY: 'configured-but-not-approved',
+      LANGSEARCH_API_KEY: 'configured-but-not-approved',
+      BRIGHT_DATA_WEB_SCRAPER_API_KEY: 'configured-but-not-approved',
+      LOCATIONIQ_API_KEY: 'configured-but-not-approved',
+      SERPAPI_API_KEY: 'configured-but-not-approved',
+      APPROVED_ZERO_COST_PROVIDERS: ''
+    });
+    const response = await gateApp.inject({ method: 'GET', url: '/providers/quotas' });
+    if (response.statusCode !== 200) throw new Error('provider quota endpoint should respond');
+    if (JSON.parse(response.body).length !== 0) throw new Error('API keys alone must not activate providers');
+    await gateApp.close();
+  });
+
+  await test('provider registry requires allowlist and explicit Free-plan confirmation', async () => {
+    const unconfirmedApp = fastify({ logger: false });
+    registerRoutes(unconfirmedApp, {
+      ...config,
+      GEOAPIFY_API_KEY: 'test-key',
+      GEOAPIFY_FREE_PLAN_CONFIRMED: false,
+      APPROVED_ZERO_COST_PROVIDERS: 'geoapify'
+    });
+    const unconfirmed = await unconfirmedApp.inject({ method: 'GET', url: '/providers/quotas' });
+    if (JSON.parse(unconfirmed.body).length !== 0) throw new Error('provider must remain disabled without Free-plan confirmation');
+    await unconfirmedApp.close();
+
+    const gateApp = fastify({ logger: false });
+    registerRoutes(gateApp, {
+      ...config,
+      GEOAPIFY_API_KEY: 'test-key',
+      GEOAPIFY_FREE_PLAN_CONFIRMED: true,
+      APPROVED_ZERO_COST_PROVIDERS: 'geoapify'
+    });
+    const response = await gateApp.inject({ method: 'GET', url: '/providers/quotas' });
+    const providers = JSON.parse(response.body);
+    if (!providers.some((provider: any) => provider.name === 'geoapify')) {
+      throw new Error('explicitly allowlisted and confirmed Free-plan provider should be registered');
+    }
+    await gateApp.close();
+  });
+
 
   // Provider availability tests when no keys are configured
   await test('GooglePlacesProvider throws when API key not configured', async () => {
@@ -97,10 +424,24 @@ async function runTests(): Promise<TestResult> {
     }
   });
 
-  await test('OpenStreetMapProvider works without API key', async () => {
-    const provider = new OpenStreetMapProvider('');
-    const result = await provider.search('Bengaluru');
-    if (result.length === 0) throw new Error('OpenStreetMap should return results without API key');
+  await test('OpenStreetMapProvider parses results without live network access', async () => {
+    const originalFetch = global.fetch;
+    global.fetch = async () => new Response(JSON.stringify([{
+      osm_id: 123,
+      lat: '12.9716',
+      lon: '77.5946',
+      display_name: 'Bengaluru, Karnataka, India',
+      type: 'city'
+    }]), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    try {
+      const provider = new OpenStreetMapProvider('');
+      const result = await provider.search('Bengaluru');
+      if (result.length !== 1 || result[0].name !== 'Bengaluru') {
+        throw new Error('provider should parse the deterministic fixture');
+      }
+    } finally {
+      global.fetch = originalFetch;
+    }
   });
 
   await test('TavilyProvider throws when API key not configured', async () => {
@@ -192,7 +533,7 @@ async function runTests(): Promise<TestResult> {
       this.requests.push({ model: request.model, messages: request.messages });
       const content = request.model === 'qwen/qwen3.8-27b:free'
         ? '## ANALYSIS SUMMARY\nOne fixture agency was found in Bengaluru.'
-        : JSON.stringify({ status: 'verified', issues: [], unsupportedClaims: [], weakEvidence: [], contradictions: [], qualityProblems: [], areasNeedingResearch: [] });
+        : JSON.stringify({ status: 'needs_revision', issues: ['Source-level evidence is unavailable to the AI reviewer.'], unsupportedClaims: [], weakEvidence: [], contradictions: [], qualityProblems: [], areasNeedingResearch: [] });
       return { id: `mock-${this.requests.length}`, object: 'chat.completion', created: Date.now(), model: request.model,
         choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }] };
     }
@@ -396,9 +737,20 @@ async function runTests(): Promise<TestResult> {
     if (response.statusCode !== 404) throw new Error(`status should be 404, got ${response.statusCode}`);
   });
 
+  await test('path parameters reject overlong lead, task and model identifiers', async () => {
+    const tooLongId = 'x'.repeat(81);
+    const tooLongModel = 'm'.repeat(81);
+    const invalidLead = await app.inject({ method: 'GET', url: '/leads/' + tooLongId });
+    const invalidTask = await app.inject({ method: 'GET', url: '/research/tasks/' + tooLongId });
+    const invalidModel = await app.inject({ method: 'GET', url: '/openrouter/quotas/' + tooLongModel });
+    if (invalidLead.statusCode !== 400) throw new Error(`overlong lead id should return 400, got ${invalidLead.statusCode}`);
+    if (invalidTask.statusCode !== 400) throw new Error(`overlong task id should return 400, got ${invalidTask.statusCode}`);
+    if (invalidModel.statusCode !== 400) throw new Error(`overlong model id should return 400, got ${invalidModel.statusCode}`);
+  });
+
   // Research routes run with deterministic search and mocked model responses; no external network is used.
   let completedResearchTaskId = '';
-  await test('POST /research/tasks runs Qwen analysis then independent Gemma verification', async () => {
+  await test('POST /research/tasks runs Qwen analysis then Gemma aggregate quality review', async () => {
     const originalFetch = global.fetch;
     global.fetch = async () => { throw new Error('Unexpected network access in mocked research route test'); };
     let response;
@@ -419,13 +771,19 @@ async function runTests(): Promise<TestResult> {
     if (persistedResearchLead.email !== 'contact@example.test') throw new Error('existing provider contact must not be overwritten by website structured data');
     if (persistedResearchLead.phone !== '+91-8000000000') throw new Error('missing provider phone should be enriched from structured data');
     const evidence = persistedResearchLead.metadata.researchEvidence as Record<string, unknown> | undefined;
-    if (evidence?.provenanceCompleteness !== 'partial') throw new Error('crawl provenance summary should be persisted');
+    if (evidence?.provenanceCompleteness !== 'field_pointers_recorded') throw new Error('field-level crawl provenance summary should be persisted');
+    if (typeof evidence?.extractorVersion !== 'string') throw new Error('extractor version should be persisted');
+    if (!evidence?.fieldEvidence || typeof evidence.fieldEvidence !== 'object') throw new Error('field-level evidence pointers should be persisted');
+    if (!evidence?.securityDecisions || typeof evidence.securityDecisions !== 'object') throw new Error('crawler security decisions should be persisted');
     if (typeof evidence?.contentSha256 !== 'string' || evidence.contentSha256.length !== 64) throw new Error('crawl content SHA-256 should be persisted');
     const evidenceRows = db.getLeadEvidenceByLeadId(persistedResearchLead.id);
     if (evidenceRows.length !== 1) throw new Error('one append-only evidence record should be persisted for the crawled lead');
     if (evidenceRows[0].taskId !== body.id || evidenceRows[0].provider !== 'mock-search') throw new Error('evidence must retain research task and provider identity');
     if (evidenceRows[0].fetchedUrl !== 'https://example.test' || evidenceRows[0].crawlSuccess !== true) throw new Error('evidence must retain fetched URL and crawl outcome');
     if (evidenceRows[0].contentSha256 !== evidence.contentSha256) throw new Error('relational evidence hash must match lead evidence metadata');
+    if (!evidenceRows[0].fieldEvidence?.phone) throw new Error('field evidence must include the structured-data phone pointer');
+    if (evidenceRows[0].extractorVersion !== evidence.extractorVersion) throw new Error('extractor version must match relational evidence');
+    if (evidenceRows[0].securityDecisions?.redirects !== 'disabled') throw new Error('crawler redirect decision must be persisted');
     const evidenceResponse = await app.inject({ method: 'GET', url: `/leads/${persistedResearchLead.id}/evidence` });
     if (evidenceResponse.statusCode !== 200) throw new Error('lead evidence API should return 200');
     const evidenceApiRows = JSON.parse(evidenceResponse.body);
@@ -434,8 +792,18 @@ async function runTests(): Promise<TestResult> {
     if (mockOpenRouter.requests[0].model !== 'qwen/qwen3.8-27b:free') throw new Error('Qwen must run first');
     if (mockOpenRouter.requests[1].model !== 'google/gemma-4-31b-it:free') throw new Error('Gemma must run second');
     const gemmaPrompt = mockOpenRouter.requests[1].messages.map(message => message.content).join('\n');
-    if (!gemmaPrompt.includes('ORIGINAL ANALYSIS') || !gemmaPrompt.includes('One fixture agency') || !gemmaPrompt.includes('Bengaluru Property Group'))
-      throw new Error('Gemma must receive Qwen analysis and original lead evidence');
+    if (!gemmaPrompt.includes('ORIGINAL ANALYSIS') || !gemmaPrompt.includes('One fixture agency') || !gemmaPrompt.includes('AI QUALITY REVIEW')) {
+      throw new Error('Gemma must receive Qwen analysis with an accurate quality-review label');
+    }
+    if (gemmaPrompt.includes('Bengaluru Property Group') || gemmaPrompt.includes('contact@example.test') ||
+      gemmaPrompt.includes('+91-8000000000') || gemmaPrompt.includes('https://example.test')) {
+      throw new Error('individual lead identity and contact details must not be sent to external AI');
+    }
+    const qwenPrompt = mockOpenRouter.requests[0].messages.map(message => message.content).join('\\n');
+    if (qwenPrompt.includes('real estate agencies') || qwenPrompt.includes('Bengaluru') ||
+      qwenPrompt.includes('Bengaluru Property Group') || qwenPrompt.includes('contact@example.test')) {
+      throw new Error('user query, location and individual lead data must not be sent to external AI');
+    }
   });
 
   await test('GET /research/tasks returns pending task records', async () => {
@@ -455,7 +823,7 @@ async function runTests(): Promise<TestResult> {
     if (task.status !== 'completed' || !task.results_json) throw new Error('completed task and results_json should be persisted');
     const results = JSON.parse(task.results_json);
     if (!results.analysis?.includes('One fixture agency')) throw new Error('Qwen analysis missing from persisted results');
-    if (results.verification?.status !== 'verified') throw new Error('Gemma verification missing from persisted results');
+    if (results.verification?.status !== 'needs_revision') throw new Error('AI quality review must not be presented as factual verification');
     if (!Array.isArray(results.leads) || results.leads[0]?.name !== 'Bengaluru Property Group') throw new Error('original lead evidence missing from persisted results');
   });
 
@@ -532,7 +900,7 @@ async function runTests(): Promise<TestResult> {
   await test('POST /crawl processes URLs through the injected crawler', async () => {
     const response = await app.inject({
       method: 'POST', url: '/crawl',
-      payload: { urls: ['https://example.test'], options: { maxDepth: 1 } }
+      payload: { urls: ['https://example.test'], options: { batchSize: 1 } }
     });
     if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}`);
     const body = JSON.parse(response.body);
@@ -616,8 +984,8 @@ async function runTests(): Promise<TestResult> {
     if (!body.error.includes('required') && !body.error) throw new Error('should have error message');
   });
 
-  // Real Playwright crawler test - uses actual browser automation
-  await test('Real Playwright crawler extracts content from HTTP served HTML', async () => {
+  // Real bounded streaming crawler test - uses a local HTTP server
+  await test('Streaming crawler extracts content from HTTP served HTML', async () => {
     // Create real crawler instance with allowLocalHost for test server
     const realCrawler = new CrawlerService({ timeout: 15000, allowLocalHost: true });
 
@@ -641,15 +1009,7 @@ async function runTests(): Promise<TestResult> {
     });
 
     try {
-      // Initialize and test the real crawler
-      await realCrawler.initialize();
-      console.log('Crawler config:', JSON.stringify({ allowLocalHost: realCrawler['config'].allowLocalHost }));
-      console.log('DNS Proxy started:', realCrawler['dnsProxy'] ? 'yes' : 'no');
-      if (realCrawler['dnsProxy']) {
-        console.log('Proxy port:', realCrawler['dnsProxy'].port);
-      }
       const result = await realCrawler.crawl(`http://${serverAddress}`, { timeout: 15000 });
-      console.log('Crawl result metadata:', JSON.stringify(result.metadata));
 
       if (!result.success) throw new Error(`crawl failed: ${result.error}`);
       if (!result.title) throw new Error('title should be extracted');
@@ -661,10 +1021,6 @@ async function runTests(): Promise<TestResult> {
       if (result.metadata.linksFound < 1) throw new Error('should find at least one link');
     } finally {
       await realCrawler.close();
-      // Verify browser is properly disconnected after close
-      if (realCrawler['browser'] && realCrawler['browser'].isConnected()) {
-        throw new Error('browser should be disconnected after close()');
-      }
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
@@ -790,40 +1146,8 @@ async function runTests(): Promise<TestResult> {
     if (result2 !== null) throw new Error('Multicast IPs should be blocked');
   });
 
-  // Connection-time DNS rebinding protection tests
-  await test('Connection-time validation blocks redirects to private IPs via DnsProxy', async () => {
-    // Create a server that returns a redirect to 127.0.0.1
-    const redirectPort = await getFreePort();
-    const redirectServer = http.createServer((req, res) => {
-      if (req.url === '/redirect') {
-        res.writeHead(302, { Location: 'http://127.0.0.1:3456/target' });
-        res.end();
-      } else {
-        res.writeHead(404);
-        res.end();
-      }
-    });
-
-    await new Promise<void>((resolve, reject) => {
-      redirectServer.listen(redirectPort, '0.0.0.0', () => resolve());
-      redirectServer.on('error', reject);
-    });
-
-    try {
-      const crawler = new CrawlerService({ allowLocalHost: false });
-      const result = await crawler.crawl(`http://127.0.0.1:${redirectPort}/redirect`);
-
-      // The crawl should fail because the redirect goes to a private IP
-      if (result.success) {
-        throw new Error('Crawl should have failed due to redirect to private IP');
-      }
-      if (!result.error?.includes('redirect') && !result.error?.includes('blocked')) {
-        throw new Error(`Expected redirect/blocked error, got: ${result.error}`);
-      }
-    } finally {
-      await new Promise<void>((resolve) => redirectServer.close(() => resolve()));
-    }
-  });
+  // Adversarial crawler redirect and DNS-rebinding coverage lives in CrawlerService.test.ts.
+  // The former test started at a blocked loopback URL, so it did not exercise a redirect response.
 
   await test('DnsProxy blocks connection attempts to private IPs at connection time', async () => {
     // This test verifies that the DnsProxy actually validates DNS at connection time

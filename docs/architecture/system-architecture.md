@@ -1,409 +1,138 @@
-# System Architecture
+# System Architecture — Current Implementation
 
-## Overview
+**Repository:** `mshaik727/AI-Growth-OS`  
+**Branch:** `fix/phase1-safety-hardening`  
+**Status:** Current implementation description. Historical designs are not runtime guarantees.
 
-AI Growth OS is an AI Search & Research Engine built with a layered architecture that prioritizes security, reliability, and correct AI orchestration. All network requests are protected by connection-time DNS validation to prevent SSRF and DNS rebinding attacks.
+## 1. Purpose and scope
 
-## Architecture Layers
+AI Growth OS is currently a local, single-user AI Search & Research Engine. Phase 1 provides a research API, provider-controlled discovery, bounded page fetching and extraction, durable research tasks, evidence persistence, hybrid search, and a minimal browser dashboard.
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                      Presentation Layer                         │
-│  ┌─────────────────┐  ┌─────────────────┐  ┌─────────────────┐│
-│  │   Web UI        │  │   API Clients   │  │  CLI Tools       ││
-│  └─────────────────┘  └─────────────────┘  └─────────────────┘│
-├─────────────────────────────────────────────────────────────────┤
-│                      Application Layer                            │
-│  ┌─────────────────┐  ┌─────────────────┐  ┌─────────────────┐│
-│  │   Crawler       │  │   Lead          │  │   AI            ││
-│  │   Service       │  │   Discovery     │  │   Service       ││
-│  └─────────────────┘  └─────────────────┘  └─────────────────┘│
-├─────────────────────────────────────────────────────────────────┤
-│                      Security Layer                             │
-│  ┌─────────────────┐  ┌─────────────────┐  ┌─────────────────┐│
-│  │   DNS Proxy     │  │   SSRF Guard    │  │   Request       ││
-│  │                 │  │                 │  │   Validator     ││
-│  └─────────────────┘  └─────────────────┘  └─────────────────┘│
-├─────────────────────────────────────────────────────────────────┤
-│                      Data Access Layer                          │
-│  ┌─────────────────┐  ┌─────────────────┐  ┌─────────────────┐│
-│  │   SQLite DB     │  │   Cache         │  │   Storage       ││
-│  │   (leads.db)    │  │                 │  │   Adapter       ││
-│  └─────────────────┘  └─────────────────┘  └─────────────────┘│
-├─────────────────────────────────────────────────────────────────┤
-│                      External Integrations                        │
-│  ┌─────────────────┐  ┌─────────────────┐  ┌─────────────────┐│
-│  │   OpenRouter    │  │   Playwright    │  │   HTTP Services  ││
-│  │   API           │  │   Browser       │  │                  ││
-│  └─────────────────┘  └─────────────────┘  └─────────────────┘│
-└─────────────────────────────────────────────────────────────────┘
-```
+This document describes the code currently on the Phase 1 feature branch. It does not declare Phase 1 accepted, authorize release, or describe future product and automation work as already implemented.
 
-## Core Components
-
-### 1. DNS-Validating Proxy (`src/services/DnsProxy.ts`)
-
-**Purpose:** Security gate for all network requests with connection-time DNS validation
-
-**Key Features:**
-- **Connection-time DNS validation**: Validates resolved IPs immediately before socket creation
-- **IP classification using ipaddr.js**: Accurate public/private IP detection
-- **HTTP/HTTPS proxy**: Transparent proxy for all outbound requests
-- **HTTP CONNECT tunnel**: Secure HTTPS tunneling via CONNECT method
-- **DNS rebinding protection**: Pins resolved IPs to detect changes
-
-**Exported Functions:**
-
-```typescript
-// IP validation and classification
-export function isPublicIp(ip: string): boolean    // Checks if IP is routable (unicast)
-export function isPrivateIp(ip: string): boolean    // Returns true for non-public IPs
-export function isLoopbackIp(ip: string): boolean   // Checks for loopback addresses
-export function isAllowedDestination(ip: string, allowLoopbackForTests: boolean): boolean
-
-// IP normalization
-export function normalizeIp(ip: string): string     // Normalizes to canonical lowercase
-
-// DNS resolution
-export async function resolveAllAddresses(hostname: string): Promise<string[]>  // Resolves A/AAAA with timeout
-
-// Server startup
-export async function startDnsProxy(options: DnsProxyOptions): Promise<DnsProxyServer>
-```
-
-**Connection-Time Validation Flow:**
-
-1. **DNS Resolution**: Resolve hostname to IP addresses (both IPv4 and IPv6)
-2. **IP Validation**: Check each resolved IP using `ipaddr.js.range() === 'unicast'`
-3. **Socket Creation**: Only proceed with `net.connect()` or `tls.connect()` after validation
-4. **Connection Verification**: Verify the actual remote address matches the validated IP
-
-```typescript
-const addresses = await resolveAllAddresses(hostname);
-
-for (const addr of addresses) {
-  if (!isAllowedDestination(addr, allowLoopbackForTests)) {
-    throw new Error(`Blocked prohibited destination address: ${addr}`);
-  }
-}
-
-const upstream = net.connect({ host: selectedIp, port, family });
-
-// Verify connection target
-if (normalizeIp(upstream.remoteAddress) !== normalizeIp(selectedIp)) {
-  throw new Error('Upstream remote address does not match validated IP');
-}
-```
-
-### 2. Crawler Service (`src/services/CrawlerService.ts`)
-
-**Purpose:** Web content extraction and processing with SSRF protection
-
-**Key Features:**
-- Playwright browser automation for JavaScript-rendered content
-- DNS-validating proxy integration for connection-time DNS enforcement
-- URL validation and normalization before any network request
-- Content extraction and structuring
-
-**Connection Flow with SSRF Protection:**
+## 2. Current architecture
 
 ```
-URL Request
-    │
-    ▼
-CrawlerService.validateAndResolveUrl()
-    │  → DNS resolution + IP validation
-    │  → DNS pinning check
-    ▼
-Playwright Browser (with DNS Proxy)
-    │
-    ▼
-Route Handler: validateAndResolveUrl() for each resource
-    │  → Blocks external resource requests
-    ▼
-Content Extraction
-    │
-    ▼
-Database Storage
+Browser / local API client
+          |
+          v
+Fastify server and route validation
+          |
+          +---- Minimal research dashboard
+          |
+          +---- Research submission / status / search / evidence APIs
+          |
+          v
+Durable SQLite research-task queue and worker
+          |
+          +---- Approved discovery-provider registry (deny by default)
+          |
+          +---- Bounded HTTP(S) crawler
+          |        |
+          |        +---- DNS resolution and public-IP checks
+          |        +---- Pinned destination connection
+          |        +---- Streaming byte/time limits
+          |        +---- Static server-delivered HTML only
+          |
+          +---- Content extraction (JSON-LD / Microdata and page content)
+          |
+          +---- Evidence and lead persistence
+          |
+          +---- Optional AI analysis / quality review
+          |
+          v
+SQLite
+  +-- application records and task state
+  +-- FTS5 full-text index
+  +-- sqlite-vec vector index (when embeddings are enabled)
+  +-- append-only evidence records
 ```
 
-**Key Methods:**
+Hybrid retrieval combines FTS5 and vector results using Reciprocal Rank Fusion (RRF). Vector functionality is implemented, but external embedding-provider activation remains gated and is not a prerequisite for safe default operation.
 
-```typescript
-async startDnsValidProxy(): Promise<void>    // Starts the DNS-validating proxy
-getProxyAddress(): string | undefined         // Returns proxy address for browser config
-async validateAndResolveUrl(url: string, baseUrl?: string): Promise<string | null>
-async crawl(url: string, options: CrawlConfig): Promise<CrawlResult>
-async crawlMultiple(urls: string[], options: CrawlConfig): Promise<CrawlResult[]>
-async close(): Promise<void>
-```
+## 3. Runtime components
 
-**DNS Pinning for Rebinding Protection:**
+### Fastify API and dashboard
 
-```typescript
-private pinnedIpMap: Map<string, string>;
+- Fastify provides the local HTTP API.
+- Route schemas validate request bodies, query parameters and dynamic identifiers.
+- The minimal dashboard is served by the application and supports research submission, task progress, saved-result search, review queue access, provider usage and evidence inspection.
+- Dashboard-to-API browser coverage exists in CI.
+- Authentication is a configured Bearer-token guard for local single-user use. When bound beyond loopback, a strong token is required. This is not multi-user identity, role-based access or tenant isolation.
 
-async validateAndResolveUrl(url: string): Promise<string | null> {
-  // ...
+### Durable task processing
 
-  // Detects DNS rebinding - IP changed from previously pinned value
-  const pinnedIp = pinnedIpMap.get(hostname);
-  if (pinnedIp && !addresses.includes(pinnedIp)) {
-    return null; // DNS rebinding attack blocked
-  }
+Research submissions are persisted in SQLite and processed by a worker using claims/leases, retries and restart recovery. Task state is therefore not dependent solely on an in-memory queue. Local Founder-machine operational acceptance remains separate from hosted CI evidence.
 
-  // Pin the first address for subsequent validations
-  if (!pinnedIpMap.has(hostname)) {
-    pinnedIpMap.set(hostname, addresses[0]);
-  }
+### Discovery providers
 
-  return absoluteUrl;
-}
-```
+Provider registration is deny-by-default. A provider must be explicitly allowlisted and pass its own configuration gates. Geoapify requires explicit Free-plan confirmation and remains disabled until the Founder verifies the actual account, bounded live usage, credits and attribution. An API key alone is not evidence of free eligibility.
 
-### 3. AI Orchestration (`src/services/AIService.ts`)
+### Crawler and SSRF boundary
 
-**Purpose:** Intelligent task routing and model coordination
+The current `src/services/CrawlerService.ts` uses bounded HTTP(S) requests; it does **not** use Playwright to crawl untrusted websites and does not execute page JavaScript.
 
-**Key Features:**
-- Qwen as primary reasoning model
-- Gemma for independent verification
-- Model selection based on task type
-- Response aggregation
+The crawler currently:
+- Resolves destination addresses and rejects private or otherwise disallowed destinations, subject to the explicit test-only local-host path.
+- Pins the validated destination for the connection to reduce DNS-rebinding risk.
+- Enforces response byte ceilings while streaming, before full body assembly.
+- Applies request/idle time limits and bounded page/batch settings.
+- Rejects compressed responses, URL credentials and nonstandard public ports.
+- Does not follow redirects.
+- Parses server-delivered HTML with Cheerio; JavaScript-rendered content is not collected.
 
-### 4. Database Layer
+Playwright remains a dependency for browser-based end-to-end testing; its presence in the dependency list does not mean the crawler uses a browser.
 
-**Purpose:** Persistent storage and data management
+### Extraction, provenance and evidence
 
-**Schema:**
+Content extraction supports structured page data such as JSON-LD and Microdata alongside page content. Evidence records preserve source/task identity, fetched URL and time, crawl outcome, content hash, structured summaries and field-level pointers, extractor version and crawler security-decision metadata. Evidence is append-only under the current database policy. Raw fetched page bodies are not retained.
 
-```sql
-leads (
-  id INTEGER PRIMARY KEY,
-  source_url TEXT,
-  company_name TEXT,
-  contact_name TEXT,
-  email TEXT,
-  phone TEXT,
-  notes TEXT,
-  created_at TIMESTAMP,
-  verified INTEGER DEFAULT 0
-)
-```
+The evidence record improves traceability; it does not independently prove that every extracted claim is true. Source-level review remains necessary.
 
-**Access:** `better-sqlite3` with parameterized queries
+### AI orchestration
 
-## Data Flow Architecture
+The current orchestration service uses the configured Qwen free model for research analysis and Gemma for an AI quality review. The Gemma review is **not** independent factual verification: the model receives anonymized aggregate counts rather than individual source records and cannot certify factual accuracy. The result status is constrained so the model cannot return a factual “verified” certification.
 
-### 1. HTTP Request Flow (with SSRF Protection)
+Model IDs and provider terms can change. The application’s free-model allowlist and quota controls are safeguards, not proof of the Founder’s live account eligibility or availability.
 
-```
-Client Request
-     │
-     ▼
-[DnsProxy.handleRequest()] ← HTTP Server
-     │
-     ├──────────────────────────────────────┐
-     ▼                                      ▼
-[HTTP]                                [HTTPS]
-     │                                      │
-     ▼                                      ▼
-[validateAndConnectHttp()]            [handleConnect()]
-     │                                      │
-     │ DNS Resolve → IP Validate → Socket    │ DNS Resolve → IP Validate → Socket
-     │                                      │
-     ▼                                      ▼
-[net.connect()]                       [net.connect()]
-     │                                      │
-     ▼                                      ▼
-[Upstream HTTP Server]           [Upstream HTTPS Server]
-     │                                      │
-     ▼                                      ▼
-[Response Stream]──────────────► Client Response
-```
+### Persistence and retrieval
 
-### 2. Playwright Crawl Flow
+SQLite is the application persistence layer. FTS5 supplies lexical search; sqlite-vec supplies vector indexing; the retrieval path combines results with Reciprocal Rank Fusion. The database and vector extension have automated coverage, including a Windows native extension smoke test in CI.
 
-```
-crawl(url)
-     │
-     ▼
-[validateAndResolveUrl(url)] ← DNS rebinding check
-     │
-     ▼
-[startDnsValidProxy()] ← Initialize proxy
-     │
-     ▼
-[Browser.newContext({proxy})] ← Route through proxy
-     │
-     ▼
-[page.route(**)] → validateAndResolveUrl() ← Block external resources
-     │
-     ▼
-[page.goto(url)]
-     │
-     ├──────────────┐
-     ▼              ▼
-[Success]     [Redirect] → validateRedirectDestination()
-                    │
-                    ▼
-              [validateAndResolveUrl()] ← Check redirect target
-```
+Embedding generation through Cloudflare Workers AI is disabled by default. The application cap is a local safeguard, not a provider quota guarantee. Do not enable embeddings until the actual Workers Free plan, model eligibility, usage and stop-on-quota behavior are confirmed without upgrading or enabling billing.
 
-### 3. Lead Discovery Flow
+## 4. Zero-cost operating policy
 
-```
-Source URL
-     │
-     ▼
-[Playwright Crawl] → SSRF-protected
-     │
-     ▼
-[Qwen Analysis] ← Initial extraction
-     │
-     ▼
-[Gemma Verification]
-     │
-     ▼
-[Lead Candidate]
-     │
-     ▼
-[Database Persistence]
-```
+- No paid API, paid model, subscription or automatic paid fallback is permitted.
+- Only explicitly approved free model IDs may be sent to the inference gateway.
+- Provider allowlists and application quotas are fail-closed safeguards.
+- Geoapify and Cloudflare embeddings remain gated until account-level free-plan verification.
+- FreeLLMAPI is optional. If used, its upstream routes must be verified as $0, with paid/custom routing and paid fallback disabled. A mocked compatibility test is not a live account test.
+- If free capacity or eligibility cannot be verified, the provider must remain disabled or the operation must stop.
 
-## Security Architecture
+## 5. Security and operational boundaries
 
-### Defense-in-Depth
+- Default operation is local and single-user.
+- Do not expose the service publicly or treat the Bearer token as multi-user authorization.
+- Crawler controls protect outbound fetches; they do not make arbitrary external content trustworthy.
+- Do not place secrets in source control, reports or logs.
+- Raw page bodies are not retained. Evidence is append-only; archival or disposal requires explicit Founder approval and a verified backup.
+- Protect the Founder’s existing local database during installation and testing. Use disposable databases for destructive tests.
 
-1. **DNS Proxy Layer**: Validates all outbound connections at connection time
-2. **IP Validation**: Strict unicast-only IP checking using ipaddr.js
-3. **SSRF Prevention**: Connection-time enforcement prevents DNS rebinding attacks
-4. **DNS Pinning**: Detects when DNS records change mid-session
-5. **Timeout Controls**: All DNS and network operations have timeouts
-6. **Error Isolation**: Safe error messages without sensitive data
-7. **Port Restrictions**: Only ports 80 and 443 allowed for proxy connections
-8. **Response Size Limits**: 2MB max response size
+## 6. Historical and planned architecture
 
-### SSRF Protection Implementation
+Older documents and diagrams that describe a DNS proxy plus Playwright browser crawler, JavaScript rendering, redirect traversal, or Gemma as an independent verifier are historical and superseded by this document and the current source code.
 
-```typescript
-// 1. Hostname extraction
-const url = new URL(inputUrl);
-const hostname = url.hostname;
+The following are roadmap items, not claims about current Phase 1 implementation:
+- Full product development beyond the minimal Phase 1 dashboard, including complete lead-generation workflows, enrichment, qualification, exports and reporting.
+- n8n automation through local HTTP APIs and webhooks, including scheduling, retries, error handling and monitoring. Runtime dependence on the previously problematic n8n MCP integration is not part of the current design.
+- Additional model-role selection and optimization after live free-tier eligibility, exact model IDs, quotas, terms and no-paid-fallback behavior are verified.
+- Broader user/workspace/role/tenant security, public deployment and production operations.
 
-// 2. DNS resolution
-const addresses = await resolveAllAddresses(hostname);
+## 7. Verification and release status
 
-// 3. IP validation (connection-time)
-for (const addr of addresses) {
-  if (!isPublicIp(addr)) {
-    throw new Error('Private IP not allowed');
-  }
-}
+The latest inspected PR-head CI run is [50020543303](https://github.com/mshaik727/AI-Growth-OS/actions/runs/50020543303) on commit `f30f55a9bee28adac0eca4fa8bbe459f952bfdf7`. Both Linux and Windows jobs completed successfully. Linux included dependency audit, typecheck, production build/start smoke test and the configured automated suite. Windows included dependency installation, typecheck, production build/start smoke test and native SQLite/sqlite-vec smoke test.
 
-// 4. Socket creation only after validation
-net.connect({ host: validatedAddress, port: targetPort, family });
-```
+Hosted CI does not verify the Founder’s local checkout, existing database or provider accounts.
 
-### HTTP CONNECT Tunnel (HTTPS)
-
-```
-Client ───CONNECT hostname:443───► Proxy
-    │                                   │
-    │◄──────200 Connection Established─│
-    │                                   │
-    │ TLS Handshake goes through proxy │
-    │                                   │
-    │ HTTP Request over TLS ───────────►│
-    │                                   │
-    │ ◄──────────── HTTP Response ──────│
-```
-
-### Proxy Mode (HTTP)
-
-```
-Client ───GET http://target/path───► Proxy
-    │                                │
-    │◄──────HTTP Response ───────────│
-```
-
-## Component Dependencies
-
-### External Dependencies (package.json)
-
-| Package | Purpose | Version |
-|---------|---------|---------|
-| better-sqlite3 | Database | ^9.0.0 |
-| playwright | Browser automation | ^1.47.0 |
-| ipaddr.js | IP classification | ^1.9.0 |
-| cockatiel | Circuit breakers | ^4.0.0 |
-| axios | HTTP client | ^1.6.0 |
-| cheerio | HTML parsing | ^1.0.0-rc.12 |
-
-### Internal Dependencies
-
-```
-CrawlerService → DnsProxy
-CrawlerService → AIService
-AIService → OpenRouter API
-DnsProxy → (uses net.Socket, no database)
-```
-
-## Configuration
-
-### Environment Variables
-
-```bash
-# Database
-DATABASE_URL=./data/leads.db
-
-# Security
-DNS_TIMEOUT_MS=5000
-MAX_RESPONSE_SIZE=10485760
-
-# AI Models
-Qwen_MODEL=qwen/qwen3.8-27b:free
-Gemma_MODEL=google/gemma-4-31b-it:free
-
-# OpenRouter
-OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
-OPENROUTER_TIMEOUT=30000
-
-# Crawler
-MAX_PAGES=10
-HEADERS_TIMEOUT=10000
-```
-
-### DNSProxyOptions
-
-```typescript
-interface DnsProxyOptions {
-  allowLocalHost: boolean;   // Allow localhost/loopback for testing
-  timeout: number;           // Request timeout in ms
-  pinnedIpMap: Map<string, string>;  // DNS pinning for rebinding protection
-}
-```
-
-## Monitoring & Observability
-
-- Error logging with context (no secrets)
-- Request timing metrics
-- DNS resolution statistics
-- Model response tracking
-- SSRF attempt counts
-
-## Scalability Considerations
-
-- SQLite suitable for development/small-scale
-- Connection pooling for high-concurrency
-- Caching layer for repeated DNS lookups
-- Horizontal scaling via multiple crawler instances
-
-## Test Architecture
-
-The test suite verifies:
-
-1. **SSRF Protection Tests (12 tests)**: Private IP blocking, DNS rebinding simulation, IPv6 validation, timeout handling
-2. **Integration Tests**: HTTP/HTTPS proxy functionality, Playwright crawling, error handling
-3. **TypeScript Compilation**: Strict mode compliance
-4. **Database Preservation**: Production database never modified by tests
+**Phase 1: NOT ACCEPTED. Phase 2: BLOCKED.** PR #4 remains draft and unmerged. This document does not authorize merge, deployment, public exposure, billing changes or destructive database operations.

@@ -14,6 +14,9 @@ export interface LeadEvidenceInput {
   pageTitle?: string;
   contentSha256?: string;
   structuredEntities: Array<{ type: string; name?: string | null }>;
+  fieldEvidence?: Record<string, { sourceFormat: 'json-ld' | 'microdata'; pointer: string }>;
+  extractorVersion?: string;
+  securityDecisions?: Record<string, unknown>;
   crawlError?: string;
 }
 
@@ -33,6 +36,8 @@ export class LeadDatabase {
       mkdirSync(dirname(resolve(dbPath)), { recursive: true });
     }
     this.db = require('better-sqlite3')(dbPath);
+    // Load sqlite-vec on the same connection used by the application database.
+    require('sqlite-vec').load(this.db);
     this.initialize();
   }
 
@@ -62,6 +67,24 @@ export class LeadDatabase {
         name, address, description, lead_id UNINDEXED
       );
 
+      -- One fixed 1024-dimensional index; incompatible model vectors cannot be mixed.
+      CREATE VIRTUAL TABLE IF NOT EXISTS lead_vectors USING vec0(
+        embedding float[1024],
+        +lead_id text
+      );
+      CREATE TABLE IF NOT EXISTS lead_embedding_map (
+        lead_id TEXT PRIMARY KEY,
+        vector_rowid INTEGER NOT NULL,
+        model_id TEXT NOT NULL,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE TABLE IF NOT EXISTS embedding_index_meta (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        model_id TEXT NOT NULL,
+        dimensions INTEGER NOT NULL,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+      );
+
       CREATE TABLE IF NOT EXISTS research_tasks (
         id TEXT PRIMARY KEY,
         query TEXT NOT NULL,
@@ -71,8 +94,15 @@ export class LeadDatabase {
         status TEXT DEFAULT 'pending',
         results_json TEXT,
         created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-        completed_at TEXT
+        updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        completed_at TEXT,
+        started_at TEXT,
+        lease_expires_at TEXT,
+        attempt_count INTEGER NOT NULL DEFAULT 0,
+        last_error TEXT
       );
+      CREATE INDEX IF NOT EXISTS idx_research_tasks_status_created
+        ON research_tasks(status, created_at);
 
       -- Append-only crawl/extraction evidence linked to each persisted lead.
       CREATE TABLE IF NOT EXISTS lead_evidence (
@@ -87,6 +117,9 @@ export class LeadDatabase {
         page_title TEXT,
         content_sha256 TEXT,
         structured_entities_json TEXT NOT NULL DEFAULT '[]',
+        field_evidence_json TEXT NOT NULL DEFAULT '{}',
+        extractor_version TEXT,
+        security_decisions_json TEXT NOT NULL DEFAULT '{}',
         crawl_error TEXT,
         created_at TEXT DEFAULT CURRENT_TIMESTAMP
       );
@@ -152,6 +185,8 @@ export class LeadDatabase {
       CREATE INDEX IF NOT EXISTS idx_quota_reservations_model ON quota_reservations(model_name);
     `);
     this.migrateLeadVerificationColumns();
+    this.migrateResearchTaskQueueColumns();
+    this.migrateLeadEvidenceColumns();
     this.migrateFtsIndexSchema();
   }
 
@@ -161,6 +196,28 @@ export class LeadDatabase {
    * the lead's name/address/description changed. Rebuild only the derived FTS
    * index from canonical lead rows; the leads table is never modified here.
    */
+  private migrateLeadEvidenceColumns(): void {
+    const columns = this.db.prepare('PRAGMA table_info(lead_evidence)').all() as Array<{ name: string }>;
+    const existing = new Set(columns.map(column => column.name));
+    if (!existing.has('field_evidence_json')) this.db.exec("ALTER TABLE lead_evidence ADD COLUMN field_evidence_json TEXT NOT NULL DEFAULT '{}'");
+    if (!existing.has('extractor_version')) this.db.exec('ALTER TABLE lead_evidence ADD COLUMN extractor_version TEXT');
+    if (!existing.has('security_decisions_json')) this.db.exec("ALTER TABLE lead_evidence ADD COLUMN security_decisions_json TEXT NOT NULL DEFAULT '{}'");
+  }
+
+  private migrateResearchTaskQueueColumns(): void {
+    const migrate = this.db.transaction(() => {
+      const columns = this.db.prepare('PRAGMA table_info(research_tasks)').all() as Array<{ name: string }>;
+      const existing = new Set(columns.map(column => column.name));
+      if (!existing.has('updated_at')) this.db.exec('ALTER TABLE research_tasks ADD COLUMN updated_at TEXT');
+      if (!existing.has('started_at')) this.db.exec('ALTER TABLE research_tasks ADD COLUMN started_at TEXT');
+      if (!existing.has('lease_expires_at')) this.db.exec('ALTER TABLE research_tasks ADD COLUMN lease_expires_at TEXT');
+      if (!existing.has('attempt_count')) this.db.exec('ALTER TABLE research_tasks ADD COLUMN attempt_count INTEGER NOT NULL DEFAULT 0');
+      if (!existing.has('last_error')) this.db.exec('ALTER TABLE research_tasks ADD COLUMN last_error TEXT');
+      this.db.exec('CREATE INDEX IF NOT EXISTS idx_research_tasks_status_created ON research_tasks(status, created_at)');
+    });
+    migrate();
+  }
+
   private migrateFtsIndexSchema(): void {
     const schema = this.db.prepare(
       "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'leads_fts'"
@@ -290,8 +347,9 @@ export class LeadDatabase {
     this.db.prepare(`
       INSERT INTO lead_evidence (
         id, lead_id, task_id, provider, discovery_url, fetched_url, fetched_at,
-        crawl_success, page_title, content_sha256, structured_entities_json, crawl_error
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        crawl_success, page_title, content_sha256, structured_entities_json,
+        field_evidence_json, extractor_version, security_decisions_json, crawl_error
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
       evidence.leadId,
@@ -304,6 +362,9 @@ export class LeadDatabase {
       evidence.pageTitle ?? null,
       evidence.contentSha256 ?? null,
       JSON.stringify(evidence.structuredEntities ?? []),
+      JSON.stringify(evidence.fieldEvidence ?? {}),
+      evidence.extractorVersion ?? null,
+      JSON.stringify(evidence.securityDecisions ?? {}),
       evidence.crawlError ?? null
     );
     return { id, ...evidence, createdAt: new Date().toISOString() };
@@ -327,9 +388,101 @@ export class LeadDatabase {
       pageTitle: row.page_title ? String(row.page_title) : undefined,
       contentSha256: row.content_sha256 ? String(row.content_sha256) : undefined,
       structuredEntities: JSON.parse(String(row.structured_entities_json || '[]')),
+      fieldEvidence: JSON.parse(String(row.field_evidence_json || '{}')),
+      extractorVersion: row.extractor_version ? String(row.extractor_version) : undefined,
+      securityDecisions: JSON.parse(String(row.security_decisions_json || '{}')),
       crawlError: row.crawl_error ? String(row.crawl_error) : undefined,
       createdAt: String(row.created_at),
     }));
+  }
+
+  private normalizeEmbedding(vector: number[]): number[] {
+    if (!Array.isArray(vector) || vector.length !== 1024 || vector.some(value => typeof value !== 'number' || !Number.isFinite(value))) {
+      throw new Error('Embedding must contain exactly 1024 finite numeric values');
+    }
+    const magnitude = Math.sqrt(vector.reduce((sum, value) => sum + value * value, 0));
+    if (!Number.isFinite(magnitude) || magnitude === 0) throw new Error('Embedding vector must have a non-zero magnitude');
+    return vector.map(value => value / magnitude);
+  }
+
+  storeLeadEmbedding(leadId: string, vector: number[], modelId: string): void {
+    if (!this.getLeadById(leadId)) throw new Error('Cannot embed a lead that does not exist');
+    if (!modelId.trim()) throw new Error('Embedding model ID is required');
+    const normalized = this.normalizeEmbedding(vector);
+    const bytes = Buffer.from(Float32Array.from(normalized).buffer);
+    const persist = this.db.transaction(() => {
+      const meta = this.db.prepare('SELECT model_id, dimensions FROM embedding_index_meta WHERE id = 1').get();
+      if (meta && (meta.model_id !== modelId || Number(meta.dimensions) !== 1024)) {
+        throw new Error('Embedding model mismatch: rebuild the vector index before changing models');
+      }
+      if (!meta) this.db.prepare('INSERT INTO embedding_index_meta (id, model_id, dimensions) VALUES (1, ?, 1024)').run(modelId);
+      this.deleteLeadEmbedding(leadId);
+      const inserted = this.db.prepare('INSERT INTO lead_vectors (embedding, lead_id) VALUES (?, ?)').run(bytes, leadId);
+      this.db.prepare('INSERT INTO lead_embedding_map (lead_id, vector_rowid, model_id) VALUES (?, ?, ?)').run(leadId, Number(inserted.lastInsertRowid), modelId);
+    });
+    persist();
+  }
+
+  deleteLeadEmbedding(leadId: string): void {
+    const mapping = this.db.prepare('SELECT vector_rowid FROM lead_embedding_map WHERE lead_id = ?').get(leadId);
+    if (!mapping) return;
+    this.db.prepare('DELETE FROM lead_vectors WHERE rowid = ?').run(mapping.vector_rowid);
+    this.db.prepare('DELETE FROM lead_embedding_map WHERE lead_id = ?').run(leadId);
+  }
+
+  searchLeadVectors(vector: number[], modelId: string, limit: number = 50): Array<{ leadId: string; distance: number }> {
+    const meta = this.db.prepare('SELECT model_id, dimensions FROM embedding_index_meta WHERE id = 1').get();
+    if (!meta) return [];
+    if (meta.model_id !== modelId || Number(meta.dimensions) !== 1024) throw new Error('Query embedding model does not match the stored vector index');
+    const normalized = this.normalizeEmbedding(vector);
+    const bytes = Buffer.from(Float32Array.from(normalized).buffer);
+    const safeLimit = Math.min(100, Math.max(1, Math.floor(limit)));
+    const rows = this.db.prepare('SELECT lead_id, distance FROM lead_vectors WHERE embedding MATCH ? ORDER BY distance LIMIT ' + safeLimit).all(bytes);
+    return rows.map((row: any) => ({ leadId: String(row.lead_id), distance: Number(row.distance) }));
+  }
+
+  searchLeadsHybrid(query: string, queryVector: number[], modelId: string, limit: number = 50, offset: number = 0): Lead[] {
+    const safeLimit = Math.min(100, Math.max(1, Math.floor(limit)));
+    let lexical: Lead[] = [];
+    try { lexical = this.searchLeads(query, safeLimit * 3, 0); } catch { /* Invalid FTS syntax must not block semantic search. */ }
+    const semantic = this.searchLeadVectors(queryVector, modelId, safeLimit * 3);
+    const scores = new Map<string, number>();
+    const rrfConstant = 60;
+    lexical.forEach((lead, index) => scores.set(lead.id, (scores.get(lead.id) || 0) + 1 / (rrfConstant + index + 1)));
+    semantic.forEach((item, index) => scores.set(item.leadId, (scores.get(item.leadId) || 0) + 1 / (rrfConstant + index + 1)));
+    const safeOffset = Math.max(0, Math.floor(offset));
+    return [...scores.entries()].sort((a, b) => b[1] - a[1]).slice(safeOffset, safeOffset + safeLimit)
+      .map(([leadId]) => this.getLeadById(leadId)).filter((lead): lead is Lead => Boolean(lead));
+  }
+  getLeadsMissingEmbeddings(limit: number = 64, ids?: string[]): Lead[] {
+    const safeLimit = Math.min(64, Math.max(1, Math.floor(limit)));
+    const requestedIds = Array.isArray(ids)
+      ? [...new Set(ids.filter(id => typeof id === 'string' && id.length > 0 && id.length <= 128))].slice(0, 64)
+      : [];
+    if (Array.isArray(ids) && requestedIds.length === 0) return [];
+    let rows: any[];
+    if (requestedIds.length > 0) {
+      const placeholders = requestedIds.map(() => '?').join(', ');
+      rows = this.db.prepare(
+        'SELECT l.id FROM leads l LEFT JOIN lead_embedding_map m ON m.lead_id = l.id ' +
+        'WHERE l.deleted_at IS NULL AND m.lead_id IS NULL AND l.id IN (' + placeholders + ') ' +
+        'ORDER BY l.created_at ASC LIMIT ' + safeLimit
+      ).all(...requestedIds);
+    } else {
+      rows = this.db.prepare(
+        'SELECT l.id FROM leads l LEFT JOIN lead_embedding_map m ON m.lead_id = l.id ' +
+        'WHERE l.deleted_at IS NULL AND m.lead_id IS NULL ORDER BY l.created_at ASC LIMIT ' + safeLimit
+      ).all();
+    }
+    return rows.map(row => this.getLeadById(String(row.id))).filter((lead): lead is Lead => Boolean(lead));
+  }
+
+  countLeadsMissingEmbeddings(): number {
+    const row = this.db.prepare(
+      'SELECT COUNT(*) AS total FROM leads l LEFT JOIN lead_embedding_map m ON m.lead_id = l.id ' +
+      'WHERE l.deleted_at IS NULL AND m.lead_id IS NULL'
+    ).get();
+    return Number(row?.total || 0);
   }
 
   searchLeads(query: string, limit: number = 50, offset: number = 0): Lead[] {
@@ -360,7 +513,7 @@ export class LeadDatabase {
   }
 
   getLeadById(id: string): Lead | undefined {
-    const stmt = this.db.prepare('SELECT * FROM leads WHERE id = ?');
+    const stmt = this.db.prepare('SELECT * FROM leads WHERE id = ? AND deleted_at IS NULL');
     const row = stmt.get(id);
     if (!row) return undefined;
     return LeadModel.fromDbRow(row as LeadDbRow);
@@ -399,6 +552,7 @@ export class LeadDatabase {
             VALUES (?, ?, ?, ?)
           `).run(row.name, row.address ?? '', row.description ?? '', row.id);
         }
+        this.deleteLeadEmbedding(id);
         return true;
       });
 
@@ -416,6 +570,7 @@ export class LeadDatabase {
         const info = stmt.run(id);
         if (info.changes <= 0) return false;
         this.db.prepare('DELETE FROM leads_fts WHERE lead_id = ?').run(id);
+        this.deleteLeadEmbedding(id);
         return true;
       });
       return deleteLeadTransaction();
@@ -433,8 +588,8 @@ export class LeadDatabase {
     maxLeads?: number;
   }): boolean {
     const stmt = this.db.prepare(`
-      INSERT INTO research_tasks (id, query, location, category, max_leads, status, created_at)
-      VALUES (@id, @query, @location, @category, @maxLeads, 'pending', CURRENT_TIMESTAMP)
+      INSERT INTO research_tasks (id, query, location, category, max_leads, status, created_at, updated_at)
+      VALUES (@id, @query, @location, @category, @maxLeads, 'pending', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
     `);
 
     try {
@@ -452,21 +607,119 @@ export class LeadDatabase {
     }
   }
 
-  updateResearchTaskStatus(id: string, status: 'pending' | 'processing' | 'completed' | 'failed', results?: unknown): boolean {
+  updateResearchTaskStatus(
+    id: string,
+    status: 'pending' | 'processing' | 'completed' | 'failed',
+    results?: unknown,
+    errorMessage?: string
+  ): boolean {
+    const hasResults = results !== undefined;
+    const resultsJson = hasResults ? JSON.stringify(results) : null;
     const stmt = this.db.prepare(`
       UPDATE research_tasks
-      SET status = ?, results_json = ?, completed_at = CURRENT_TIMESTAMP
+      SET status = ?,
+          results_json = CASE WHEN ? = 1 THEN ? ELSE results_json END,
+          last_error = CASE
+            WHEN ? IS NOT NULL THEN ?
+            WHEN ? = 'completed' THEN NULL
+            ELSE last_error
+          END,
+          updated_at = CURRENT_TIMESTAMP,
+          completed_at = CASE WHEN ? IN ('completed', 'failed') THEN CURRENT_TIMESTAMP ELSE NULL END,
+          started_at = CASE WHEN ? = 'processing' THEN COALESCE(started_at, CURRENT_TIMESTAMP) WHEN ? IN ('pending', 'completed', 'failed') THEN NULL ELSE started_at END,
+          lease_expires_at = CASE WHEN ? IN ('pending', 'completed', 'failed') THEN NULL ELSE lease_expires_at END
       WHERE id = ?
     `);
 
     try {
-      const resultsJson = results ? JSON.stringify(results) : null;
-      const info = stmt.run(status, resultsJson, id);
+      const info = stmt.run(
+        status,
+        hasResults ? 1 : 0,
+        resultsJson,
+        errorMessage || null,
+        errorMessage || null,
+        status,
+        status,
+        status,
+        status,
+        status,
+        id
+      );
       return info.changes > 0;
     } catch (e) {
       console.error('Error updating research task:', e);
       return false;
     }
+  }
+
+  claimNextResearchTask(leaseSeconds: number = 120): { id: string; attemptCount: number } | undefined {
+    const safeLeaseSeconds = Math.min(3600, Math.max(30, Math.floor(leaseSeconds)));
+    const now = new Date();
+    const leaseExpiresAt = new Date(now.getTime() + safeLeaseSeconds * 1000).toISOString();
+    const claim = this.db.transaction(() => {
+      const row = this.db.prepare(
+        "SELECT id, attempt_count FROM research_tasks WHERE status = 'pending' ORDER BY created_at ASC LIMIT 1"
+      ).get() as { id: string; attempt_count: number } | undefined;
+      if (!row) return undefined;
+      const result = this.db.prepare(`
+        UPDATE research_tasks
+        SET status = 'processing',
+            started_at = ?,
+            lease_expires_at = ?,
+            attempt_count = attempt_count + 1,
+            updated_at = CURRENT_TIMESTAMP,
+            completed_at = NULL,
+            last_error = NULL
+        WHERE id = ? AND status = 'pending'
+      `).run(now.toISOString(), leaseExpiresAt, row.id);
+      if (result.changes !== 1) return undefined;
+      return { id: String(row.id), attemptCount: Number(row.attempt_count || 0) + 1 };
+    });
+    return claim.immediate();
+  }
+
+  renewResearchTaskLease(id: string, leaseSeconds: number = 120): boolean {
+    const safeLeaseSeconds = Math.min(3600, Math.max(30, Math.floor(leaseSeconds)));
+    const leaseExpiresAt = new Date(Date.now() + safeLeaseSeconds * 1000).toISOString();
+    const result = this.db.prepare(
+      "UPDATE research_tasks SET lease_expires_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'processing'"
+    ).run(leaseExpiresAt, id);
+    return result.changes === 1;
+  }
+
+  recoverExpiredResearchTasks(
+    maxAttempts: number = 3,
+    now: string = new Date().toISOString()
+  ): { requeued: number; failed: number } {
+    const safeMaxAttempts = Math.min(10, Math.max(1, Math.floor(maxAttempts)));
+    const recover = this.db.transaction(() => {
+      const requeued = this.db.prepare(`
+        UPDATE research_tasks
+        SET status = 'pending',
+            started_at = NULL,
+            lease_expires_at = NULL,
+            completed_at = NULL,
+            last_error = 'Worker lease expired; task requeued',
+            updated_at = CURRENT_TIMESTAMP
+        WHERE status = 'processing'
+          AND (lease_expires_at IS NULL OR lease_expires_at <= ?)
+          AND attempt_count < ?
+      `).run(now, safeMaxAttempts);
+      const failed = this.db.prepare(`
+        UPDATE research_tasks
+        SET status = 'failed',
+            started_at = NULL,
+            lease_expires_at = NULL,
+            completed_at = CURRENT_TIMESTAMP,
+            last_error = 'Worker lease expired after maximum attempts',
+            updated_at = CURRENT_TIMESTAMP
+        WHERE status = 'processing'
+          AND (lease_expires_at IS NULL OR lease_expires_at <= ?)
+          AND attempt_count >= ?
+      `).run(now, safeMaxAttempts);
+      return { requeued: requeued.changes, failed: failed.changes };
+    });
+    return recover.immediate();
   }
 
   getResearchTask(id: string): {
@@ -479,6 +732,11 @@ export class LeadDatabase {
     results_json?: string | null;
     created_at: string;
     completed_at?: string | null;
+    updated_at?: string | null;
+    started_at?: string | null;
+    lease_expires_at?: string | null;
+    attempt_count?: number;
+    last_error?: string | null;
   } | undefined {
     const stmt = this.db.prepare('SELECT * FROM research_tasks WHERE id = ?');
     return stmt.get(id);
@@ -494,6 +752,11 @@ export class LeadDatabase {
     results_json?: string | null;
     created_at: string;
     completed_at?: string | null;
+    updated_at?: string | null;
+    started_at?: string | null;
+    lease_expires_at?: string | null;
+    attempt_count?: number;
+    last_error?: string | null;
   }[] {
     const stmt = this.db.prepare(`
       SELECT * FROM research_tasks
@@ -504,14 +767,38 @@ export class LeadDatabase {
     return stmt.all(limit);
   }
 
-  incrementProviderUsage(provider: string, endpoint: string, date?: string): void {
+  reserveProviderUsageBudget(provider: string, endpoint: string, date: string, amount: number, limit: number): boolean {
     const dateStr = date || new Date().toISOString().split('T')[0];
+    const safeAmount = Math.max(1, Math.floor(amount));
+    const safeLimit = Math.max(0, Math.floor(limit));
+    if (safeAmount > safeLimit) return false;
+
+    const reserve = this.db.transaction(() => {
+      const row = this.db.prepare(
+        'SELECT COALESCE(SUM(count), 0) AS total FROM provider_usage WHERE provider = ? AND date = ?'
+      ).get(provider, dateStr);
+      const used = Number(row?.total || 0);
+      if (used + safeAmount > safeLimit) return false;
+
+      this.db.prepare(`
+        INSERT INTO provider_usage (provider, endpoint, count, date)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(provider, endpoint, date) DO UPDATE SET count = count + excluded.count
+      `).run(provider, endpoint, safeAmount, dateStr);
+      return true;
+    });
+    return reserve.immediate();
+  }
+
+  incrementProviderUsage(provider: string, endpoint: string, date?: string, amount: number = 1): void {
+    const dateStr = date || new Date().toISOString().split('T')[0];
+    const safeAmount = Math.max(1, Math.floor(amount));
     const stmt = this.db.prepare(`
       INSERT INTO provider_usage (provider, endpoint, count, date)
-      VALUES (?, ?, 1, ?)
-      ON CONFLICT(provider, endpoint, date) DO UPDATE SET count = count + 1
+      VALUES (?, ?, ?, ?)
+      ON CONFLICT(provider, endpoint, date) DO UPDATE SET count = count + excluded.count
     `);
-    stmt.run(provider, endpoint, dateStr);
+    stmt.run(provider, endpoint, safeAmount, dateStr);
   }
 
   getProviderUsage(provider: string, date?: string): number {

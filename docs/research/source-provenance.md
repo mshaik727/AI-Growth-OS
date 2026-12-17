@@ -512,3 +512,11 @@ cron.schedule('0 0 * * 0', () => {
   securityTeam.notify(report);
 });
 ```
+
+---
+
+## Current implemented evidence status — 2026-12-17
+
+The “design only / no source implementation” statements in this document describe an older state and are superseded for the basic evidence store. Current source has an append-only `lead_evidence` table and `GET /leads/:id/evidence`; it records provider/task IDs, discovery/fetched URLs, fetch timestamp, crawl outcome, title, content hash, structured entity summaries and crawl error. SQLite triggers reject updates and deletes.
+
+The full provenance design is **still PARTIAL**, not complete. Missing items include per-field source pointers, extractor/version identifiers, explicit security-decision audit records, redirect-chain history (redirects remain disabled), raw response archival and a retention policy. Do not describe the complete design specification as implemented. See [current implementation reconciliation](../CURRENT_IMPLEMENTATION_RECONCILIATION.md).

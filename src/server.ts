@@ -3,6 +3,7 @@ import { timingSafeEqual } from 'node:crypto';
 import fastifyFormbody from '@fastify/formbody';
 import fastifyCors from '@fastify/cors';
 import { registerRoutes } from './api/routes';
+import { registerDashboard } from './api/dashboard';
 import { getDatabase } from './db';
 
 const allowedOrigins = (process.env.CORS_ALLOWED_ORIGINS || '')
@@ -12,16 +13,18 @@ const allowedOrigins = (process.env.CORS_ALLOWED_ORIGINS || '')
 
 const config = {
   PORT: process.env.PORT || 3000,
+  RESEARCH_WORKER_ENABLED: process.env.RESEARCH_WORKER_ENABLED !== 'false',
   HOST: process.env.HOST || 'localhost',
-  GOOGLE_PLACES_API_KEY: process.env.GOOGLE_PLACES_API_KEY || '',
   GEOAPIFY_API_KEY: process.env.GEOAPIFY_API_KEY || '',
-  BRIGHT_DATA_SERP_API_KEY: process.env.BRIGHT_DATA_SERP_API_KEY || '',
-  LANGSEARCH_API_KEY: process.env.LANGSEARCH_API_KEY || '',
-  BRIGHT_DATA_WEB_SCRAPER_API_KEY: process.env.BRIGHT_DATA_WEB_SCRAPER_API_KEY || '',
-  LOCATIONIQ_API_KEY: process.env.LOCATIONIQ_API_KEY || '',
-  TAVILY_API_KEY: process.env.TAVILY_API_KEY || '',
-  SERPAPI_API_KEY: process.env.SERPAPI_API_KEY || '',
-  OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY || '',
+  GEOAPIFY_FREE_PLAN_CONFIRMED: process.env.GEOAPIFY_FREE_PLAN_CONFIRMED === 'true',
+  APPROVED_ZERO_COST_PROVIDERS: process.env.APPROVED_ZERO_COST_PROVIDERS || '',
+  OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY || process.env.LLM_GATEWAY_API_KEY || '',
+  OPENROUTER_BASE_URL: process.env.OPENROUTER_BASE_URL || process.env.LLM_GATEWAY_BASE_URL || 'https://openrouter.ai/api/v1',
+  CLOUDFLARE_EMBEDDINGS_ENABLED: process.env.CLOUDFLARE_EMBEDDINGS_ENABLED === 'true',
+  CLOUDFLARE_WORKERS_FREE_PLAN_CONFIRMED: process.env.CLOUDFLARE_WORKERS_FREE_PLAN_CONFIRMED === 'true',
+  CLOUDFLARE_ACCOUNT_ID: process.env.CLOUDFLARE_ACCOUNT_ID || '',
+  CLOUDFLARE_API_TOKEN: process.env.CLOUDFLARE_API_TOKEN || '',
+  CLOUDFLARE_EMBEDDING_DAILY_CHAR_BUDGET: Number(process.env.CLOUDFLARE_EMBEDDING_DAILY_CHAR_BUDGET || 3000000),
   API_ACCESS_TOKEN: process.env.API_ACCESS_TOKEN || '',
 };
 
@@ -63,7 +66,8 @@ async function createServer() {
 
   const app = Fastify({
     logger: true,
-    bodyLimit: 10 * 1024 * 1024
+    bodyLimit: 10 * 1024 * 1024,
+    ajv: { customOptions: { removeAdditional: false } }
   });
 
   try {
@@ -96,7 +100,8 @@ async function createServer() {
       });
     }
 
-    registerRoutes(app, config);
+    registerRoutes(app, config, { startResearchWorker: config.RESEARCH_WORKER_ENABLED });
+    registerDashboard(app);
 
     return app;
   } catch (error) {

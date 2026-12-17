@@ -1,6 +1,6 @@
 # Testing Strategy
 
-**Current status:** Automated CI passed on source commit `0972892d89485062c6e0b7f8c9ee32b16e1c5317` on 2026-12-16. The latest branch update after that run changes documentation only; its CI run is pending. See [current project readiness](../PROJECT_READINESS_STATUS.md).
+**Current status:** CI run [49895396385](https://github.com/mshaik727/AI-Growth-OS/actions/runs/49895396385) passed on commit `38afcb48923b44cd9da41bfb4f6e5ba4105dab43`, including the current code/test head `04364c58c430a7ba28cd72be448ffa5d6b7d6f88`. See [current project readiness](../PROJECT_READINESS_STATUS.md).
 
 ## CI verification workflow
 
@@ -67,3 +67,19 @@ Use the same Node.js major version as CI (Node 24). On Linux CI, `--with-deps` i
 3. Reproduce with the same Node version and browser prerequisites.
 4. Fix the root cause in a feature branch.
 5. Re-run the full CI workflow; do not report success based on typecheck alone.
+
+---
+
+## Current CI and test-command correction — 2026-12-17
+
+The earlier CI commit reference and Playwright-crawler test description above are historical. Current CI run [49893038245](https://github.com/mshaik727/AI-Growth-OS/actions/runs/49893038245) passed both jobs on commit `36861b315f012707545f02e602d72f5bee6f33ec`.
+
+The authoritative test commands are those in the current root `package.json`. The Linux full suite includes OpenRouter, research orchestration, API routes, content extraction, database migration, task queue, worker lifecycle, server security, vector/RRF, embedding safety, crawler streaming byte limits and Geoapify UTC quota rollover. The Windows job validates dependency installation, typecheck, production build/start and native SQLite/sqlite-vec vector behavior; it does not run every Linux test suite.
+
+The crawler test is now a local HTTP streaming test, not a Playwright browser test. See [current implementation reconciliation](../CURRENT_IMPLEMENTATION_RECONCILIATION.md).
+
+
+
+## Current crawler test prerequisite correction — 2026-12-17
+
+Older instructions above that require installing Playwright Chromium for crawler integration tests are historical. The current untrusted-page crawler uses bounded streaming HTTP(S); the crawler regression tests use local HTTP fixtures and do not launch Chromium. Run `npm test` to execute the crawler byte-limit and API-schema tests. The Playwright package and CI browser-install step remain in the repository, but they are not required by the current crawler test suite.

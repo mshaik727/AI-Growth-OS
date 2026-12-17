@@ -96,13 +96,17 @@ export async function resolveAllAddresses(
 
   for (const result of results) {
     if (result.status === 'fulfilled') {
-      // resolve4 returns string[], resolve6 returns {address, family}[]
-      if (Array.isArray(result.value) && result.value.length > 0) {
-        const first = result.value[0];
-        if (typeof first === 'string') {
-          addresses.push(first);
-        } else if (first && typeof first === 'object' && 'address' in first) {
-          addresses.push((first as { address: string }).address);
+      // dns.promises.resolve4() and resolve6() both return arrays of IP strings.
+      // Inspect every answer: accepting only the first A/AAAA record can hide a
+      // private address behind a public address in a mixed DNS response.
+      if (Array.isArray(result.value)) {
+        for (const entry of result.value) {
+          if (typeof entry === 'string') {
+            addresses.push(entry);
+          } else if (entry && typeof entry === 'object' && 'address' in entry) {
+            // Defensive compatibility with resolver adapters that return records.
+            addresses.push((entry as { address: string }).address);
+          }
         }
       }
     } else {

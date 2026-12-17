@@ -171,3 +171,10 @@ The read-only Engineering Readiness Assessment has **not yet been completed**. B
 
 ---
 *Report generated on 2026-12-16 based on evidence from local git repository and GitHub API inspection.*
+
+---
+
+## Historical-report notice — 2026-12-17
+
+This report is a historical repository/Phase 4 snapshot and must not be used as the current implementation or CI status. The current branch includes subsequent Phase 1 implementation and safety work. See [docs/CURRENT_IMPLEMENTATION_RECONCILIATION.md](docs/CURRENT_IMPLEMENTATION_RECONCILIATION.md) and [docs/PROJECT_READINESS_STATUS.md](docs/PROJECT_READINESS_STATUS.md). Current CI run 49893038245 passed Linux and Windows jobs on source commit 36861b315f012707545f02e602d72f5bee6f33ec. Phase 1 is still NOT ACCEPTED; provider-account and Founder-machine acceptance gates remain.
+

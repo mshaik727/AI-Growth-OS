@@ -23,6 +23,14 @@ try {
     CREATE VIRTUAL TABLE leads_fts USING fts5(name, address, description, lead_id);
     INSERT INTO leads_fts (name, address, description, lead_id)
     VALUES ('Legacy Clinic', '', '', 'internalidtoken');
+    CREATE TABLE lead_evidence (
+      id TEXT PRIMARY KEY, lead_id TEXT NOT NULL, task_id TEXT NOT NULL,
+      provider TEXT NOT NULL, discovery_url TEXT, fetched_url TEXT,
+      fetched_at TEXT NOT NULL, crawl_success INTEGER NOT NULL,
+      page_title TEXT, content_sha256 TEXT,
+      structured_entities_json TEXT NOT NULL DEFAULT '[]',
+      crawl_error TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
   `);
   legacy.close();
 
@@ -31,6 +39,10 @@ try {
   const columns = inspect.prepare('PRAGMA table_info(leads)').all().map((column: { name: string }) => column.name);
   assert.ok(columns.includes('verification_status'));
   assert.ok(columns.includes('confidence'));
+  const evidenceColumns = inspect.prepare('PRAGMA table_info(lead_evidence)').all().map((column: { name: string }) => column.name);
+  assert.ok(evidenceColumns.includes('field_evidence_json'));
+  assert.ok(evidenceColumns.includes('extractor_version'));
+  assert.ok(evidenceColumns.includes('security_decisions_json'));
 
   const legacyRow = inspect.prepare('SELECT * FROM leads WHERE id = ?').get('internalidtoken');
   assert.equal(legacyRow.name, 'Legacy Clinic');
@@ -67,12 +79,18 @@ try {
       pageTitle: 'Evidence Clinic',
       contentSha256: 'a'.repeat(64),
       structuredEntities: [{ type: 'LocalBusiness', name: 'Evidence Clinic' }],
+      fieldEvidence: { name: { sourceFormat: 'json-ld', pointer: 'structuredData[0].properties.name' } },
+      extractorVersion: 'agos-content-extractor/1',
+      securityDecisions: { redirects: 'disabled', privateNetworkAccess: 'denied' },
     }
   );
   const evidenceRows = database.getLeadEvidenceByLeadId(evidenceLead.id);
   assert.equal(evidenceRows.length, 1);
   assert.equal(evidenceRows[0].taskId, 'evidence-task-1');
   assert.equal(evidenceRows[0].contentSha256, 'a'.repeat(64));
+  assert.deepEqual(evidenceRows[0].fieldEvidence, { name: { sourceFormat: 'json-ld', pointer: 'structuredData[0].properties.name' } });
+  assert.equal(evidenceRows[0].extractorVersion, 'agos-content-extractor/1');
+  assert.deepEqual(evidenceRows[0].securityDecisions, { redirects: 'disabled', privateNetworkAccess: 'denied' });
   assert.throws(() => inspect.prepare('UPDATE lead_evidence SET provider = ? WHERE id = ?').run('tampered', evidenceRows[0].id), /append-only/);
   assert.throws(() => inspect.prepare('DELETE FROM lead_evidence WHERE id = ?').run(evidenceRows[0].id), /append-only/);
 

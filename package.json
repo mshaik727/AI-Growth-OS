@@ -2,17 +2,31 @@
   "name": "ai-growth-os",
   "version": "0.1.0",
   "description": "AI Search & Research Engine",
-  "main": "index.js",
+  "main": "dist/server.js",
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.tests.json",
-    "test": "npm run test:openrouter && npm run test:research && npm run test:routes && npm run test:extractor && npm run test:db && npm run test:security && npm run test:vector",
+    "test": "npm run test:openrouter && npm run test:gateway && npm run test:research && npm run test:routes && npm run test:extractor && npm run test:db && npm run test:queue && npm run test:worker && npm run test:security && npm run test:auth && npm run test:vector && npm run test:embeddings && npm run test:crawler && npm run test:geoapify && npm run test:reindex && npm run test:crawl-schema && npm run test:dashboard",
     "test:openrouter": "tsx src/services/OpenRouterService.test.ts && tsx src/services/OpenRouterService.comprehensive.test.ts && tsx src/services/OpenRouterService.circuit.test.ts",
     "test:research": "tsx src/services/ResearchOrchestrationService.test.ts",
     "test:routes": "tsx src/api/__tests__/routes.e2e.test.ts",
     "test:extractor": "tsx src/services/ContentExtractor.test.ts",
     "test:db": "tsx src/db/LeadDatabase.migration.test.ts",
     "test:security": "tsx src/server.security.test.ts",
-    "test:vector": "tsx src/db/vector-search.test.ts"
+    "test:vector": "tsx src/db/vector-search.test.ts",
+    "dev": "tsx src/server.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js",
+    "test:embeddings": "tsx src/services/CloudflareEmbeddingService.test.ts",
+    "smoke:start": "node scripts/smoke-start.cjs",
+    "test:queue": "tsx src/db/research-task-queue.test.ts",
+    "test:worker": "tsx src/api/__tests__/research-worker.test.ts",
+    "test:crawler": "tsx src/services/CrawlerService.test.ts",
+    "test:geoapify": "tsx src/providers/GeoapifyProvider.test.ts",
+    "test:reindex": "tsx src/api/__tests__/reindex-embeddings.test.ts",
+    "test:crawl-schema": "tsx src/api/__tests__/crawl-schema.test.ts",
+    "test:dashboard": "tsx src/api/__tests__/dashboard.test.ts",
+    "test:auth": "tsx src/server.auth.test.ts",
+    "test:gateway": "tsx src/services/OpenRouterGateway.test.ts"
   },
   "keywords": [],
   "author": "",
@@ -45,5 +59,10 @@
     "css-what": "^8.1.0",
     "tar": "^8.0.2",
     "node-gyp": "^13.2.0"
+  },
+  "allowScripts": {
+    "better-sqlite3@13.2.0": true,
+    "esbuild@0.28.2": true,
+    "sqlite3@6.0.1": true
   }
 }

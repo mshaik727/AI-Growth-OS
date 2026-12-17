@@ -67,6 +67,8 @@ function mergeStructuredValue(
   return { value: unique.length === 1 ? unique[0] : unique, conflicts: true };
 }
 
+export const CONTENT_EXTRACTOR_VERSION = 'agos-content-extractor/1';
+
 export class ContentExtractor {
   extract(html: string, url?: string): ExtractedContent {
     const doc = cheerio.load(html);

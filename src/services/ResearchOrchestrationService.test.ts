@@ -109,11 +109,11 @@ async function runTests(): Promise<void> {
       const prompt = (service as any).buildResearchPrompt('research query', 'location', [lead], 50);
 
       assert(prompt.includes('RESEARCH TASK ANALYSIS'), 'should include task header');
-      assert(prompt.includes('Query: research query'), 'should include query');
-      assert(prompt.includes('Location: location'), 'should include location');
+      assert(!prompt.includes('research query'), 'must not disclose the user query to external AI');
+      assert(!prompt.includes('Location: location'), 'must not disclose the user location to external AI');
       assert(prompt.includes('Maximum Leads Requested: 50'), 'should include max leads');
-      assert(prompt.includes('COLLECTED LEADS'), 'should include leads section');
-      assert(prompt.includes('Test Lead'), 'should include lead name');
+      assert(prompt.includes('ANONYMIZED AGGREGATE DATA'), 'should include aggregate summary');
+      assert(!prompt.includes('Test Lead'), 'must not disclose individual lead names');
       assert(prompt.includes('INSTRUCTIONS:'), 'should include instructions');
     }),
 
@@ -134,11 +134,13 @@ async function runTests(): Promise<void> {
       const analysis = 'This is my analysis content';
       const prompt = (service as any).buildVerificationPrompt(analysis, [lead], 'query', 'location');
 
-      assert(prompt.includes('INDEPENDENT VERIFICATION TASK'), 'should include header');
+      assert(prompt.includes('AI QUALITY REVIEW (NOT INDEPENDENT FACT VERIFICATION)'), 'should include accurate review label');
       assert(prompt.includes('ORIGINAL ANALYSIS'), 'should include original analysis section');
       assert(prompt.includes(analysis), 'should include analysis content');
-      assert(prompt.includes('EVIDENCE'), 'should include evidence section');
-      assert(prompt.includes('Evidence Lead'), 'should include lead evidence');
+      assert(prompt.includes('ANONYMIZED AGGREGATE DATA'), 'should include aggregate data');
+      assert(!prompt.includes('Evidence Lead'), 'must not disclose individual lead names');
+      assert(!prompt.includes('RESEARCH QUERY: query'), 'must not disclose the query');
+      assert(!prompt.includes('LOCATION: location'), 'must not disclose the location');
     }),
 
     test('parseVerificationResponse correctly parses valid JSON', async () => {
@@ -157,8 +159,9 @@ async function runTests(): Promise<void> {
 
       const result = (service as any).parseVerificationResponse(jsonResponse);
 
-      assert(result.status === 'verified', 'status should be parsed');
-      assert(result.issues.length === 1, 'issues should be parsed');
+      assert(result.status === 'needs_revision', 'AI review must never certify factual verification');
+      assert(result.issues.some((issue: string) => issue.includes('cannot certify factual accuracy')), 'must explain verification limitation');
+      assert(result.issues.length === 2, 'parsed issues plus mandatory factual-verification limitation should be returned');
       assert(result.unsupportedClaims.length === 1, 'unsupportedClaims should be parsed');
       assert(result.weakEvidence.length === 1, 'weakEvidence should be parsed');
       assert(result.contradictions.length === 1, 'contradictions should be parsed');
@@ -262,7 +265,7 @@ async function runTests(): Promise<void> {
 
       assert(result.taskId === input.taskId, 'taskId should match input');
       assert(result.analysis.includes('ANALYSIS SUMMARY') || result.analysis.includes('test analysis'), 'analysis should have content');
-      assert(result.verification.status === 'verified', 'verification status should be verified');
+      assert(result.verification.status === 'needs_revision', 'AI review must not certify factual verification');
       assert(result.leads.length === 1, 'leads should be preserved');
     }),
 

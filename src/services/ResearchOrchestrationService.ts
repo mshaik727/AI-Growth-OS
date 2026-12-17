@@ -19,7 +19,7 @@ export interface ResearchResult {
 }
 
 export interface VerificationResult {
-  status: 'verified' | 'needs_revision' | 'failed';
+  status: 'needs_revision' | 'failed';
   issues: string[];
   unsupportedClaims: string[];
   weakEvidence: string[];
@@ -98,52 +98,56 @@ Given a search task and collected leads, provide a structured analysis and synth
     return result;
   }
 
+  private summarizeLeadSet(leads: ResearchLead[]): string {
+    // Data minimization: never send names, emails, phone numbers, URLs,
+    // street addresses, coordinates or raw metadata to an external model.
+    let missingEmail = 0;
+    let missingPhone = 0;
+    let missingWebsite = 0;
+    let missingAddress = 0;
+
+    for (const lead of leads) {
+      if (!lead.email) missingEmail++;
+      if (!lead.phone) missingPhone++;
+      if (!lead.website) missingWebsite++;
+      if (!lead.address) missingAddress++;
+    }
+
+    return JSON.stringify({
+      totalRecords: leads.length,
+      missingFieldCounts: {
+        email: missingEmail,
+        phone: missingPhone,
+        website: missingWebsite,
+        address: missingAddress
+      }
+    });
+  }
+
   private buildResearchPrompt(query: string, location: string, leads: ResearchLead[], maxLeads: number): string {
-    const leadDetails = leads.map((lead, i) => {
-      return `${i + 1}. ${lead.name}` +
-        (lead.category ? ` [${lead.category}]` : '') +
-        (lead.email ? ` - ${lead.email}` : '') +
-        (lead.phone ? ` - ${lead.phone}` : '') +
-        (lead.website ? ` - ${lead.website}` : '') +
-        (lead.address ? ` - ${lead.address}` : '');
-    }).join('\n');
+    const aggregateSummary = this.summarizeLeadSet(leads);
 
     return `RESEARCH TASK ANALYSIS
 
-Query: ${query}
-Location: ${location}
+Query and location are intentionally withheld to prevent disclosure of user-supplied or confidential search terms.
 Maximum Leads Requested: ${maxLeads}
 
-COLLECTED LEADS (${leads.length} found):
-${leadDetails}
+ANONYMIZED AGGREGATE DATA (counts only; no categories, sources or individual lead details):
+${aggregateSummary}
 
 INSTRUCTIONS:
-1. Provide a structured analysis synthesizing these leads
-2. Identify patterns, commonalities, and notable findings
-3. Highlight any data quality issues or missing information
-4. List key insights relevant to the research query
-5. Format your response as:
-
-## ANALYSIS SUMMARY
-[Concise summary of findings]
-
-## KEY INSIGHTS
-- Insight 1
-- Insight 2
-...
-
-## DATA QUALITY NOTES
-[Notes on completeness, validity, or issues]
-
-## RECOMMENDATIONS
-[Actionable recommendations based on analysis]`;
+1. Analyze only the aggregate counts and patterns provided
+2. Do not infer or invent individual businesses or contact details
+3. Clearly state that this is aggregate analysis, not factual verification of individual records
+4. Highlight data completeness limitations
+5. Format your response with an analysis summary, key insights, data quality notes and recommendations.`;
   }
 
   private async verifyAnalysis(analysis: string, leads: ResearchLead[], query: string, location: string, abortSignal?: AbortSignal): Promise<VerificationResult> {
     const verificationPrompt = this.buildVerificationPrompt(analysis, leads, query, location);
 
     const verificationMessages: OpenRouterMessage[] = [
-      { role: 'system', content: 'You are an independent AI researcher verifying another AI\'s analysis. Carefully examine the provided analysis and evidence, identifying any issues.' },
+      { role: 'system', content: 'You are an AI quality reviewer assessing whether an analysis is consistent with anonymized aggregate counts. You cannot independently verify facts.' },
       { role: 'user', content: verificationPrompt }
     ];
 
@@ -171,43 +175,34 @@ INSTRUCTIONS:
   }
 
   private buildVerificationPrompt(analysis: string, leads: ResearchLead[], query: string, location: string): string {
-    const leadDetails = leads.map((lead, i) => {
-      return `${i + 1}. ${lead.name}` +
-        (lead.category ? ` [${lead.category}]` : '') +
-        (lead.email ? ` - ${lead.email}` : '') +
-        (lead.phone ? ` - ${lead.phone}` : '') +
-        (lead.website ? ` - ${lead.website}` : '') +
-        (lead.address ? ` - ${lead.address}` : '');
-    }).join('\n');
+    const aggregateSummary = this.summarizeLeadSet(leads);
 
-    return `INDEPENDENT VERIFICATION TASK
+    return `AI QUALITY REVIEW (NOT INDEPENDENT FACT VERIFICATION)
 
 ORIGINAL ANALYSIS:
 ${analysis}
 
-EVIDENCE (Collects Leads):
-${leadDetails}
+ANONYMIZED AGGREGATE DATA (counts only):
+${aggregateSummary}
 
-RESEARCH QUERY: ${query}
-LOCATION: ${location}
+The original query and location are intentionally withheld.
 
-INSTRUCTIONS:
-Examine the original analysis and verify it against the evidence. Identify:
-1. Unsupported claims - statements not backed by the evidence
-2. Missing or weak evidence - gaps in the data
-3. Contradictions - inconsistencies in the analysis
-4. Source-quality problems - issues with data reliability
-5. Areas requiring additional research
+IMPORTANT LIMITATION:
+You have not been given individual source documents or field-level evidence.
+You cannot establish whether any individual business fact is true.
+Assess only whether the analysis is consistent with the aggregate counts.
+When evidence is insufficient, mark the result needs_revision and explain the limitation.
+Do not describe this model review as factual verification.
 
 Respond with a structured JSON:
 {
-  "status": "verified|needs_revision|failed",
-  "issues": ["list all issues found"],
-  "unsupportedClaims": ["claims without evidence"],
-  "weakEvidence": ["weak or missing data points"],
+  "status": "needs_revision|failed",
+  "issues": ["limitations and issues found"],
+  "unsupportedClaims": ["claims not supported by aggregate data"],
+  "weakEvidence": ["missing evidence"],
   "contradictions": ["inconsistencies found"],
   "qualityProblems": ["data quality issues"],
-  "areasNeedingResearch": ["what to investigate further"]
+  "areasNeedingResearch": ["what requires source-level verification"]
 }`;
   }
 
@@ -217,8 +212,11 @@ Respond with a structured JSON:
       if (jsonMatch) {
         const parsed = JSON.parse(jsonMatch[0]);
         return {
-          status: parsed.status || 'failed',
-          issues: Array.isArray(parsed.issues) ? parsed.issues : [],
+          status: parsed.status === 'needs_revision' || parsed.status === 'verified' ? 'needs_revision' : 'failed',
+          issues: [
+            ...(Array.isArray(parsed.issues) ? parsed.issues : []),
+            ...(parsed.status === 'verified' ? ['AI review cannot certify factual accuracy; source-level evidence and human review are required.'] : [])
+          ],
           unsupportedClaims: Array.isArray(parsed.unsupportedClaims) ? parsed.unsupportedClaims : [],
           weakEvidence: Array.isArray(parsed.weakEvidence) ? parsed.weakEvidence : [],
           contradictions: Array.isArray(parsed.contradictions) ? parsed.contradictions : [],

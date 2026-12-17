@@ -266,3 +266,12 @@ No cleanup performed on untracked files per preservation requirements.
 The documentation is now accurate, internally consistent, and technically honest regarding implemented vs planned features, implemented vs claimed security guarantees, and implemented vs documented test coverage. However, publication authorization remains with the project owner after independent ChatGPT review.
 
 **Outstanding item:** Unrelated untracked file count discrepancy (10 vs 11 entries) requires final resolution before publication approval.
+
+---
+
+## Superseding implementation update — 2026-12-17
+
+This validation report was produced for an earlier Phase 3.1 source snapshot. Its claims that structured-data extraction, the review queue and evidence persistence are absent are obsolete. Current source includes JSON-LD/Microdata extraction and candidate mapping, review-queue/approve/reject API routes, append-only evidence records, durable research-task processing, hybrid vector/FTS retrieval and bounded streaming crawling. Provenance is still partial: field-level pointers, extractor version and security-decision audit records remain outstanding.
+
+The current source-of-truth is [CURRENT_IMPLEMENTATION_RECONCILIATION.md](CURRENT_IMPLEMENTATION_RECONCILIATION.md), with CI evidence in [PROJECT_READINESS_STATUS.md](PROJECT_READINESS_STATUS.md). Do not reuse earlier test counts or commit hashes as current evidence.
+

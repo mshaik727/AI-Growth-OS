@@ -11,6 +11,7 @@ export interface SearchOptions {
   category?: string;
   radius?: number;
   limit?: number;
+  offset?: number;
   language?: string;
 }
 

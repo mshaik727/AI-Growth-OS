@@ -325,3 +325,12 @@ When recording new decisions:
 - Architecture decisions reviewed quarterly
 - Security decisions reviewed monthly
 - Performance decisions reviewed on demand
+
+---
+
+## Decision supersession — 2026-12-17
+
+The earlier decision to use Playwright for untrusted public-page crawling is superseded for the current Phase 1 implementation. A post-navigation DOM-size check cannot guarantee a response-memory bound because the browser may buffer content before the check. The current decision is to use DNS-pinned streaming HTTP(S) with a strict byte cap, no redirect following and no JavaScript rendering. Reconsider browser rendering only after an independently tested network boundary can enforce the byte limit before browser buffering.
+
+See [the current implementation reconciliation](../CURRENT_IMPLEMENTATION_RECONCILIATION.md).
+
