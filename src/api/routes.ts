@@ -20,6 +20,19 @@ export interface RouteDependencies {
 }
 
 
+const leadIdParamsSchema = {
+  type: 'object',
+  required: ['id'],
+  additionalProperties: false,
+  properties: { id: { type: 'string', minLength: 1, maxLength: 128 } }
+} as const;
+
+const modelParamsSchema = {
+  type: 'object',
+  required: ['model'],
+  additionalProperties: false,
+  properties: { model: { type: 'string', minLength: 1, maxLength: 200 } }
+} as const;
 const leadBodyProperties = {
   name: { type: 'string', minLength: 1, maxLength: 200 },
   email: { type: 'string', maxLength: 320 },
@@ -301,7 +314,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     return db.getReviewQueue().map(row => LeadModel.fromDbRow(row));
   });
 
-  app.post('/leads/:id/review', { schema: { body: reviewSchema } }, async (request, reply) => {
+  app.post('/leads/:id/review', { schema: { params: leadIdParamsSchema, body: reviewSchema } }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const data = request.body as { status?: string; confidence?: number };
     if (data.status !== 'verified' && data.status !== 'rejected') {
@@ -321,13 +334,13 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     }
   });
 
-  app.get('/leads/:id/evidence', async (request, reply) => {
+  app.get('/leads/:id/evidence', { schema: { params: leadIdParamsSchema } }, async (request, reply) => {
     const { id } = request.params as { id: string };
     if (!db.getLeadById(id)) return reply.status(404).send({ error: 'Lead not found' });
     return db.getLeadEvidenceByLeadId(id);
   });
 
-  app.get('/leads/:id', async (request, reply) => {
+  app.get('/leads/:id', { schema: { params: leadIdParamsSchema } }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const lead = db.getLeadById(id);
 
@@ -381,7 +394,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     }
   });
 
-  app.put('/leads/:id', { schema: { body: leadUpdateSchema } }, async (request, reply) => {
+  app.put('/leads/:id', { schema: { params: leadIdParamsSchema, body: leadUpdateSchema } }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const data = request.body as any;
 
@@ -396,7 +409,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     return { id, success: true };
   });
 
-  app.delete('/leads/:id', async (request, reply) => {
+  app.delete('/leads/:id', { schema: { params: leadIdParamsSchema } }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const success = db.deleteLead(id);
 
@@ -412,7 +425,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     return tasks;
   });
 
-  app.get('/research/tasks/:id', async (request, reply) => {
+  app.get('/research/tasks/:id', { schema: { params: leadIdParamsSchema } }, async (request, reply) => {
     const { id } = request.params as { id: string };
     const task = db.getResearchTask(id);
 
@@ -504,7 +517,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     return openRouterService.getAvailableModels();
   });
 
-  app.get('/openrouter/quotas/:model', async (request, reply) => {
+  app.get('/openrouter/quotas/:model', { schema: { params: modelParamsSchema } }, async (request, reply) => {
     const { model } = request.params as { model: string };
     const quotaInfo = openRouterService.getQuotaInfo(model);
     return quotaInfo;
