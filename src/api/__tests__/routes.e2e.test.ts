@@ -738,8 +738,8 @@ async function runTests(): Promise<TestResult> {
   });
 
   await test('path parameters reject overlong lead, task and model identifiers', async () => {
-    const tooLongId = 'x'.repeat(129);
-    const tooLongModel = 'm'.repeat(201);
+    const tooLongId = 'x'.repeat(81);
+    const tooLongModel = 'm'.repeat(81);
     const invalidLead = await app.inject({ method: 'GET', url: '/leads/' + tooLongId });
     const invalidTask = await app.inject({ method: 'GET', url: '/research/tasks/' + tooLongId });
     const invalidModel = await app.inject({ method: 'GET', url: '/openrouter/quotas/' + tooLongModel });
