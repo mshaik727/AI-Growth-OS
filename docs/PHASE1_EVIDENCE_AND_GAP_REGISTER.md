@@ -240,7 +240,7 @@ The engineering branch now iterates over every returned IPv4 and IPv6 answer, no
 ### Verification snapshot
 
 - Linux CI job in run `50081999530`: **SUCCESS**. Dependency installation, audit, typecheck, production build, startup smoke test and the full test command completed successfully. The crawler test command printed `Crawler streaming and adversarial DNS/redirect tests passed`.
-- Windows CI job in the same run: **IN PROGRESS** at the time this snapshot was written; dependency installation had not yet completed. Do not mark Windows CI successful until the run reports completion.
+- Windows CI job in the same run: **SUCCESS**. Dependency installation, typecheck, production build, startup smoke test and native sqlite-vec Windows smoke test all completed successfully.
 - The earlier first attempt `50081194409` failed in the mixed-answer test. That failure is retained as evidence that the test detected the resolver defect; it is not counted as a successful run.
 
 ### Still unverified
