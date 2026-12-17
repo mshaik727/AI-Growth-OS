@@ -1,3 +1,7 @@
+> **Superseded status snapshots — read first:** This file contains historical snapshots with older commit IDs, CI runs and a “NOT ACCEPTED” decision. The current evidence reconciliation is [PHASE1_EVIDENCE_AND_GAP_REGISTER.md](PHASE1_EVIDENCE_AND_GAP_REGISTER.md). Latest reviewed engineering commit: **1fcc6a616699e780549f7b1efaaddddf4a51f848**; latest successful Linux/Windows CI run: **50063069925**. Phase 1 engineering-foundation acceptance is scope-limited. The redirect/DNS-rebinding test coverage has an identified evidentiary gap; Founder-machine/database and live provider-account checks remain unverified. Older statements below are retained for history, not as the current status.
+
+---
+
 # Current Implementation Reconciliation — AI Growth OS
 
 **Snapshot date:** 2026-12-17  
