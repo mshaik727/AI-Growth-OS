@@ -57,6 +57,12 @@ async function main(): Promise<void> {
 
     await page.locator('#search').fill('dentist');
     await page.locator('#searchForm button[type="submit"]').click();
+    await page.waitForTimeout(100);
+    const renderedResults = await page.locator('#leads').textContent();
+    if (!renderedResults?.includes('Dashboard Test Dentist')) {
+      const browserApiResults = await page.evaluate(async () => fetch('/leads?limit=100&search=dentist').then(response => response.json()));
+      throw new Error('Dashboard search did not render its API results. API=' + JSON.stringify(browserApiResults) + '; pageErrors=' + pageErrors.join(' | ') + '; notice=' + await page.locator('#notice').textContent());
+    }
     assert.equal(await page.locator('#leads a[href^="javascript:"]').count(), 0, 'unsafe javascript: website links must not be rendered');
     assert.match(await page.locator('#leads').textContent() || '', /Powered by Geoapify/);
     assert.match(await page.locator('#leads').textContent() || '', /OpenStreetMap contributors/);
