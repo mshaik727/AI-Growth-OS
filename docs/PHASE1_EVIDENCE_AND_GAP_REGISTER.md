@@ -250,3 +250,22 @@ The engineering branch now iterates over every returned IPv4 and IPv6 answer, no
 - Live provider account eligibility, actual free quota, upstream route restrictions, billing state and successful bounded API calls.
 
 The DNS-answer handling defect is corrected in the engineering branch, but this change is not merged. The pull request remains open/draft for review. This remediation does not close the Founder-only operational or provider-account gates.
+
+
+## 11. Founder-machine verification tooling — 2026-12-17
+
+A safe local verification script has been added to the engineering branch:
+
+- `scripts/verify-founder-windows.ps1`
+- It records SHA-256, size, existence and last-write timestamp for `data/leads.db` and `data/f5d3_verify.db` before and after its checks.
+- It runs TypeScript typecheck, production build, startup smoke test and crawler/adversarial SSRF tests.
+- It does not run database migrations, read SQL contents, call external providers or print secrets.
+- The startup smoke-test helper was changed to inject an isolated temporary SQLite database and clean it up, rather than defaulting to `data/leads.db`.
+
+**Linux verification:** run `50082785305` completed the Linux job successfully, including typecheck, build, isolated startup smoke test and full test suite.
+
+**Windows CI verification:** the Windows job for run `50082785305` was still running at the time this section was recorded. Do not claim the updated smoke-test helper or PowerShell script has passed on Windows CI until that job completes.
+
+**Founder’s actual Windows 11 verification:** NOT RUN. The script is ready, but ChatGPT cannot execute a process on the Founder’s local computer. The Founder or the already-open local Claude Code session must run it once and return its output. This is the only remaining way to produce evidence from that specific machine without granting unsafe remote access.
+
+The script's presence is not itself evidence that either local database was checked. Both local database-preservation and local Windows runtime statuses remain **UNVERIFIED** until the script completes on the Founder’s machine.
