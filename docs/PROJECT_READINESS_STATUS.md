@@ -58,7 +58,7 @@ This verifies GitHub-hosted Linux and Windows runners. It does not prove that th
 | Strict crawler request options | IMPLEMENTED; tests pass | Local-host override cannot be set by API caller |
 | Embedding reindex recovery | IMPLEMENTED; deterministic tests pass | Live Cloudflare usage/quota acceptance pending |
 | Authentication/authorization | PARTIAL | Local bind and optional Bearer token; no user/role/tenant isolation |
-| User-facing dashboard | NOT IMPLEMENTED | Founder product decision required |
+| User-facing dashboard | IMPLEMENTED; browser end-to-end test added | Await latest CI result and Founder-machine acceptance |
 
 ## 4. Crawler safety behavior
 
@@ -93,7 +93,7 @@ No provider is considered live-verified based solely on public documentation or 
 4. **Evidence completeness:** Add/test field-level source pointers, extractor/version identifiers and security-decision audit records. Redirects remain disabled.
 5. **API security review:** Complete endpoint-by-endpoint request-size, authentication and authorization review. No user/role/tenant isolation exists; do not expose publicly or to multiple untrusted users.
 6. **Founder Windows acceptance:** On the actual project checkout, inspect the working tree and protect the original database before clean install/build/start and end-to-end API checks. Remote GitHub CI is not a substitute.
-7. **Product approval:** Decide whether Phase 1 requires a minimal dashboard or may be accepted as an API-only MVP. No dashboard is implemented.
+7. **Dashboard acceptance:** Founder approved a minimal dashboard. Implementation now includes research submission, task status tracking, saved-result search, provider usage and evidence inspection. Browser end-to-end CI is pending.
 8. **Final acceptance:** Produce the evidence matrix and Founder sign-off after all above gates are closed.
 
 ## 7. Phase and release decision
