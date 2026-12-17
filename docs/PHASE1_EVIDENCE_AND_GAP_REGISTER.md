@@ -209,3 +209,44 @@ Do not use older “Phase 1 NOT ACCEPTED” statements as current status without
 - Perform Founder-machine and provider-account acceptance using safe, non-destructive procedures.
 
 No code change should be made solely to make the acceptance report look complete.
+
+
+---
+
+## 10. Follow-up security remediation — 2026-12-17
+
+**Engineering branch:** `fix/phase1-safety-hardening`  
+**Current head at this snapshot:** `8bb47b01973f80c3fb82e13b9419f7c2d4718a6e`  
+**Review PR:** [#4](https://github.com/mshaik727/AI-Growth-OS/pull/4)  
+**CI run:** [50081999530](https://github.com/mshaik727/AI-Growth-OS/actions/runs/50081999530)
+
+### Defect discovered
+
+The first adversarial mixed-answer test failed because `resolveAllAddresses()` only inspected the first address returned by each DNS family. This could miss a private address if a resolver returned a public address first and a private address later in the same A or AAAA response.
+
+### Correction applied
+
+The engineering branch now iterates over every returned IPv4 and IPv6 answer, normalizes each answer and returns the complete deduplicated set for the crawler's private-address and pinning checks. The previous misleading redirect test, which began at a loopback URL blocked before the test origin was contacted, was removed.
+
+### New adversarial tests
+
+- DNS changes from a pinned public IPv4 answer to a private IPv4 answer before transport.
+- A previously pinned public address changes to a different public address.
+- A mixed A response contains a public address followed by a private address.
+- A public A answer is paired with a private IPv6 AAAA answer.
+- DNS resolver failure rejects before an HTTP connection.
+- Actual 301, 302, 303, 307 and 308 responses are received; the redirect destination is asserted to receive zero requests.
+
+### Verification snapshot
+
+- Linux CI job in run `50081999530`: **SUCCESS**. Dependency installation, audit, typecheck, production build, startup smoke test and the full test command completed successfully. The crawler test command printed `Crawler streaming and adversarial DNS/redirect tests passed`.
+- Windows CI job in the same run: **IN PROGRESS** at the time this snapshot was written; dependency installation had not yet completed. Do not mark Windows CI successful until the run reports completion.
+- The earlier first attempt `50081194409` failed in the mixed-answer test. That failure is retained as evidence that the test detected the resolver defect; it is not counted as a successful run.
+
+### Still unverified
+
+- Founder’s Windows 11 installation and local runtime.
+- Preservation of `data/leads.db` and `data/f5d3_verify.db` on the Founder’s machine.
+- Live provider account eligibility, actual free quota, upstream route restrictions, billing state and successful bounded API calls.
+
+The DNS-answer handling defect is corrected in the engineering branch, but this change is not merged. The pull request remains open/draft for review. This remediation does not close the Founder-only operational or provider-account gates.
