@@ -29,10 +29,10 @@ This is the current source-of-truth reconciliation for older engineering reports
 | Durable research-task queue, worker claims/leases/recovery | IMPLEMENTED; worker test included in CI | Founder-machine operational test remains |
 | JSON-LD and Microdata extraction and candidate mapping | IMPLEMENTED | Extraction quality on live sites not accepted |
 | Manual review queue and approve/reject API | IMPLEMENTED | No user identity/role authorization |
-| Append-only lead evidence table | PARTIAL | No field-level evidence pointers, extractor version, or security-decision audit record |
+| Append-only lead evidence table | IMPLEMENTED IN CODE; CI PENDING | Field-level structured-data pointers, extractor version and crawler security-decision metadata are persisted |
 | Bounded streaming HTTP(S) crawler | IMPLEMENTED | Server-delivered HTML only; no JavaScript rendering; redirects not followed |
 | API runtime schemas | PARTIAL | Key routes validated; complete endpoint-by-endpoint security review remains |
-| Local bind and optional Bearer token guard | IMPLEMENTED | Not a multi-user authorization system |
+| Local bind and Bearer token guard | IMPLEMENTED; dedicated route test added | Token enforcement is single-user local protection, not a multi-user authorization system |
 | User-facing dashboard | IMPLEMENTED; browser end-to-end test added | Latest CI and Founder-machine acceptance pending |
 | User/role/workspace/tenant isolation | NOT IMPLEMENTED | Public or multi-user exposure prohibited |
 
@@ -78,12 +78,12 @@ Reference: https://www.geoapify.com/pricing/
 
 ## 5. Evidence and data handling
 
-The append-only `lead_evidence` table currently records provider/task identity, discovery and fetched URLs, fetch time, crawl outcome, page title, content hash, structured entity summaries and crawl error. SQLite triggers reject updates and deletes.
+The append-only `lead_evidence` table records provider/task identity, discovery and fetched URLs, fetch time, crawl outcome, page title, content hash, structured entity summaries, field-level structured-data pointers, extractor version, crawler security-decision metadata and crawl error. SQLite triggers reject updates and deletes.
 
 Still missing:
 - per-field source pointers linking each lead field to a specific source/property;
 - extractor name/version and extraction timestamp/version policy;
-- explicit persisted security-decision audit records;
+- retention and deletion policy for retained page content/evidence;
 - redirect-chain evidence (redirects remain disabled);
 - retention and deletion policy for retained page content/evidence.
 
