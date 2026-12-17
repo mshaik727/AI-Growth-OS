@@ -29,11 +29,11 @@ This is the current source-of-truth reconciliation for older engineering reports
 | Durable research-task queue, worker claims/leases/recovery | IMPLEMENTED; worker test included in CI | Founder-machine operational test remains |
 | JSON-LD and Microdata extraction and candidate mapping | IMPLEMENTED | Extraction quality on live sites not accepted |
 | Manual review queue and approve/reject API | IMPLEMENTED | No user identity/role authorization |
-| Append-only lead evidence table | IMPLEMENTED IN CODE; CI PENDING | Field-level structured-data pointers, extractor version and crawler security-decision metadata are persisted |
+| Append-only lead evidence table | IMPLEMENTED; CI VERIFIED | Field-level structured-data pointers, extractor version and crawler security-decision metadata are persisted |
 | Bounded streaming HTTP(S) crawler | IMPLEMENTED | Server-delivered HTML only; no JavaScript rendering; redirects not followed |
 | API runtime schemas | PARTIAL | Key routes validated; complete endpoint-by-endpoint security review remains |
 | Local bind and Bearer token guard | IMPLEMENTED; dedicated route test added | Token enforcement is single-user local protection, not a multi-user authorization system |
-| User-facing dashboard | IMPLEMENTED; browser end-to-end test added | Latest CI and Founder-machine acceptance pending |
+| User-facing dashboard | IMPLEMENTED; browser end-to-end CI PASSED | Founder-machine acceptance pending |
 | User/role/workspace/tenant isolation | NOT IMPLEMENTED | Public or multi-user exposure prohibited |
 
 ## 3. Crawler and SSRF correction
@@ -101,7 +101,7 @@ These cannot be truthfully completed from remote repository access alone:
 1. Verify Geoapify Free account status and perform a bounded live query with attribution and credit inspection.
 2. Verify Cloudflare Workers Free account/model eligibility and inspect actual neuron usage.
 3. Run clean install/build/start and API acceptance on the Founder’s actual Windows checkout, first confirming the working tree and protecting the original database.
-4. Founder approved the minimal dashboard. It is implemented with research submission, task tracking, saved-result search, provider usage and detailed evidence inspection. Latest browser CI and local acceptance remain pending.
+4. Founder approved the minimal dashboard. It is implemented with research submission, task tracking, saved-result search, provider usage, detailed evidence inspection and Geoapify/OpenStreetMap attribution. Latest browser CI passes; Founder local acceptance remains.
 
 ## 8. Release decision
 
