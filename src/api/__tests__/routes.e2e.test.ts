@@ -1146,40 +1146,8 @@ async function runTests(): Promise<TestResult> {
     if (result2 !== null) throw new Error('Multicast IPs should be blocked');
   });
 
-  // Connection-time DNS rebinding protection tests
-  await test('Connection-time validation blocks redirects to private IPs via DnsProxy', async () => {
-    // Create a server that returns a redirect to 127.0.0.1
-    const redirectPort = await getFreePort();
-    const redirectServer = http.createServer((req, res) => {
-      if (req.url === '/redirect') {
-        res.writeHead(302, { Location: 'http://127.0.0.1:3456/target' });
-        res.end();
-      } else {
-        res.writeHead(404);
-        res.end();
-      }
-    });
-
-    await new Promise<void>((resolve, reject) => {
-      redirectServer.listen(redirectPort, '0.0.0.0', () => resolve());
-      redirectServer.on('error', reject);
-    });
-
-    try {
-      const crawler = new CrawlerService({ allowLocalHost: false });
-      const result = await crawler.crawl(`http://127.0.0.1:${redirectPort}/redirect`);
-
-      // The crawl should fail because the redirect goes to a private IP
-      if (result.success) {
-        throw new Error('Crawl should have failed due to redirect to private IP');
-      }
-      if (!result.error?.includes('redirect') && !result.error?.includes('blocked')) {
-        throw new Error(`Expected redirect/blocked error, got: ${result.error}`);
-      }
-    } finally {
-      await new Promise<void>((resolve) => redirectServer.close(() => resolve()));
-    }
-  });
+  // Adversarial crawler redirect and DNS-rebinding coverage lives in CrawlerService.test.ts.
+  // The former test started at a blocked loopback URL, so it did not exercise a redirect response.
 
   await test('DnsProxy blocks connection attempts to private IPs at connection time', async () => {
     // This test verifies that the DnsProxy actually validates DNS at connection time
