@@ -1,3 +1,7 @@
+> **Superseded status snapshots — read first:** This file contains historical snapshots with older commit IDs, CI runs and a “NOT ACCEPTED” decision. They must not be read as the current decision without their snapshot dates. The latest evidence reconciliation is [PHASE1_EVIDENCE_AND_GAP_REGISTER.md](PHASE1_EVIDENCE_AND_GAP_REGISTER.md): CI run **50063069925** on commit **1fcc6a616699e780549f7b1efaaddddf4a51f848** passed on Linux and Windows. The Phase 1 local engineering-foundation scope is accepted on that evidence, with explicit remaining gaps for adversarial SSRF/redirect testing, Founder Windows/database checks and live provider/account verification. This does not certify full product completion or live zero-cost provider operation.
+
+---
+
 # AI Growth OS — Phase 1 Verification and Acceptance Gate
 
 **Snapshot:** 2026-12-17 (UTC)  
