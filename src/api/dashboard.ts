@@ -30,7 +30,7 @@ button.secondary{background:#eaf0ff;color:#2446a5;width:auto;margin:0;padding:7p
 <div id="notice" class="notice">Connecting to the local research engine…</div>
 <section class="grid">
 <div class="card"><div class="muted">Engine</div><div class="metric" id="health">—</div></div>
-<div class="card"><div class="muted">Saved results</div><div class="metric" id="leadCount">—</div></div>
+<div class="card"><div class="muted">Enabled providers</div><div class="metric" id="leadCount">—</div></div>
 <div class="card"><div class="muted">Research tasks</div><div class="metric" id="taskCount">—</div></div>
 <div class="card"><div class="muted">Review queue</div><div class="metric" id="reviewCount">—</div></div>
 </section>
@@ -49,12 +49,12 @@ button.secondary{background:#eaf0ff;color:#2446a5;width:auto;margin:0;padding:7p
 <div class="panel"><h2>Research tasks</h2><div id="tasks" class="list results"><div class="muted">Loading…</div></div></div>
 </section>
 <section class="panels">
-<div class="panel"><h2>Search saved results</h2><form id="searchForm"><div class="row"><input id="search" maxlength="500" placeholder="Search businesses or research results"><button class="secondary" type="submit">Search</button></div></form><div id="leads" class="list results" style="margin-top:12px"></div></div>
+<div class="panel"><h2>Search saved results and inspect evidence</h2><form id="searchForm"><div class="row"><input id="search" maxlength="500" placeholder="Search businesses or research results"><button class="secondary" type="submit">Search</button></div></form><div id="leads" class="list results" style="margin-top:12px"></div><div id="evidence" class="list" style="margin-top:12px"></div></div>
 <div class="panel"><h2>Provider usage</h2><div id="quotas" class="list"><div class="muted">Loading…</div></div><h2 style="margin-top:20px">Review queue</h2><div id="reviews" class="list results"></div></div>
 </section>
 </main>
 <script>
-const $=id=>document.getElementById(id);let token=sessionStorage.getItem('agos_token')||'';
+const $=id=>document.getElementById(id);let token=sessionStorage.getItem('agos_token')||'';let trackedTaskIds=JSON.parse(sessionStorage.getItem('agos_tasks')||'[]');
 $('token').value=token;
 function headers(){return token?{'Authorization':'Bearer '+token}:{}}
 async function api(path,options={}){const response=await fetch(path,{...options,headers:{...headers(),...(options.headers||{})}});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||('Request failed: '+response.status));return data}
@@ -62,18 +62,21 @@ function showError(error){$('notice').className='notice error';$('notice').textC
 function safe(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 async function refresh(){
 try{
-const [health,tasks,leads,reviews,quotas]=await Promise.all([api('/health'),api('/research/tasks'),api('/leads?limit=100'),api('/leads/review-queue'),api('/providers/quotas')]);
-$('health').textContent=health.status==='ok'?'Online':'Check';$('leadCount').textContent=Array.isArray(leads)?leads.length:'—';$('taskCount').textContent=Array.isArray(tasks)?tasks.length:'—';$('reviewCount').textContent=Array.isArray(reviews)?reviews.length:'—';
-$('tasks').innerHTML=tasks.length?tasks.map(t=>'<div class="item"><strong>'+safe(t.query)+' · '+safe(t.location)+'</strong><div class="status">Status: '+safe(t.status)+' · Created: '+safe(t.created_at)+'</div></div>').join(''):'<div class="muted">No research tasks yet.</div>';
+const [health,pendingTasks,reviews,quotas]=await Promise.all([api('/health'),api('/research/tasks'),api('/leads/review-queue'),api('/providers/quotas')]);
+const trackedTasks=await Promise.all(trackedTaskIds.map(id=>api('/research/tasks/'+encodeURIComponent(id)).catch(()=>null)));
+const tasks=[...new Map([...pendingTasks,...trackedTasks.filter(Boolean)].map(t=>[t.id,t])).values()].sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
+$('health').textContent=health.status==='ok'?'Online':'Check';$('leadCount').textContent=Array.isArray(quotas)?quotas.length:'0';$('taskCount').textContent=tasks.length;$('reviewCount').textContent=Array.isArray(reviews)?reviews.length:'—';
+$('tasks').innerHTML=tasks.length?tasks.map(t=>'<div class="item"><strong>'+safe(t.query)+' · '+safe(t.location)+'</strong><div class="status">Status: '+safe(t.status)+' · Updated: '+safe(t.updated_at||t.created_at)+' · Attempts: '+safe(t.attempt_count||0)+'</div>'+(t.last_error?'<div class="status">'+safe(t.last_error)+'</div>':'')+'</div>').join(''):'<div class="muted">No tracked research tasks yet.</div>';
 $('reviews').innerHTML=reviews.length?reviews.slice(0,30).map(l=>'<div class="item"><strong>'+safe(l.name)+'</strong><div class="status">'+safe(l.category)+' · '+safe(l.verification_status)+'</div></div>').join(''):'<div class="muted">Nothing waiting for review.</div>';
-$('quotas').innerHTML=Array.isArray(quotas)&&quotas.length?quotas.map(q=>'<div class="item"><strong>'+safe(q.provider)+'</strong><div class="status">'+safe(q.used_today)+' / '+safe(q.daily_limit)+' used today</div></div>').join(''):'<div class="muted">No discovery providers are currently enabled. This is expected until free-plan verification is complete.</div>';
+$('quotas').innerHTML=Array.isArray(quotas)&&quotas.length?quotas.map(q=>'<div class="item"><strong>'+safe(q.name)+'</strong><div class="status">'+safe(q.usedToday)+' / '+safe(q.dailyLimit)+' used today · Remaining: '+safe(q.remaining)+'</div></div>').join(''):'<div class="muted">No discovery providers are currently enabled. This is expected until free-plan verification is complete.</div>';
 $('notice').className='notice';$('notice').textContent='Connected. Research data and provider settings are shown from the local engine.';
 }catch(e){showError(e)}
 }
+async function loadEvidence(id){try{const records=await api('/leads/'+encodeURIComponent(id)+'/evidence');$('evidence').innerHTML='<h2>Evidence record</h2>'+(records.length?records.map(e=>'<div class="item"><strong>'+safe(e.provider)+' · '+(e.crawlSuccess?'Crawl succeeded':'Crawl failed')+'</strong><div class="status">Fetched: '+safe(e.fetchedAt)+' · Page: '+safe(e.pageTitle||'—')+'</div><div class="status">Discovery URL: '+safe(e.discoveryUrl||'—')+'</div><div class="status">Fetched URL: '+safe(e.fetchedUrl||'—')+'</div><div class="status">Content SHA-256: '+safe(e.contentSha256||'—')+'</div><div class="status">Structured entities: '+safe(JSON.stringify(e.structuredEntities||[]))+'</div></div>').join(''):'<div class="muted">No crawl evidence is recorded for this result.</div>')}catch(err){showError(err)}}
 $('saveToken').onclick=()=>{token=$('token').value.trim();sessionStorage.setItem('agos_token',token);refresh()};
 $('refresh').onclick=refresh;
-$('researchForm').onsubmit=async e=>{e.preventDefault();try{const result=await api('/research/tasks',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({query:$('query').value.trim(),location:$('location').value.trim(),category:$('category').value.trim()||undefined,maxLeads:Number($('maxLeads').value)})});$('notice').textContent='Research task submitted. Task ID: '+result.id+' · Status: '+result.status;await refresh()}catch(err){showError(err)}};
-$('searchForm').onsubmit=async e=>{e.preventDefault();try{const data=await api('/leads?limit=100&search='+encodeURIComponent($('search').value.trim()));$('leads').innerHTML=data.length?data.map(l=>'<div class="item"><strong>'+safe(l.name)+'</strong><div class="status">'+safe(l.category)+' · '+safe(l.address)+' · '+safe(l.verification_status)+'</div>'+(l.website?'<a href="'+safe(l.website)+'" target="_blank" rel="noopener noreferrer">Website</a>':'')+'</div>').join(''):'<div class="muted">No matching results.</div>'}catch(err){showError(err)}};
+$('researchForm').onsubmit=async e=>{e.preventDefault();try{const result=await api('/research/tasks',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({query:$('query').value.trim(),location:$('location').value.trim(),category:$('category').value.trim()||undefined,maxLeads:Number($('maxLeads').value)})});trackedTaskIds=[result.id,...trackedTaskIds.filter(id=>id!==result.id)].slice(0,25);sessionStorage.setItem('agos_tasks',JSON.stringify(trackedTaskIds));$('notice').textContent='Research task submitted. Task ID: '+result.id+' · Status: '+result.status;await refresh()}catch(err){showError(err)}};
+$('searchForm').onsubmit=async e=>{e.preventDefault();try{const data=await api('/leads?limit=100&search='+encodeURIComponent($('search').value.trim()));$('leads').innerHTML=data.length?data.map(l=>'<div class="item"><strong>'+safe(l.name)+'</strong><div class="status">'+safe(l.category)+' · '+safe(l.address)+' · '+safe(l.verification_status)+'</div><button class="secondary" type="button" data-evidence="'+safe(l.id)+'">Inspect evidence</button>'+(l.website?'<div><a href="'+safe(l.website)+'" target="_blank" rel="noopener noreferrer">Website</a></div>':'')+'</div>').join(''):'<div class="muted">No matching results.</div>';document.querySelectorAll('[data-evidence]').forEach(button=>button.addEventListener('click',()=>loadEvidence(button.getAttribute('data-evidence'))))}catch(err){showError(err)}};
 refresh();
 </script></body></html>`;
 
