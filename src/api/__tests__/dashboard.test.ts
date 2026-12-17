@@ -13,9 +13,9 @@ async function main(): Promise<void> {
       name: 'Dashboard Test Dentist',
       category: 'dentist',
       description: 'Public dental services in Bengaluru',
-      source: 'geoapify',
+      source: 'dashboard-test',
       website: 'javascript:alert(1)',
-      metadata: {}
+      metadata: { providerAttribution: { label: 'Powered by Geoapify', url: 'https://www.geoapify.com/' } }
     },
     {
       taskId: 'dashboard-evidence-task',
