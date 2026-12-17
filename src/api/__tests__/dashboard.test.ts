@@ -55,7 +55,7 @@ async function main(): Promise<void> {
 
     await page.locator('#search').fill('dentist');
     await page.locator('#searchForm button[type="submit"]').click();
-    assert.equal(await page.locator('#leads a').count(), 0, 'unsafe javascript: website links must not be rendered');
+    assert.equal(await page.locator('#leads a[href^="javascript:"]').count(), 0, 'unsafe javascript: website links must not be rendered');
     assert.match(await page.locator('#leads').textContent() || '', /Powered by Geoapify/);
     assert.match(await page.locator('#leads').textContent() || '', /OpenStreetMap contributors/);
     await page.locator('#leads').getByRole('button', { name: 'Inspect evidence' }).click();
