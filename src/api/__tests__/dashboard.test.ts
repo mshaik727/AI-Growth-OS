@@ -1,18 +1,75 @@
-import Fastify from 'fastify';
-import { registerDashboard } from '../dashboard';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { createServer } from '../../server';
+import { getDatabase, resetDatabase, setTestDatabase } from '../../db';
 
-async function main() {
-  const app = Fastify();
-  registerDashboard(app);
-  const response = await app.inject({ method: 'GET', url: '/' });
-  if (response.statusCode !== 200) throw new Error('Dashboard route should return HTTP 200');
-  if (!response.headers['content-type']?.includes('text/html')) throw new Error('Dashboard should return HTML');
-  const html = response.body;
-  for (const text of ['AI Growth OS', 'Start research', 'Research tasks', 'Search saved results', 'Provider usage', 'Review queue', 'Inspect evidence', 'loadEvidence', 'usedToday', 'dailyLimit', '/research/tasks/']) {
-    if (!html.includes(text)) throw new Error('Dashboard is missing required section: ' + text);
+async function main(): Promise<void> {
+  process.env.API_ACCESS_TOKEN = '';
+  process.env.RESEARCH_WORKER_ENABLED = 'false';
+  setTestDatabase(':memory:');
+  const db = getDatabase();
+  db.addLeadWithEvidence(
+    {
+      name: 'Dashboard Test Dentist',
+      category: 'dentist',
+      description: 'Public dental services in Bengaluru',
+      source: 'dashboard-test',
+      metadata: {}
+    },
+    {
+      taskId: 'dashboard-evidence-task',
+      provider: 'fixture-provider',
+      discoveryUrl: 'https://example.test',
+      fetchedUrl: 'https://example.test/dentist',
+      fetchedAt: '2026-12-17T00:00:00.000Z',
+      crawlSuccess: true,
+      pageTitle: 'Dashboard evidence fixture',
+      contentSha256: 'dashboard-evidence-sha256',
+      structuredEntities: [{ type: 'LocalBusiness', name: 'Dashboard Test Dentist' }]
+    }
+  );
+
+  const app = await createServer();
+  let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
+  try {
+    const address = await app.listen({ port: 0, host: '127.0.0.1' });
+    browser = await chromium.launch({ headless: true });
+    const page = await browser.newPage();
+    const pageErrors: string[] = [];
+    page.on('pageerror', error => pageErrors.push(error.message));
+
+    await page.goto(address, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => document.querySelector('#health')?.textContent === 'Online');
+    assert.equal(await page.locator('#leadCount').textContent(), '0', 'no discovery providers should be enabled by default');
+
+    await page.locator('#query').fill('dentists');
+    await page.locator('#location').fill('Bengaluru, India');
+    await page.locator('#researchForm button[type="submit"]').click();
+    await page.waitForFunction(() => document.querySelector('#notice')?.textContent?.includes('Research task submitted.'));
+    await page.waitForFunction(() => (document.querySelector('#tasks')?.textContent || '').includes('dentists'));
+    assert.match(await page.locator('#tasks').textContent() || '', /Status: (completed|failed|processing|pending)/);
+
+    await page.locator('#search').fill('dentist');
+    await page.locator('#searchForm button[type="submit"]').click();
+    await page.locator('#leads').getByRole('button', { name: 'Inspect evidence' }).click();
+    await page.waitForFunction(() => (document.querySelector('#evidence')?.textContent || '').includes('dashboard-evidence-sha256'));
+    const evidenceText = await page.locator('#evidence').textContent();
+    assert.match(evidenceText || '', /fixture-provider/);
+    assert.match(evidenceText || '', /https:\/\/example\.test\/dentist/);
+    assert.deepEqual(pageErrors, [], 'dashboard JavaScript should not throw browser errors');
+
+    await page.close();
+    console.log('Dashboard browser end-to-end test passed: health, research submission, task status, result search and evidence inspection');
+  } finally {
+    if (browser) await browser.close();
+    await app.close();
+    resetDatabase();
+    delete process.env.API_ACCESS_TOKEN;
+    delete process.env.RESEARCH_WORKER_ENABLED;
   }
-  if (html.includes('https://cdn.') || html.includes('unpkg.com')) throw new Error('Dashboard must not load third-party frontend assets');
-  await app.close();
-  console.log('Dashboard route and required UI sections passed');
 }
-main().catch(error => { console.error(error); process.exitCode = 1; });
+
+main().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
