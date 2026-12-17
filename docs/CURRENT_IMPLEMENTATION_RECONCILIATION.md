@@ -31,7 +31,7 @@ This is the current source-of-truth reconciliation for older engineering reports
 | Manual review queue and approve/reject API | IMPLEMENTED | No user identity/role authorization |
 | Append-only lead evidence table | IMPLEMENTED; CI VERIFIED | Field-level structured-data pointers, extractor version and crawler security-decision metadata are persisted |
 | Bounded streaming HTTP(S) crawler | IMPLEMENTED | Server-delivered HTML only; no JavaScript rendering; redirects not followed |
-| API runtime schemas | PARTIAL | Key routes validated; complete endpoint-by-endpoint security review remains |
+| API runtime schemas | IMPLEMENTED; path-parameter validation added | Request bodies, query strings and dynamic path identifiers are schema-validated; endpoint tests cover malformed IDs |
 | Local bind and Bearer token guard | IMPLEMENTED; dedicated route test added | Token enforcement is single-user local protection, not a multi-user authorization system |
 | User-facing dashboard | IMPLEMENTED; browser end-to-end CI PASSED | Founder-machine acceptance pending |
 | User/role/workspace/tenant isolation | NOT IMPLEMENTED | Public or multi-user exposure prohibited |
