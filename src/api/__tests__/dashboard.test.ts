@@ -26,7 +26,10 @@ async function main(): Promise<void> {
       crawlSuccess: true,
       pageTitle: 'Dashboard evidence fixture',
       contentSha256: 'dashboard-evidence-sha256',
-      structuredEntities: [{ type: 'LocalBusiness', name: 'Dashboard Test Dentist' }]
+      structuredEntities: [{ type: 'LocalBusiness', name: 'Dashboard Test Dentist' }],
+      fieldEvidence: { name: { sourceFormat: 'json-ld', pointer: 'structuredData[0].properties.name' } },
+      extractorVersion: 'agos-content-extractor/1',
+      securityDecisions: { redirects: 'disabled', privateNetworkAccess: 'denied' }
     }
   );
 
@@ -57,6 +60,9 @@ async function main(): Promise<void> {
     await page.waitForFunction(() => (document.querySelector('#evidence')?.textContent || '').includes('dashboard-evidence-sha256'));
     const evidenceText = await page.locator('#evidence').textContent();
     assert.match(evidenceText || '', /fixture-provider/);
+    assert.match(evidenceText || '', /agos-content-extractor\/1/);
+    assert.match(evidenceText || '', /structuredData\[0\]\.properties\.name/);
+    assert.match(evidenceText || '', /privateNetworkAccess/);
     assert.match(evidenceText || '', /https:\/\/example\.test\/dentist/);
     assert.deepEqual(pageErrors, [], 'dashboard JavaScript should not throw browser errors');
 
