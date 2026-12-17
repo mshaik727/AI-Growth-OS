@@ -118,3 +118,46 @@ These cannot be truthfully completed from remote repository access alone:
 - `test:reindex`: proves quota exhaustion stops the batch, persisted vectors survive a database reopen, remaining records resume, and a repeated reindex is a no-op.
 - `test:crawl-schema`: proves unknown crawler options and caller-supplied `allowLocalHost` are rejected, supported bounded options are accepted, and out-of-range batch sizes fail validation.
 - All three tests are part of `npm test` and passed in Linux CI run 49894730233. The Windows job passed native SQLite/sqlite-vec checks.
+
+
+---
+
+## Superseding verification snapshot — 2026-12-17
+
+This section supersedes the older commit and CI identifiers earlier in this document. The earlier snapshot is retained as historical evidence.
+
+- Current inspected PR #4 head at review time: `f30f55a9bee28adac0eca4fa8bbe459f952bfdf7`.
+- Latest inspected CI run for that exact head: [50020543303](https://github.com/mshaik727/AI-Growth-OS/actions/runs/50020543303).
+- CI conclusion: **SUCCESS**.
+- Windows job: dependency installation, application/test typecheck, production build, production server startup smoke test and native sqlite-vec smoke test all passed.
+- Linux job: strict lockfile installation, dependency audit, Playwright Chromium installation for browser E2E, application/test typecheck, production build, production server startup smoke test and `npm test` all passed.
+- This verifies GitHub-hosted runners only. It does not establish a clean install/build/start on the Founder’s actual Windows checkout, verify the existing local database, or verify external provider account status.
+- The current system architecture is documented in [system-architecture.md](architecture/system-architecture.md). It supersedes historical Playwright-crawler and Gemma-fact-verifier descriptions.
+- Current crawler behavior is bounded HTTP(S) fetching of server-delivered HTML, with no JavaScript execution and no redirect following. Playwright is used by browser E2E tests, not as the untrusted-page crawler.
+- Gemma is an AI quality reviewer only; it cannot certify factual accuracy.
+
+### Acceptance matrix — current evidence
+
+| Requirement | Current evidence | Status | Remaining limitation |
+|---|---|---|---|
+| Fastify API and SQLite persistence | Source implementation and CI build/tests | TESTED | Founder-machine acceptance pending |
+| FTS5 and sqlite-vec hybrid retrieval | Source implementation; vector tests and Windows native extension CI smoke test | TESTED | Live embedding provider remains disabled pending account verification |
+| Durable research queue and worker recovery | Queue/worker implementation and automated tests in CI | TESTED | Founder-machine operational acceptance pending |
+| Bounded crawler and SSRF safeguards | Current crawler source and crawler/security tests in CI | TESTED | Static HTML only; redirects and browser rendering are intentionally disabled |
+| Evidence/provenance persistence | Append-only evidence schema, extractor metadata and dashboard inspection tests | TESTED | Evidence does not independently prove factual truth |
+| Minimal dashboard | Dashboard source and browser E2E suite in CI | TESTED | Founder-machine integrated acceptance pending |
+| AI quality review | Orchestration code prevents factual “verified” status | TESTED | Not a substitute for source-level human verification |
+| Zero-cost inference safeguards | Free-model allowlist and application quota controls | VERIFIED IN CODE | Live provider availability/account status not verified |
+| Geoapify Free account | Provider remains gated pending Founder confirmation | BLOCKED | Actual account plan, live query, credit use and attribution must be checked |
+| Cloudflare Workers Free embeddings | Disabled by default; application cap and stop controls tested | BLOCKED | Actual account plan, model eligibility and neuron usage must be checked |
+| Optional FreeLLMAPI | Mocked OpenAI-compatible gateway test | UNVERIFIED | Live gateway and upstream routing not tested |
+| Founder’s Windows checkout | Remote Windows CI only | BLOCKED | Local working tree, safe install, startup and database preservation test pending |
+| Product development beyond minimal dashboard | Roadmap only | NOT IMPLEMENTED | Planned after Phase 1 acceptance |
+| n8n workflow automation | Roadmap only; intended local HTTP API/webhook integration | NOT IMPLEMENTED | Planned after core product/API readiness |
+
+### Phase and release decision
+
+- Phase 1 remains **NOT ACCEPTED** until the Founder-machine and account-level gates are resolved and the final evidence matrix is reviewed.
+- Phase 2 remains **BLOCKED**.
+- The full product-development phase and n8n automation phase are mandatory roadmap work, not optional scope. n8n is intended to integrate through local HTTP APIs/webhooks; no runtime dependency on the problematic n8n MCP integration is assumed.
+- PR #4 remains open, draft and unmerged. No merge, deployment, public exposure, paid service activation, billing change or destructive database operation is authorized.
