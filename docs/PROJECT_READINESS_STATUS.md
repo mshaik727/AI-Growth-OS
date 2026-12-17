@@ -70,18 +70,25 @@ It deliberately extracts server-delivered HTML only. It does not run JavaScript 
 
 ### OpenRouter chat models
 - Configured IDs: `qwen/qwen3.8-27b:free` and `google/gemma-4-31b-it:free`.
-- Current public OpenRouter pages list these free variants; the application enforces a shared 50-request/day and 20-request/minute budget.
-- Public model listings do not prove account status or live availability. Recheck current pricing/limits before use.
+- Current public model pages list both exact variants at $0: https://openrouter.ai/qwen/qwen3.8-27b:free and https://openrouter.ai/google/gemma-4-31b-it:free
+- OpenRouter documents 50 requests/day and 20 requests/minute for free variants when the account has not purchased credits; the application applies a shared 50/day and 20/minute ceiling: https://openrouter.ai/docs/api-reference/limits
+- No paid model IDs pass application validation. Public model listings do not prove account status or live availability.
 
 ### Geoapify Places
-- Current public Free plan information lists 3,000 credits/day, no credit card required and attribution requirements.
-- The application reserves from a local 3,000-credit/day budget and now refreshes it at UTC midnight; the rollover regression test passes.
-- Provider remains disabled until the Founder confirms the actual account is Free and performs a bounded live query while checking credits and attribution.
+- Official Free plan page lists 3,000 credits/day, no credit card required and up to 5 requests/second: https://www.geoapify.com/pricing/
+- Places API pricing: one credit per 20 returned places; geocoding uses one credit per request: https://apidocs.geoapify.com/docs/places/places
+- Attribution requirements include Geoapify and OpenStreetMap: https://www.geoapify.com/terms-and-conditions/
+- The application reserves conservatively against a local 3,000-credit/day budget and refreshes at UTC midnight. Provider remains disabled until the Founder confirms the actual account is Free and performs a bounded live query while checking credits and attribution.
 
 ### Cloudflare Workers AI embeddings
-- Configured model: `@cf/baai/bge-m3`, 1024 dimensions.
-- Cloudflare’s public pricing page describes 10,000 Neurons/day on Workers Free; the application has a separate local character budget.
-- Embeddings remain disabled until the Founder confirms actual account plan, selected-model eligibility and actual neuron usage without adding billing or upgrading.
+- Configured model: `@cf/baai/bge-m3`, 1024 dimensions; Cloudflare lists zero data retention and 1,075 Neurons per million input tokens: https://developers.cloudflare.com/workers-ai/models/bge-m3/ and https://developers.cloudflare.com/workers-ai/platform/pricing/
+- Workers Free includes 10,000 Neurons/day; usage above this requires Workers Paid and is charged. The account must remain on Workers Free; never upgrade: https://developers.cloudflare.com/workers-ai/platform/pricing/
+- Application has a 500,000 UTF-16 code-unit/day hard input cap, but this is an application safeguard, not a provider-quota guarantee. Use a dedicated Free account with no other Workers AI workloads.
+- Embeddings remain disabled until the Founder confirms actual account plan, selected-model eligibility and neuron usage without adding billing or upgrading.
+
+### Optional local FreeLLMAPI gateway
+- The inference client now accepts an OpenAI-compatible base URL; FreeLLMAPI documents `http://localhost:3001/v1` as its local API base: https://github.com/emmgmm/FreeLLMAPI/blob/main/docs/en/api/01-rest-api.md
+- The project sends pinned `:free` model IDs, not `auto` or `fusion`. Before connecting, verify that FreeLLMAPI has only zero-cost upstream routes enabled for those IDs and no paid/custom fallback. A mocked compatibility test passes; a live local gateway connection has not been tested.
 
 No provider is considered live-verified based solely on public documentation or an application flag. No paid fallback is configured or permitted.
 
