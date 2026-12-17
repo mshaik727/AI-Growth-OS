@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
-import { createServer } from '../../server';
 import { getDatabase, resetDatabase, setTestDatabase } from '../../db';
 
 async function main(): Promise<void> {
   process.env.API_ACCESS_TOKEN = '';
   process.env.RESEARCH_WORKER_ENABLED = 'false';
+  const { createServer } = await import('../../server');
   setTestDatabase(':memory:');
   const db = getDatabase();
   db.addLeadWithEvidence(
