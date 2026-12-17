@@ -187,9 +187,11 @@ async function run(): Promise<void> {
   }, async getCallCount => {
     const crawler = new CrawlerService({ allowLocalHost: false });
     try {
-      const result = await crawler.crawl('http://dns-failure.example.test/');
-      assert.equal(result.success, false, 'DNS failures must fail closed');
-      assert.match(result.error || '', /blocked destination/i);
+      await assert.rejects(
+        crawler.crawl('http://dns-failure.example.test/'),
+        /simulated DNS resolver failure|No DNS addresses found/i,
+        'DNS resolution failure must reject before any HTTP connection is attempted'
+      );
       assert.equal(getCallCount(), 1);
     } finally {
       await crawler.close();
