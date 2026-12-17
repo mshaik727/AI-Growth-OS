@@ -115,14 +115,15 @@ async function run(): Promise<void> {
   // The crawler must reject unsafe DNS answers before opening a socket.
   async function withDnsResolver(
     resolve4: (hostname: string, call: number) => string[] | Promise<string[]>,
-    runWithCallCount: (getCallCount: () => number) => Promise<void>
+    runWithCallCount: (getCallCount: () => number) => Promise<void>,
+    resolve6: (hostname: string) => string[] | Promise<string[]> = async () => []
   ): Promise<void> {
     const dnsPromises = require('dns/promises') as any;
     const originalResolve4 = dnsPromises.resolve4;
     const originalResolve6 = dnsPromises.resolve6;
     let calls = 0;
     dnsPromises.resolve4 = async (hostname: string) => resolve4(hostname, ++calls);
-    dnsPromises.resolve6 = async () => [];
+    dnsPromises.resolve6 = async (hostname: string) => resolve6(hostname);
     try {
       await runWithCallCount(() => calls);
     } finally {
@@ -165,6 +166,21 @@ async function run(): Promise<void> {
       await crawler.close();
     }
   });
+
+  await withDnsResolver(
+    () => ['8.8.8.8'],
+    async getCallCount => {
+      const crawler = new CrawlerService({ allowLocalHost: false });
+      try {
+        const result = await crawler.crawl('http://mixed-ipv6-answer.example.test/');
+        assert.equal(result.success, false, 'an AAAA private answer alongside a public A answer must be rejected');
+        assert.equal(getCallCount(), 1);
+      } finally {
+        await crawler.close();
+      }
+    },
+    async () => ['::1']
+  );
 
   await withDnsResolver(async () => {
     throw new Error('simulated DNS resolver failure');
