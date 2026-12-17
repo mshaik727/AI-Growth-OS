@@ -264,7 +264,7 @@ A safe local verification script has been added to the engineering branch:
 
 **Linux verification:** run `50082785305` completed the Linux job successfully, including typecheck, build, isolated startup smoke test and full test suite.
 
-**Windows CI verification:** the Windows job for run `50082785305` was still running at the time this section was recorded. Do not claim the updated smoke-test helper or PowerShell script has passed on Windows CI until that job completes.
+**Windows CI verification:** run `50082785305` completed successfully on Windows Server 2025. Dependency installation, typecheck, production build, the isolated startup smoke test and native sqlite-vec smoke test all passed. This tests the updated smoke-start helper on a GitHub-hosted Windows runner; it does not execute the Founder-specific PowerShell script or test the Founder’s local databases.
 
 **Founder’s actual Windows 11 verification:** NOT RUN. The script is ready, but ChatGPT cannot execute a process on the Founder’s local computer. The Founder or the already-open local Claude Code session must run it once and return its output. This is the only remaining way to produce evidence from that specific machine without granting unsafe remote access.
 
