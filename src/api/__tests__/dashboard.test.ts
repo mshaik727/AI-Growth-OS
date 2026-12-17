@@ -34,6 +34,8 @@ async function main(): Promise<void> {
   );
 
   const app = await createServer();
+  const directSearch = await app.inject({ method: 'GET', url: '/leads?limit=100&search=dentist' });
+  assert.equal(JSON.parse(directSearch.body).length, 1, 'dashboard fixture must be searchable through the actual API');
   let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
   try {
     const address = await app.listen({ port: 0, host: '127.0.0.1' });
