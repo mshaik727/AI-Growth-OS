@@ -53,7 +53,7 @@ This verifies GitHub-hosted Linux and Windows runners. It does not prove that th
 | Durable research queue and worker recovery | IMPLEMENTED; tests pass | Founder-machine operational acceptance pending |
 | JSON-LD/Microdata extraction and candidate mapping | IMPLEMENTED | Live-provider quality acceptance pending |
 | Manual review queue and approve/reject API | IMPLEMENTED | No identity/role authorization |
-| Append-only lead evidence | IMPLEMENTED IN CODE; CI PENDING | Field-level structured-data pointers, extractor version and crawler security-decision metadata are now persisted and shown in the dashboard |
+| Append-only lead evidence | IMPLEMENTED; CI VERIFIED | Field-level structured-data pointers, extractor version and crawler security-decision metadata are now persisted and shown in the dashboard |
 | Streaming HTTP(S) crawler | IMPLEMENTED WITH LIMITS | Static server-delivered HTML only; no JavaScript rendering; redirects disabled |
 | Strict crawler request options | IMPLEMENTED; tests pass | Local-host override cannot be set by API caller |
 | Embedding reindex recovery | IMPLEMENTED; deterministic tests pass | Live Cloudflare usage/quota acceptance pending |
@@ -97,10 +97,10 @@ No provider is considered live-verified based solely on public documentation or 
 1. **Geoapify live acceptance:** Founder must confirm the Free account, run a bounded public-data query, inspect actual credits and confirm attribution. Keep provider disabled until then.
 2. **Cloudflare live acceptance:** Founder must confirm Workers Free account/model eligibility, inspect actual neuron usage and prove quota exhaustion stops requests without paid overage. Keep embeddings disabled until then.
 3. **Live embedding acceptance:** Automated tests now cover quota stop, restart/resume and idempotency with a deterministic adapter; a real provider run on a disposable database remains outstanding.
-4. **Evidence completeness:** Field-level structured-data pointers, extractor version and crawler security-decision metadata have been added to append-only evidence records and dashboard inspection. Await CI. Redirects remain disabled.
+4. **Evidence completeness:** Field-level structured-data pointers, extractor version and crawler security-decision metadata are persisted and displayed in dashboard inspection. Linux tests pass. Redirects remain disabled.
 5. **API security review:** Bearer-token enforcement is now covered for dashboard and API routes, and non-loopback binding requires a strong token. This is single-user local protection, not user/role/tenant isolation. Keep local-only; no public or multi-user exposure.
 6. **Founder Windows acceptance:** Remote Windows CI passes, but the actual Founder checkout still needs a clean install/build/start and local acceptance after inspecting the working tree and protecting the original database.
-7. **Dashboard acceptance:** Founder-approved dashboard includes research submission, task status tracking, saved-result search, provider usage and detailed evidence inspection. Await latest CI.
+7. **Dashboard acceptance:** Founder-approved dashboard includes research submission, task status tracking, saved-result search, provider usage, detailed evidence inspection and Geoapify/OpenStreetMap attribution. Browser end-to-end test passes in CI; Founder local acceptance remains.
 8. **Final acceptance:** Produce the evidence matrix and Founder sign-off after all above gates are closed.
 
 ## 7. Phase and release decision
