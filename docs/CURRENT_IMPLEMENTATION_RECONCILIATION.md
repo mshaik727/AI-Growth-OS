@@ -33,7 +33,7 @@ This is the current source-of-truth reconciliation for older engineering reports
 | Bounded streaming HTTP(S) crawler | IMPLEMENTED | Server-delivered HTML only; no JavaScript rendering; redirects not followed |
 | API runtime schemas | PARTIAL | Key routes validated; complete endpoint-by-endpoint security review remains |
 | Local bind and optional Bearer token guard | IMPLEMENTED | Not a multi-user authorization system |
-| User-facing dashboard | NOT IMPLEMENTED | Product decision required |
+| User-facing dashboard | IMPLEMENTED; browser end-to-end test added | Latest CI and Founder-machine acceptance pending |
 | User/role/workspace/tenant isolation | NOT IMPLEMENTED | Public or multi-user exposure prohibited |
 
 ## 3. Crawler and SSRF correction
@@ -103,7 +103,7 @@ These cannot be truthfully completed from remote repository access alone:
 1. Verify Geoapify Free account status and perform a bounded live query with attribution and credit inspection.
 2. Verify Cloudflare Workers Free account/model eligibility and inspect actual neuron usage.
 3. Run clean install/build/start and API acceptance on the Founder’s actual Windows checkout, first confirming the working tree and protecting the original database.
-4. Decide whether Phase 1 is accepted as API-only or requires a dashboard. No dashboard exists today.
+4. Founder approved the minimal dashboard. It is implemented with research submission, task tracking, saved-result search, provider usage and evidence inspection; latest browser CI and local acceptance remain pending.
 
 ## 8. Release decision
 
