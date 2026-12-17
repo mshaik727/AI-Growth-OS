@@ -14,6 +14,7 @@ async function main(): Promise<void> {
       category: 'dentist',
       description: 'Public dental services in Bengaluru',
       source: 'dashboard-test',
+      website: 'javascript:alert(1)',
       metadata: {}
     },
     {
@@ -51,6 +52,7 @@ async function main(): Promise<void> {
 
     await page.locator('#search').fill('dentist');
     await page.locator('#searchForm button[type="submit"]').click();
+    assert.equal(await page.locator('#leads a').count(), 0, 'unsafe javascript: website links must not be rendered');
     await page.locator('#leads').getByRole('button', { name: 'Inspect evidence' }).click();
     await page.waitForFunction(() => (document.querySelector('#evidence')?.textContent || '').includes('dashboard-evidence-sha256'));
     const evidenceText = await page.locator('#evidence').textContent();
