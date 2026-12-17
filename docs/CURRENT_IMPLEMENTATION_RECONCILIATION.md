@@ -80,10 +80,11 @@ Reference: https://www.geoapify.com/pricing/
 
 The append-only `lead_evidence` table records provider/task identity, discovery and fetched URLs, fetch time, crawl outcome, page title, content hash, structured entity summaries, field-level structured-data pointers, extractor version, crawler security-decision metadata and crawl error. SQLite triggers reject updates and deletes.
 
-Still missing:
-- retention and deletion policy for retained page content/evidence;
-- redirect-chain evidence (redirects remain disabled by security design);
-- a policy for retaining raw fetched page content (the current evidence stores hashes and structured summaries, not full page bodies).
+Operating policy now documented in [data-retention-policy.md](security/data-retention-policy.md): raw fetched page bodies are not retained; evidence hashes and structured summaries remain append-only; there is no automatic deletion; archival or disposal requires explicit Founder approval and a verified backup.
+
+Not implemented by design:
+- automated retention/deletion workflow; any future workflow requires separate Founder approval;
+- redirect-chain evidence, because redirects remain disabled.
 
 Do not weaken the current no-redirect crawler policy merely to populate redirect fields.
 
