@@ -24,14 +24,14 @@ const leadIdParamsSchema = {
   type: 'object',
   required: ['id'],
   additionalProperties: false,
-  properties: { id: { type: 'string', minLength: 1, maxLength: 128 } }
+  properties: { id: { type: 'string', minLength: 1, maxLength: 80 } }
 } as const;
 
 const modelParamsSchema = {
   type: 'object',
   required: ['model'],
   additionalProperties: false,
-  properties: { model: { type: 'string', minLength: 1, maxLength: 200 } }
+  properties: { model: { type: 'string', minLength: 1, maxLength: 80 } }
 } as const;
 const leadBodyProperties = {
   name: { type: 'string', minLength: 1, maxLength: 200 },
