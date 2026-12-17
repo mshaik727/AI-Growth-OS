@@ -3,6 +3,7 @@ import { timingSafeEqual } from 'node:crypto';
 import fastifyFormbody from '@fastify/formbody';
 import fastifyCors from '@fastify/cors';
 import { registerRoutes } from './api/routes';
+import { registerDashboard } from './api/dashboard';
 import { getDatabase } from './db';
 
 const allowedOrigins = (process.env.CORS_ALLOWED_ORIGINS || '')
@@ -99,6 +100,7 @@ async function createServer() {
     }
 
     registerRoutes(app, config, { startResearchWorker: config.RESEARCH_WORKER_ENABLED });
+    registerDashboard(app);
 
     return app;
   } catch (error) {
