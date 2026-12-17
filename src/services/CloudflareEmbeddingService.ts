@@ -29,8 +29,8 @@ export class CloudflareEmbeddingService {
     this.accountId = config.accountId || '';
     this.apiToken = config.apiToken || '';
     this.dailyCharacterBudget = Math.max(1, Math.min(
-      3_000_000,
-      Math.floor(config.dailyCharacterBudget || 3_000_000)
+      500_000,
+      Math.floor(config.dailyCharacterBudget || 500_000)
     ));
   }
 
@@ -51,8 +51,9 @@ export class CloudflareEmbeddingService {
     }
 
     // This is a conservative local character budget, not a provider quota
-    // guarantee. Reserve before the request so failures cannot be retried
-    // indefinitely without consuming the application's safety budget.
+    // guarantee. The hard application ceiling is 500,000 UTF-16 code units/day;
+    // the Founder must use a dedicated Workers Free account and confirm the
+    // account plan before enabling this provider. Reserve before the request.
     const characters = texts.reduce((total, text) => total + text.length, 0);
     const today = new Date().toISOString().slice(0, 10);
     const providerId = 'cloudflare-workers-ai-bge-m3';
