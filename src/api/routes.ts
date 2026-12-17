@@ -3,7 +3,7 @@ import { getDatabase, LeadDatabase, type LeadEvidenceInput } from '../db';
 import { ProviderRegistry, DiscoveryResult } from '../providers';
 import { GeoapifyProvider } from '../providers/GeoapifyProvider';
 import { CrawlerService } from '../services/CrawlerService';
-import { ContentExtractor } from '../services/ContentExtractor';
+import { ContentExtractor, CONTENT_EXTRACTOR_VERSION } from '../services/ContentExtractor';
 import { OpenRouterService } from '../services/OpenRouterService';
 import { ResearchOrchestrationService, ResearchResult } from '../services/ResearchOrchestrationService';
 import { CloudflareEmbeddingService } from '../services/CloudflareEmbeddingService';
@@ -594,15 +594,29 @@ async function processResearchTask(
         const fetchedAt = new Date().toISOString();
         let extractedItems: ReturnType<ContentExtractor['extract']>['structuredData'] = [];
         let contentHash: string | undefined;
+        let fieldEvidence: Record<string, { sourceFormat: 'json-ld' | 'microdata'; pointer: string }> = {};
         if (crawl.success) {
           contentHash = createHash('sha256').update(crawl.content).digest('hex');
           extractedItems = extractor.extract(crawl.content, crawl.url).structuredData;
-          const matching = extractedItems.find(item =>
+          const matchingIndex = extractedItems.findIndex(item =>
             isBusinessStructuredType(item.type) &&
             normalizeBusinessName(readStructuredText(item.properties.name)) === normalizeBusinessName(result.name)
           );
+          const matching = matchingIndex >= 0 ? extractedItems[matchingIndex] : undefined;
           if (matching) {
             const properties = matching.properties;
+            const fieldPropertyMap: Record<string, string> = {
+              name: 'name', email: 'email', phone: 'telephone',
+              website: 'url', address: 'address', description: 'description'
+            };
+            for (const [field, property] of Object.entries(fieldPropertyMap)) {
+              if (properties[property] !== undefined && properties[property] !== null) {
+                fieldEvidence[field] = {
+                  sourceFormat: matching.sourceFormat,
+                  pointer: `structuredData[${matchingIndex}].properties.${property}`
+                };
+              }
+            }
             enriched.email = enriched.email ?? readStructuredText(properties.email);
             enriched.phone = enriched.phone ?? readStructuredText(properties.telephone);
             enriched.website = enriched.website ?? readStructuredText(properties.url);
@@ -617,8 +631,18 @@ async function processResearchTask(
         enriched.metadata = {
           ...enriched.metadata,
           researchEvidence: {
-            provenanceCompleteness: 'partial',
+            provenanceCompleteness: 'field_pointers_recorded',
             provider: result.source,
+            fieldEvidence,
+            extractorVersion: CONTENT_EXTRACTOR_VERSION,
+            securityDecisions: {
+              crawlerPolicy: 'bounded-http-v1',
+              dnsResolution: 'public-address-validation-and-pinned-connection',
+              privateNetworkAccess: 'denied',
+              redirects: 'disabled',
+              contentEncoding: 'identity-only',
+              outcome: crawl.success ? 'fetch-completed' : 'fetch-failed'
+            },
             discoveryWebsite: result.website ?? null,
             fetchedUrl: crawl.url,
             fetchedAt,
@@ -887,6 +911,11 @@ function buildLeadEvidence(
     pageTitle: typeof value.pageTitle === 'string' ? value.pageTitle : undefined,
     contentSha256: typeof value.contentSha256 === 'string' ? value.contentSha256 : undefined,
     structuredEntities,
+    fieldEvidence: value.fieldEvidence && typeof value.fieldEvidence === 'object' && !Array.isArray(value.fieldEvidence)
+      ? value.fieldEvidence as LeadEvidenceInput['fieldEvidence'] : {},
+    extractorVersion: typeof value.extractorVersion === 'string' ? value.extractorVersion : undefined,
+    securityDecisions: value.securityDecisions && typeof value.securityDecisions === 'object' && !Array.isArray(value.securityDecisions)
+      ? value.securityDecisions as Record<string, unknown> : {},
     crawlError: typeof value.crawlError === 'string' ? value.crawlError : undefined,
   };
 }
