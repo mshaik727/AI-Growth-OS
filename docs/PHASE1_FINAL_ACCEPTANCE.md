@@ -1,3 +1,7 @@
+> **Evidence qualification / current reconciliation (2026-12-17):** Read [PHASE1_EVIDENCE_AND_GAP_REGISTER.md](PHASE1_EVIDENCE_AND_GAP_REGISTER.md) together with this acceptance record. The latest independently inspected CI run is **50063069925** on commit **1fcc6a616699e780549f7b1efaaddddf4a51f848**, with Linux and Windows jobs successful. The earlier CI run and commit recorded below are historical, not the latest evidence. Acceptance remains limited to the local engineering-foundation scope. The earlier redirect/DNS-proxy test does not prove a public-origin redirect to a private target was received and blocked; adversarial redirect/DNS-rebinding coverage remains a gap. Founder-machine/database preservation and live provider-account/zero-cost routing remain unverified. Do not interpret the acceptance decision as complete commercial-product or live-provider acceptance.
+
+---
+
 # AI Growth OS — Phase 1 Final Acceptance
 
 Decision date: 2026-12-17
