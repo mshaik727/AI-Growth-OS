@@ -24,7 +24,7 @@ This is the current source-of-truth reconciliation for older engineering reports
 | Capability | Current classification | Verified limitation |
 |---|---|---|
 | Fastify/TypeScript API and SQLite persistence | IMPLEMENTED | Single-user/local operation only |
-| FTS5 search | IMPLEMENTED | No dashboard |
+| FTS5 search | IMPLEMENTED | Available through the Phase 1 dashboard |
 | sqlite-vec persistent vectors and hybrid FTS5/vector RRF | IMPLEMENTED; Windows CI smoke-tested | Live embedding account/model acceptance not completed |
 | Durable research-task queue, worker claims/leases/recovery | IMPLEMENTED; worker test included in CI | Founder-machine operational test remains |
 | JSON-LD and Microdata extraction and candidate mapping | IMPLEMENTED | Extraction quality on live sites not accepted |
@@ -61,7 +61,7 @@ References:
 
 - Configured model: `@cf/baai/bge-m3`, 1024 dimensions.
 - Cloudflare’s current Workers AI documentation describes a Free allocation of 10,000 Neurons/day, with overage requiring Workers Paid; some individual models require paid billing.
-- The code’s local daily character budget is an additional application safeguard, not a measurement of provider neuron use.
+- The application enforces a 500,000 UTF-16 code-unit/day hard cap, but this is not a measurement of provider neuron use. Use a dedicated Workers Free account with no other AI workloads.
 - Embeddings remain disabled until the Founder verifies that the actual account is Workers Free, checks the selected model’s eligibility, and confirms actual usage/stop behavior without adding billing or upgrading.
 
 References:
@@ -81,11 +81,9 @@ Reference: https://www.geoapify.com/pricing/
 The append-only `lead_evidence` table records provider/task identity, discovery and fetched URLs, fetch time, crawl outcome, page title, content hash, structured entity summaries, field-level structured-data pointers, extractor version, crawler security-decision metadata and crawl error. SQLite triggers reject updates and deletes.
 
 Still missing:
-- per-field source pointers linking each lead field to a specific source/property;
-- extractor name/version and extraction timestamp/version policy;
 - retention and deletion policy for retained page content/evidence;
-- redirect-chain evidence (redirects remain disabled);
-- retention and deletion policy for retained page content/evidence.
+- redirect-chain evidence (redirects remain disabled by security design);
+- a policy for retaining raw fetched page content (the current evidence stores hashes and structured summaries, not full page bodies).
 
 Do not weaken the current no-redirect crawler policy merely to populate redirect fields.
 
@@ -94,7 +92,7 @@ Do not weaken the current no-redirect crawler policy merely to populate redirect
 - Reindex endpoint is bounded to at most 64 records per call; local character budget reservations are atomic and stop further provider requests when exhausted.
 - Existing tests cover service enablement, disabled behavior, vector shape validation and concurrent local budget reservation.
 - Automated disposable-database tests now cover quota exhaustion, process/database restart, resumption of only missing vectors and repeated-run idempotency using a deterministic embedding adapter. Live Cloudflare provider quota/usage acceptance is still required.
-- API defaults to localhost. Non-loopback binding requires a 32-byte-minimum Bearer token. There is no user identity, role-based access, workspace isolation or tenant isolation.
+- API defaults to localhost. When a Bearer token is configured it is enforced on dashboard and API routes (except health); non-loopback binding requires a 32-byte-minimum token. A dedicated automated test verifies the guard. There is no user identity, role-based access, workspace isolation or tenant isolation.
 - Keep the application local and single-user. Do not expose it publicly or to untrusted users.
 
 ## 7. Founder-only acceptance gates
@@ -103,7 +101,7 @@ These cannot be truthfully completed from remote repository access alone:
 1. Verify Geoapify Free account status and perform a bounded live query with attribution and credit inspection.
 2. Verify Cloudflare Workers Free account/model eligibility and inspect actual neuron usage.
 3. Run clean install/build/start and API acceptance on the Founder’s actual Windows checkout, first confirming the working tree and protecting the original database.
-4. Founder approved the minimal dashboard. It is implemented with research submission, task tracking, saved-result search, provider usage and evidence inspection; latest browser CI and local acceptance remain pending.
+4. Founder approved the minimal dashboard. It is implemented with research submission, task tracking, saved-result search, provider usage and detailed evidence inspection. Latest browser CI and local acceptance remain pending.
 
 ## 8. Release decision
 
