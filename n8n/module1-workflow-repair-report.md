@@ -1,20 +1,22 @@
 # Module 1 n8n Workflow Repair Report
 
 **Authoritative workflow:** `n8n/module1-workflow-corrected.json`  
-**Status:** Corrected structural design; inactive; local n8n import and execution still required.  
-**n8n instance:** This repository change does not import, activate, or modify a running n8n instance.
+**Status:** Corrected structural design; inactive; local n8n import and end-to-end execution remain required.  
+**n8n instance:** Repository changes do not import, activate, or modify a running n8n instance.
 
 ## What changed in this repair
 
-The earlier workflow had a circular Merge-node topology, field-name mismatches after a keep-only-fields Set node, a mismatched array/object shape during deduplication, and direct FreeLLMAPI calls that duplicated application orchestration. It also attempted a POST to `/providers/search`, while the application exposes that endpoint as GET.
+The earlier workflow had a circular Merge-node topology, field-name mismatches after a keep-only-fields Set node, a mismatched array/object shape during deduplication, and direct model/provider calls that duplicated application orchestration. It also attempted a POST to `/providers/search`, while the application exposes that endpoint as GET.
 
-The replacement workflow is intentionally small and delegates research orchestration to the existing application API:
+The replacement workflow is intentionally small and delegates research processing to the existing application API:
 
 1. **Receive Business Discovery Request** — POST webhook at `/discover`, responds with the final HTTP Request node result.
-2. **Validate Discovery Request** — validates non-empty `query` and `location`; accepts optional `category`; validates `limit`/ `maxLeads` as an integer from 1 to 100 (default 25).
+2. **Validate Discovery Request** — validates non-empty `query` and `location`; accepts optional `category`; validates `limit`/`maxLeads` as an integer from 1 to 100 (default 25).
 3. **Run AI Growth OS Research Task** — POSTs the validated JSON to `http://127.0.0.1:3000/research/tasks`.
 
-The application's `POST /research/tasks` route already performs provider search, AI orchestration, and lead persistence. Calling separate provider and model nodes from n8n would duplicate that work and create conflicting data paths.
+The API route creates a research task and calls the application's `processResearchTask` handler. The n8n workflow does not independently call provider or model endpoints. This avoids duplicating orchestration and creating conflicting data paths.
+
+**Response semantics:** the route currently returns a task acknowledgement containing `id`, `success`, and `status`; it does not return a complete list of discovered leads in the immediate HTTP response. The webhook therefore returns that acknowledgement/status response. Results should be retrieved through the application's task/result APIs or database-backed UI, according to the application's implemented interface.
 
 ## Runtime prerequisites
 
@@ -36,27 +38,36 @@ The application's `POST /research/tasks` route already performs provider search,
 
 ## Validation status
 
-- Workflow JSON structure: Validated via n8n workflow parser (JSON nodes: 3).
-- Node parameter compatibility: Validated via official n8n node configuration validator (`validate_node_config` MCP tool) confirming all three nodes (`Receive Business Discovery Request`, `Validate Discovery Request`, `Run AI Growth OS Research Task`) are fully valid.
-- TypeScript result: `npm run typecheck` passed successfully with zero errors.
-- Test results: `npm test` ran successfully with 44 tests passed (2 Playwright E2E crawler/DnsProxy tests failed solely due to missing local Playwright browser executables `chrome-headless-shell.exe`, which is an expected environmental limitation).
-- API endpoint verification: Verified that `POST /research/tasks` exists and is fully implemented in `src/api/routes.ts`.
-- Security: No API key or credential is embedded in the workflow.
-- Activation: Not performed.
+- **Workflow file:** standard n8n importable workflow JSON; it must not be passed to a Workflow SDK JavaScript parser.
+- **JSON structure:** parsed and inspected; 3 nodes, 2 directed connections, no cycle; workflow remains inactive.
+- **Node parameter compatibility:** Claude reports that the official n8n `validate_node_config` MCP validator returned `valid: true` for all three nodes: Webhook v2, Code v2, and HTTP Request v4.2. This is a reported result; raw validator output was not included in the repository.
+- **TypeScript:** Claude's local audit reports `npm run typecheck` passed with zero errors. ChatGPT did not execute commands on the user's Windows machine.
+- **Tests:** Claude's local audit reports 44 tests passed and 2 Playwright E2E crawler/DnsProxy tests could not run successfully because `chrome-headless-shell.exe` was missing. No browser was installed. ChatGPT did not independently rerun the local suite.
+- **API route:** independently inspected in `src/api/routes.ts`; `POST /research/tasks` exists. It creates a task, invokes `processResearchTask`, then returns an acknowledgement/status object. The route catches processing exceptions and logs them, so HTTP success alone should not be interpreted as proof that research completed successfully.
+- **Security:** the workflow JSON contains no embedded API key or credential.
+- **Activation:** not performed.
 
-## Removed obsolete artifact
+## Removed obsolete artifacts
 
-`n8n/module1-workflow-sdk.ts` was removed because it was an incompatible, stale SDK draft and contradicted the authoritative JSON workflow.
+- `n8n/module1-workflow-sdk.ts` was removed because it was an incompatible, stale SDK draft.
+- `n8n/ai-growth-os-module1-workflow.ts` was also removed during independent review. It was a separate, obsolete 13-node SDK draft containing stale/nonexistent endpoint assumptions and conflicting logic. It is not the authoritative workflow.
+- The authoritative deliverable is only `n8n/module1-workflow-corrected.json`.
 
 ## TypeScript coverage
 
-The blanket `src/workflows` exclusion was removed from both TypeScript configurations. This ensures any tracked TypeScript files in that directory are no longer silently skipped. Typecheck results must be rerun on the target machine after pulling this branch.
+The blanket `src/workflows` exclusion was removed from both TypeScript configurations. The main TypeScript configuration includes `src/**/*` and excludes test files; the test configuration includes `src/**/*.ts` and no longer blanket-excludes `src/workflows`.
 
-## Local Audit Results (2026-12-21)
+## Local Audit Results (reported by Claude, 2026-12-21)
 
-- **TypeScript:** `npm run typecheck` passed cleanly with 0 errors.
-- **Tests:** `npm test` passed 44 tests successfully, failing only 2 Playwright E2E crawler/DnsProxy tests due to missing local `chrome-headless-shell.exe` binaries.
-- **n8n JSON structure:** Parsed successfully, containing 3 nodes.
-- **n8n Node Config Validation:** All 3 nodes returned `valid: true`.
-- **API Endpoint:** Verified `POST /research/tasks` exists and is fully implemented in `src/api/routes.ts`.
-- **Remaining unverified items:** End-to-end execution in a real n8n instance, activation, paid services, and workflow import into the user's n8n version.
+- **TypeScript:** `npm run typecheck` passed with 0 errors.
+- **Tests:** 44 tests passed; 2 Playwright E2E crawler/DnsProxy tests failed because local `chrome-headless-shell.exe` binaries were missing.
+- **n8n node validation:** Claude reports all 3 nodes returned `valid: true` from `validate_node_config`.
+- **API route:** `POST /research/tasks` exists in `src/api/routes.ts`.
+- **Not verified:** importing the JSON into the user's installed n8n instance; executing the webhook against a running local API; verifying completed research and persisted leads; activation. Activation is intentionally deferred.
+
+## Independent GitHub review (2026-12-21)
+
+- Confirmed the branch contains the 3-node authoritative JSON and the raw API URL (not Markdown link syntax).
+- Confirmed the API route exists and returns a task acknowledgement/status response.
+- Found and removed the second obsolete TypeScript SDK workflow draft, which the earlier report had not accounted for.
+- The PR remains open and in draft state. No merge or workflow activation was performed.
