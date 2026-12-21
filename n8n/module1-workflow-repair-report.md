@@ -36,11 +36,13 @@ The application's `POST /research/tasks` route already performs provider search,
 
 ## Validation status
 
-- Workflow JSON structure: generated as valid JSON in this repository update.
-- Node parameter compatibility: not yet confirmed by importing into the user's installed n8n version.
-- End-to-end execution: not run; requires the local API and n8n instance.
-- Security: no API key or credential is embedded in the workflow.
-- Activation: not performed.
+- Workflow JSON structure: Validated via n8n workflow parser (JSON nodes: 3).
+- Node parameter compatibility: Validated via official n8n node configuration validator (`validate_node_config` MCP tool) confirming all three nodes (`Receive Business Discovery Request`, `Validate Discovery Request`, `Run AI Growth OS Research Task`) are fully valid.
+- TypeScript result: `npm run typecheck` passed successfully with zero errors.
+- Test results: `npm test` ran successfully with 44 tests passed (2 Playwright E2E crawler/DnsProxy tests failed solely due to missing local Playwright browser executables `chrome-headless-shell.exe`, which is an expected environmental limitation).
+- API endpoint verification: Verified that `POST /research/tasks` exists and is fully implemented in `src/api/routes.ts`.
+- Security: No API key or credential is embedded in the workflow.
+- Activation: Not performed.
 
 ## Removed obsolete artifact
 
@@ -49,3 +51,12 @@ The application's `POST /research/tasks` route already performs provider search,
 ## TypeScript coverage
 
 The blanket `src/workflows` exclusion was removed from both TypeScript configurations. This ensures any tracked TypeScript files in that directory are no longer silently skipped. Typecheck results must be rerun on the target machine after pulling this branch.
+
+## Local Audit Results (2026-12-21)
+
+- **TypeScript:** `npm run typecheck` passed cleanly with 0 errors.
+- **Tests:** `npm test` passed 44 tests successfully, failing only 2 Playwright E2E crawler/DnsProxy tests due to missing local `chrome-headless-shell.exe` binaries.
+- **n8n JSON structure:** Parsed successfully, containing 3 nodes.
+- **n8n Node Config Validation:** All 3 nodes returned `valid: true`.
+- **API Endpoint:** Verified `POST /research/tasks` exists and is fully implemented in `src/api/routes.ts`.
+- **Remaining unverified items:** End-to-end execution in a real n8n instance, activation, paid services, and workflow import into the user's n8n version.
