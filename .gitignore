@@ -56,3 +56,15 @@ RECOMMENDED_IMPLEMENTATION_SEQUENCE.md
 TECHNOLOGY_ALTERNATIVES.md
 VERIFICATION_CHECKLIST.md
 VERIFICATION_REPORT.md
+
+# Experimental/unverified workflow scratch (not part of the shipped build)
+# src/workflows/business-discovery-v1.ts uses an SDK dialect not shipped in
+# package.json and has no consumers; excluded to keep typecheck clean.
+src/workflows/
+# Temporary exports, junk files, and API stubs
+n8n_module1.json
+n8n_temp_exports/
+exports*.json
+compare*.js
+*.tmp
+*DATABASE IMPLEMENTATION*

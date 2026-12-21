@@ -13,6 +13,8 @@ const config = {
   LANGSEARCH_API_KEY: process.env.LANGSEARCH_API_KEY || '',
   BRIGHT_DATA_WEB_SCRAPER_API_KEY: process.env.BRIGHT_DATA_WEB_SCRAPER_API_KEY || '',
   LOCATIONIQ_API_KEY: process.env.LOCATIONIQ_API_KEY || '',
+  FREE_LLMAPI_API_KEY: process.env.FREE_LLMAPI_API_KEY || '',
+  FREE_LLMAPI_BASE_URL: process.env.FREE_LLMAPI_BASE_URL || 'https://free-llm-api.com/v1',
 };
 
 async function createServer() {

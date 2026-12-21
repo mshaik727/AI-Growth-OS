@@ -1,0 +1,421 @@
+{
+  "name": "AI Growth OS — Module 1 — Business Discovery & Search Engine",
+  "type": "default",
+  "versionId": "1",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "path": "discover",
+        "httpMethod": "POST",
+        "responseMode": "onReceived"
+      },
+      "name": "Receive Business Discovery Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "keepOnlySet": true,
+        "set": [
+          {
+            "name": "validated-query",
+            "value": "={{ $json.query }}",
+            "type": "string"
+          },
+          {
+            "name": "validated-location",
+            "value": "={{ $json.location }}",
+            "type": "string"
+          },
+          {
+            "name": "validated-category",
+            "value": "={{ $json.category }}",
+            "type": "string"
+          },
+          {
+            "name": "validated-limit",
+            "value": "={{ $json.limit || 25 }}",
+            "type": "number"
+          },
+          {
+            "name": "validated-country",
+            "value": "={{ $json.country }}",
+            "type": "string"
+          }
+        ]
+      },
+      "name": "Validate Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://ai-growth-os.local:3000/research/tasks",
+        "jsonParameters": true,
+        "bodyParameters": {
+          "query": "={{ $json.query }}",
+          "location": "={{ $json.location }}",
+          "category": "={{ $json.category }}",
+          "maxLeads": "={{ $json.limit }}"
+        },
+        "headerParameters": [],
+        "queryParameters": []
+      },
+      "name": "Prepare Discovery Task",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [750, 200]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://ai-growth-os.local:3000/providers/search",
+        "jsonParameters": true,
+        "bodyParameters": {
+          "query": "={{ $json.query }}",
+          "location": "={{ $json.location }}",
+          "category": "={{ $json.category }}",
+          "limit": "={{ $json.limit }}"
+        },
+        "headerParameters": [],
+        "queryParameters": []
+      },
+      "name": "Execute Module 1 Discovery",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [750, 350]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.length > 0 }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "isTrue"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "name": "Has Provider Results?",
+      "type": "n8n-nodes-base.ifElse",
+      "typeVersion": 2,
+      "position": [1000, 350]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "keepOnlySet": true,
+        "set": [
+          {
+            "name": "normalizedLeads",
+            "value": "={{ { normalizedLeads: $json } }}",
+            "type": "any"
+          }
+        ]
+      },
+      "name": "Normalize Business Records",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [1250, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "// Simple dedupe using name + address key (matching app logic)\nconst seen = new Set();\nconst results = $json.normalizedLeads || [];\nreturn results.filter((result) => {\n  const key = `${result.name}-${result.address}`;\n  if (seen.has(key)) {\n    return false;\n  }\n  seen.add(key);\n  return true;\n});"
+      },
+      "name": "Deduplicate Businesses",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [1500, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://ai-growth-os.local:3000/leads",
+        "jsonParameters": true,
+        "bodyParameters": {
+          "name": "={{ $json.name }}",
+          "website": "={{ $json.website }}",
+          "address": "={{ $json.address }}",
+          "category": "={{ $json.category }}",
+          "source": "={{ $json.source }}"
+        },
+        "headerParameters": [],
+        "queryParameters": []
+      },
+      "name": "Persist Lead to SQLite",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1750, 200]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://free-llm-api.com/v1/chat/completions",
+        "jsonParameters": true,
+        "bodyParameters": {
+          "model": "={{ $env.QWEN_MODEL || \"qwen/qwen3.8-27b:free\" }}",
+          "messages": "={{ [{ role: \\\"system\\\", content: \\\"You are the primary research orchestration model for AI Growth OS. Analyze the following business discovery results and provide a comprehensive analysis. \\\" }, { role: \\\"user\\\", content: \\\"Discovery results: \\\" + $json.normalizedLeads | JSON.stringify }] }}",
+          "max_tokens": "={{ $env.MAX_TOKENS || 1000 }}",
+          "temperature": "={{ $env.TEMPERATURE || 0.7 }}"
+        },
+        "headerParameters": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "name": "Authorization",
+            "value": "Bearer {{ $env.FREE_LLMAPI_API_KEY }}"
+          },
+          {
+            "name": "HTTP-Referer",
+            "value": "={{ $env.FREE_LLMAPI_REFERER || \\\"https://ai-growth-os.local\\\" }}"
+          },
+          {
+            "name": "X-Title",
+            "value": "={{ $env.FREE_LLMAPI_TITLE || \\\"AI Growth OS\\\" }}"
+          }
+        ],
+        "queryParameters": []
+      },
+      "name": "FreeLLMAPI Research (Qwen)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1000, 100]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://free-llm-api.com/v1/chat/completions",
+        "jsonParameters": true,
+        "bodyParameters": {
+          "model": "={{ $env.GEMMA_MODEL || \"google/gemma-4-31b:free\" }}",
+          "messages": "={{ [{ role: \\\"system\\\", content: \\\"You are the independent verification model for AI Growth OS. Provide an independent analysis that does NOT simply repeat the primary model's analysis. \\\" }, { role: \\\"user\\\", content: \\\"Discovery results: \\\" + $json.normalizedLeads | JSON.stringify }] }}",
+          "max_tokens": "={{ $env.MAX_TOKENS || 1000 }}",
+          "temperature": "={{ $env.TEMPERATURE || 0.7 }}"
+        },
+        "headerParameters": [
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "name": "Authorization",
+            "value": "Bearer {{ $env.FREE_LLMAPI_API_KEY }}"
+          },
+          {
+            "name": "HTTP-Referer",
+            "value": "={{ $env.FREE_LLMAPI_REFERER || \\\"https://ai-growth-os.local\\\" }}"
+          },
+          {
+            "name": "X-Title",
+            "value": "={{ $env.FREE_LLMAPI_TITLE || \\\"AI Growth OS\\\" }}"
+          }
+        ],
+        "queryParameters": []
+      },
+      "name": "Independent AI Verification (Gemma)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1000, 400]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition"
+      },
+      "name": "Aggregate Discovery Report",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [1250, 500]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "keepOnlySet": true,
+        "set": [
+          {
+            "name": "final-report",
+            "value": "={{ { researchAnalysis: $json.researchAnalysis, verification: $json.verification, leads: $json.leads, source: \\\"ai-growth-os-module1\\\" } } }",
+            "type": "any"
+          }
+        ]
+      },
+      "name": "Set Aggregated Response",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [1500, 550]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "keepOnlySet": true,
+        "set": [
+          {
+            "name": "error",
+            "value": "={{ { error: \\\"No provider results found for the given criteria\\\" } } }",
+            "type": "any"
+          }
+        ]
+      },
+      "name": "Handle Invalid Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [1750, 450]
+    }
+  ],
+  "connections": {
+    "Receive Business Discovery Request": {
+      "main": [
+        [
+          {
+            "node": "Validate Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Input": {
+      "main": [
+        [
+          {
+            "node": "Prepare Discovery Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Discovery Task": {
+      "main": [
+        [
+          {
+            "node": "Execute Module 1 Discovery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Module 1 Discovery": {
+      "main": [
+        [
+          {
+            "node": "Has Provider Results?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Provider Results?": {
+      "main": [
+        [
+          {
+            "node": "Normalize Business Records",
+            "type": "true",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Handle Invalid Input",
+            "type": "false",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Business Records": {
+      "main": [
+        [
+          {
+            "node": "Deduplicate Businesses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deduplicate Businesses": {
+      "main": [
+        [
+          {
+            "node": "Persist Lead to SQLite",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Persist Lead to SQLite": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Discovery Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Discovery Report": {
+      "main": [
+        [
+          {
+            "node": "FreeLLMAPI Research (Qwen)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Independent AI Verification (Gemma)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FreeLLMAPI Research (Qwen)": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Discovery Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Independent AI Verification (Gemma)": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Discovery Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "merged"
+  }
+}

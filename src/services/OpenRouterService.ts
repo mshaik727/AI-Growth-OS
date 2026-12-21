@@ -70,16 +70,16 @@ const INTERNAL_TIMEOUT_MS = 30_000;
 export class OpenRouterService {
   private db: ReturnType<typeof getDatabase>;
   private apiKey: string | null;
-  private baseUrl: string;
+  private freeLlmaPIBaseUrl: string;
   private operatorResetRequired: boolean = false;
   private breaker: ReturnType<typeof circuitBreaker>;
 
   private halfOpenGate: { tryEnter(): boolean; leave(): void } | null = null;
 
-  constructor(apiKey?: string, baseUrl: string = 'https://openrouter.ai/api/v1') {
+  constructor(apiKey?: string, freeLlmaPIBaseUrl: string = 'https://free-llm-api.com/v1') {
     this.db = getDatabase();
     this.apiKey = apiKey || null;
-    this.baseUrl = baseUrl;
+    this.freeLlmaPIBaseUrl = freeLlmaPIBaseUrl;
     this.breaker = this.createCircuitBreaker();
     this.halfOpenGate = this.createHalfOpenGate();
   }
@@ -121,7 +121,7 @@ export class OpenRouterService {
 
   private async dispatchRequest(request: OpenRouterRequest): Promise<OpenRouterResponse> {
     if (!this.apiKey) {
-      throw new Error('OpenRouter API key not configured');
+      throw new Error('FreeLLMAPI API key not configured');
     }
 
     const timeout = INTERNAL_TIMEOUT_MS;
@@ -138,7 +138,7 @@ export class OpenRouterService {
         throw new RequestTimeoutError('Request cancelled by caller');
       }
 
-      const response = await fetch(`${this.baseUrl}/chat/completions`, {
+      const response = await fetch(`${this.freeLlmaPIBaseUrl}/chat/completions`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${this.apiKey}`,
