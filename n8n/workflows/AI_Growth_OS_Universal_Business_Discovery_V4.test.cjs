@@ -128,3 +128,23 @@ test('final report includes per-provider outcomes', () => {
   assert.match(node.parameters.jsCode, /providerOutcomes/);
   assert.doesNotThrow(() => new Function('$', '$input', '$json', '$node', node.parameters.jsCode));
 });
+
+
+test('all protected backend HTTP nodes require the shared administrator header credential', () => {
+  const httpNodes = workflow.nodes.filter(node => node.type === 'n8n-nodes-base.httpRequest');
+  const health = httpNodes.find(node => node.name === '03 — Check Backend Health');
+  assert.ok(health);
+  assert.equal(health.parameters.url, 'http://127.0.0.1:3000/health');
+  assert.equal(health.parameters.authentication, undefined, 'health check is intentionally public and read-only');
+
+  const protectedNodes = httpNodes.filter(node => node !== health);
+  assert.ok(protectedNodes.length > 0);
+  for (const node of protectedNodes) {
+    assert.equal(node.parameters.authentication, 'genericCredentialType', node.name);
+    assert.equal(node.parameters.genericAuthType, 'httpHeaderAuth', node.name);
+    assert.equal(JSON.stringify(node).includes('AI_GROWTH_OS_ADMIN_TOKEN='), false,
+      'workflow JSON must not contain the administrator secret');
+    assert.match(node.notes || '', /AI Growth OS Local Admin/,
+      'each protected node must explain the shared credential requirement');
+  }
+});
