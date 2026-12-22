@@ -414,3 +414,11 @@ Implemented on `feature/ai-growth-os-v4-workflow`:
 - Added a direct-call safety test across all nine registered production adapters: with the current default-deny configuration and test keys, each adapter must reject `search()` and make zero network calls. This protects against accidental bypass of the registry's allowlist path.
 
 **Verification boundary:** tests have been authored and committed but not executed in this GitHub-only session. Static source inspection confirms every current production adapter reports zero configured local quota and `isAvailable() === false` in its default configuration; this is not a provider account-level billing guarantee. Zero-cost approval remains blocked pending external account/terms/quota verification and an enforceable hard stop.
+
+## Discovery success-state accuracy — source implementation (2026-12-23)
+
+- The discovery proxy no longer marks every HTTP-200 n8n response as a completed run. It now requires the report's explicit `status: 'completed'` before recording the run as completed and returning `success: true`.
+- Reports such as `completed_with_verification_failures`, missing status, or any other non-success status are stored as failed run outcomes while preserving the full returned report for inspection.
+- Added a route regression case for a partial-verification report to ensure the API and run history do not misrepresent it as fully completed.
+
+**Verification boundary:** source and regression test are committed but not executed. This check validates the final report status only; it does not replace n8n execution evidence or independent CRM read-after-write validation.
