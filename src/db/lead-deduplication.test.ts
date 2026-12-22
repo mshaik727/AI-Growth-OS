@@ -146,7 +146,31 @@ function runTests(): void {
     const failedRun = db.getDiscoveryRun(failedRunId) as any;
     assert(failedRun?.status === 'failed' && failedRun.error === 'n8n webhook unavailable', 'failure status and safe reason should persist');
 
-    console.log('Lead CRM deduplication and discovery history tests passed.');
+    const legacyFile = path.join(os.tmpdir(), `ai-growth-os-legacy-${Date.now()}-${Math.random().toString(16).slice(2)}.db`);
+    const legacySetup = new LeadDatabase(legacyFile);
+    (legacySetup as any).db.prepare(`
+      INSERT INTO leads (id, name, email, phone, website, address, latitude, longitude, category,
+        description, source, metadata, created_at, updated_at, deleted_at)
+      VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?, NULL, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL)
+    `).run(
+      'legacy-evidence-lead', 'Legacy Dental', 'legacy@example.com', null,
+      'https://legacy.example', '1 Legacy Road', 'dentist', 'geoapify',
+      JSON.stringify({ discoverySources: [{ provider: 'geoapify', sourceUrl: 'https://directory.example/legacy' }] })
+    );
+    legacySetup.close();
+    const migrated = new LeadDatabase(legacyFile);
+    try {
+      const legacyEvidence = migrated.getLeadFieldEvidence('legacy-evidence-lead');
+      assert(legacyEvidence.length === 3, 'legacy website, email and address candidates should be backfilled from existing CRM values');
+      assert(legacyEvidence.every((item: any) => item.verificationStatus === 'discovered'), 'legacy backfill must not upgrade values to verified');
+      assert(legacyEvidence.every((item: any) => item.evidenceScope === 'record_level'), 'legacy source URL must be labelled record-level');
+      assert(legacyEvidence.every((item: any) => item.sourceUrl === 'https://directory.example/legacy'), 'legacy discovery source URL should be retained');
+    } finally {
+      migrated.close();
+      clean(legacyFile);
+    }
+
+    console.log('Lead CRM deduplication, evidence and discovery history tests passed.');
   } finally {
     db.close();
     clean(file);
