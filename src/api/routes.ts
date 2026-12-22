@@ -84,38 +84,19 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
   const extractor = dependencies.extractor || new ContentExtractor();
   const openRouterService = dependencies.openRouterService || new OpenRouterService(config.OPENROUTER_API_KEY, config.OPENROUTER_BASE_URL);
 
-  // Production defaults are registered only when a registry is not injected.
-  // Tests can provide a deterministic registry without constructing live providers.
-  // Only register keyed providers when their API keys are actually configured.
+  // Register every adapter so the dashboard can show configured and blocked
+  // providers. Missing credentials and zero-cost policy are checked before use.
+  // Tests can inject a deterministic registry without constructing live providers.
   if (!dependencies.registry) {
-    // Key-free provider: OpenStreetMap always available
     registry.register(new OpenStreetMapProvider());
-
-    // Keyed providers: only register when API key is actually configured
-    if (config.GOOGLE_PLACES_API_KEY) {
-      registry.register(new GooglePlacesProvider(config.GOOGLE_PLACES_API_KEY));
-    }
-    if (config.GEOAPIFY_API_KEY) {
-      registry.register(new GeoapifyProvider(config.GEOAPIFY_API_KEY));
-    }
-    if (config.BRIGHT_DATA_SERP_API_KEY) {
-      registry.register(new BrightDataSerpProvider(config.BRIGHT_DATA_SERP_API_KEY));
-    }
-    if (config.LANGSEARCH_API_KEY) {
-      registry.register(new LangSearchProvider(config.LANGSEARCH_API_KEY));
-    }
-    if (config.BRIGHT_DATA_WEB_SCRAPER_API_KEY) {
-      registry.register(new BrightDataWebScraperProvider(config.BRIGHT_DATA_WEB_SCRAPER_API_KEY));
-    }
-    if (config.LOCATIONIQ_API_KEY) {
-      registry.register(new LocationIqProvider(config.LOCATIONIQ_API_KEY));
-    }
-    if (config.TAVILY_API_KEY) {
-      registry.register(new TavilyProvider(config.TAVILY_API_KEY));
-    }
-    if (config.SERPAPI_API_KEY) {
-      registry.register(new SerpApiProvider(config.SERPAPI_API_KEY));
-    }
+    registry.register(new GooglePlacesProvider(config.GOOGLE_PLACES_API_KEY || ''));
+    registry.register(new GeoapifyProvider(config.GEOAPIFY_API_KEY || ''));
+    registry.register(new BrightDataSerpProvider(config.BRIGHT_DATA_SERP_API_KEY || ''));
+    registry.register(new LangSearchProvider(config.LANGSEARCH_API_KEY || ''));
+    registry.register(new BrightDataWebScraperProvider(config.BRIGHT_DATA_WEB_SCRAPER_API_KEY || ''));
+    registry.register(new LocationIqProvider(config.LOCATIONIQ_API_KEY || ''));
+    registry.register(new TavilyProvider(config.TAVILY_API_KEY || ''));
+    registry.register(new SerpApiProvider(config.SERPAPI_API_KEY || ''));
   }
 
   app.get('/health', async (request, reply) => {
