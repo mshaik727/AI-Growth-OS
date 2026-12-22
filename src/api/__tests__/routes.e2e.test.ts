@@ -639,7 +639,6 @@ async function runTests(): Promise<TestResult> {
     });
     const originalFetch = global.fetch;
     let forwarded: any = null;
-    let returnedReport: any = null;
     global.fetch = async (input: any, init?: any) => {
       if (String(input) !== 'http://127.0.0.1:5678/webhook/ai-growth-os-v4/discover')
         throw new Error('Unexpected outbound URL in discovery proxy test');
@@ -647,7 +646,7 @@ async function runTests(): Promise<TestResult> {
       return {
         ok: true,
         status: 200,
-        json: async () => ({ status: 'completed', workflowRunId: 'fixture-run' })
+        json: async () => ({ status: 'completed', workflowRunId: forwarded.workflowRunId, discovery: { raw: 4, accepted: 2 }, providerOutcomes: [{ name: 'mock-search', status: 'succeeded', resultCount: 4 }] })
       } as Response;
     };
     try {
