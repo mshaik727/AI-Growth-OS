@@ -2,6 +2,7 @@ import Fastify from 'fastify';
 import fastifyFormbody from '@fastify/formbody';
 import fastifyCors from '@fastify/cors';
 import { registerRoutes } from './api/routes';
+import { registerAdminAuth } from './api/admin-auth';
 import { getDatabase } from './db';
 
 // Node 24 has a built-in .env loader. Load local credentials before reading
@@ -14,6 +15,7 @@ if (existsSync('.env')) {
 // Keep the API bound to loopback by default. n8n and the backend run locally.
 const config = {
   PORT: process.env.PORT || 3000,
+  ADMIN_TOKEN: process.env.AI_GROWTH_OS_ADMIN_TOKEN || '',
   HOST: process.env.HOST || '127.0.0.1',
   CORS_ORIGINS: (process.env.CORS_ORIGINS || 'http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173,http://localhost:5678,http://127.0.0.1:5678').split(',').map(value => value.trim()).filter(Boolean),
 
@@ -72,6 +74,9 @@ async function createServer() {
 
     await app.register(fastifyFormbody);
 
+    // All API routes except health, dashboard shell and token login require a
+    // strong local bearer token. n8n must send the same token in its credential.
+    registerAdminAuth(app, config.ADMIN_TOKEN);
     registerRoutes(app, config);
 
     return app;
