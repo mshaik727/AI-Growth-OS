@@ -121,4 +121,4 @@ All non-Geoapify discovery providers remain unavailable by default (local limit 
 - Geoapify adapter correction: see commit `8950f152ab3c5163956444910f2a1706dae08bbe` and subsequent category/evidence fixes.
 - OpenRouter shared quota enforcement: `ed809ff469ca09a1f339b190d56ff5db4272125e`, `8086b31cf45335a90c64f25a11ad38263651f52d`, `212bb88e1a782bf1f9f396078b0b27f8ca1a2015`.
 - Exact model allowlist: `e0883ab2c609808c6118004e6282eb4f28932d09`, `ca2c3c1b6993ef4c573b4cc16d1b19647e38b25f`.
-- CRM API and dashboard: `63f2ae1affa34ceff16220493dfce23ae741b645`, `efd9cfbdbf2d95230849cbe0f0197ee84de56dda`, `abb013c6693b26476f99e3b1889e6ec99c51c4bc`, `fd7441068b5282742e7c0cf04c8af303a2792432`.
+- CRM API and dashboard: `63f2ae1affa34ceff16220493dfce23ae741b645`, `efd9cfbdbf2d95230849cbe0f0197ee84de56dda`, `042df612af9ca20116c54b7d4abed073fc73c42b`.
