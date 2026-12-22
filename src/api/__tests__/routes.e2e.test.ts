@@ -639,6 +639,7 @@ async function runTests(): Promise<TestResult> {
     });
     const originalFetch = global.fetch;
     let forwarded: any = null;
+    let returnedReport: any = null;
     global.fetch = async (input: any, init?: any) => {
       if (String(input) !== 'http://127.0.0.1:5678/webhook/ai-growth-os-v4/discover')
         throw new Error('Unexpected outbound URL in discovery proxy test');
@@ -664,6 +665,16 @@ async function runTests(): Promise<TestResult> {
       if (response.statusCode !== 200) throw new Error(`proxy should return 200, got ${response.statusCode}: ${response.body}`);
       if (!forwarded || forwarded.excludeRetail !== true || forwarded.zeroCostOnly !== true)
         throw new Error('proxy must force retail exclusion and zero-cost-only policy');
+      if (!forwarded.workflowRunId || forwarded.workflowRunId !== JSON.parse(response.body).runId)
+        throw new Error('a durable local run ID must be forwarded to n8n and returned to the caller');
+      const historyResponse = await proxyApp.inject({ method: 'GET', url: '/discovery/runs?limit=10' });
+      const history = JSON.parse(historyResponse.body);
+      if (historyResponse.statusCode !== 200 || !history.runs.some((run: any) => run.id === forwarded.workflowRunId))
+        throw new Error('completed discovery run should be visible in persisted run history');
+      const detailResponse = await proxyApp.inject({ method: 'GET', url: '/discovery/runs/' + forwarded.workflowRunId });
+      const detail = JSON.parse(detailResponse.body);
+      if (detail.report?.providerOutcomes?.[0]?.status !== 'succeeded' || detail.report?.discovery?.accepted !== 2)
+        throw new Error('provider outcomes and reconciled counts should be persisted in run detail');
       if (forwarded.location !== 'Bengaluru, India' || forwarded.limit !== 5)
         throw new Error('proxy did not forward the validated search request');
     } finally {
