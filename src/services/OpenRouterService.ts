@@ -380,7 +380,7 @@ export class OpenRouterService {
       };
     }
 
-    // Use only the exact model-specific verified limits stored in the registry.
+    // Use only the exact verified OpenRouter account-wide free-model limits stored in the registry.
     // Zero limits mean disabled; never substitute a guessed free-tier allowance.
     const isApprovedFree = modelInfo.is_free === 1;
     const dailyLimit = isApprovedFree ? Math.max(0, modelInfo.daily_limit) : 0;
