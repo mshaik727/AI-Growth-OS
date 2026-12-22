@@ -107,9 +107,10 @@ function parseBoundedInteger(value: unknown, fallback: number, minimum: number, 
 const dashboardHtml = String.raw`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI Growth OS</title>
 <style>
-:root{font-family:Segoe UI,Arial,sans-serif;color:#172033;background:#f4f6fa}*{box-sizing:border-box}body{margin:0}header{background:#101b32;color:white;padding:20px 24px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}h1{font-size:22px;margin:0}header p{margin:5px 0;color:#cbd5e1;font-size:13px}main{max-width:1400px;margin:auto;padding:20px;display:grid;gap:16px}.panel{background:white;border:1px solid #e1e6ef;border-radius:12px;padding:16px}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.stat{border:1px solid #e6eaf1;border-radius:10px;padding:14px}.stat span{display:block;color:#64748b;font-size:12px}.stat strong{font-size:25px;display:block;margin-top:6px}.grid{display:grid;grid-template-columns:1.3fr .7fr;gap:16px}.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}h2{font-size:16px;margin:0 0 12px}input,select{padding:9px;border:1px solid #cbd5e1;border-radius:8px;font:inherit}button{border:0;border-radius:8px;padding:9px 13px;background:#2458b7;color:white;font-weight:600;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}.secondary{background:#e9eef7;color:#25334a}.muted{color:#64748b;font-size:12px}.notice{padding:11px;background:#fff7e6;border:1px solid #f2d8a3;border-radius:9px;color:#7c4a03;font-size:13px}.pill{font-size:11px;border-radius:20px;padding:4px 8px;background:#edf2f8}.blocked{background:#fff1f2;color:#9f1239}.ok{background:#e7f7ee;color:#166534}.providers{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}.provider{border:1px solid #e7ebf2;border-radius:8px;padding:9px;font-size:12px;display:flex;justify-content:space-between;gap:6px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:700px}th,td{text-align:left;padding:10px;border-bottom:1px solid #edf0f5;font-size:13px}th{color:#64748b;background:#fafbfc}a{color:#2458b7;text-decoration:none}.detail{font-size:13px;line-height:1.6;overflow-wrap:anywhere}.detail b{color:#475569}.control-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}.field{display:grid;gap:5px;color:#64748b;font-size:12px}.field input,.field select{width:100%;min-width:0}.preview{white-space:pre-wrap;overflow-wrap:anywhere;background:#101b32;color:#e2e8f0;border-radius:8px;padding:12px;max-height:280px;overflow:auto;font-size:12px}.prompt-preview{background:#f8fafc;border:1px solid #e1e6ef;border-radius:8px;padding:10px;font-size:13px;line-height:1.5}.field-note{font-size:11px;color:#64748b}.control-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}@media(max-width:900px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.providers{grid-template-columns:repeat(2,1fr)}.control-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.control-grid{grid-template-columns:1fr}}@media(max-width:520px){main{padding:10px}.stats{grid-template-columns:repeat(2,1fr)}}
+:root{font-family:Segoe UI,Arial,sans-serif;color:#172033;background:#f4f6fa}*{box-sizing:border-box}body{margin:0}header{background:#101b32;color:white;padding:20px 24px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}h1{font-size:22px;margin:0}header p{margin:5px 0;color:#cbd5e1;font-size:13px}main{max-width:1400px;margin:auto;padding:20px;display:grid;gap:16px}.panel{background:white;border:1px solid #e1e6ef;border-radius:12px;padding:16px}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.stat{border:1px solid #e6eaf1;border-radius:10px;padding:14px}.stat span{display:block;color:#64748b;font-size:12px}.stat strong{font-size:25px;display:block;margin-top:6px}.grid{display:grid;grid-template-columns:1.3fr .7fr;gap:16px}.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}h2{font-size:16px;margin:0 0 12px}input,select{padding:9px;border:1px solid #cbd5e1;border-radius:8px;font:inherit}button{border:0;border-radius:8px;padding:9px 13px;background:#2458b7;color:white;font-weight:600;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}.secondary{background:#e9eef7;color:#25334a}.muted{color:#64748b;font-size:12px}.notice{padding:11px;background:#fff7e6;border:1px solid #f2d8a3;border-radius:9px;color:#7c4a03;font-size:13px}.pill{font-size:11px;border-radius:20px;padding:4px 8px;background:#edf2f8}.blocked{background:#fff1f2;color:#9f1239}.ok{background:#e7f7ee;color:#166534}.providers{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}.provider{border:1px solid #e7ebf2;border-radius:8px;padding:9px;font-size:12px;display:flex;justify-content:space-between;gap:6px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:700px}th,td{text-align:left;padding:10px;border-bottom:1px solid #edf0f5;font-size:13px}th{color:#64748b;background:#fafbfc}a{color:#2458b7;text-decoration:none}.detail{font-size:13px;line-height:1.6;overflow-wrap:anywhere}.detail b{color:#475569}.control-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}.field{display:grid;gap:5px;color:#64748b;font-size:12px}.field input,.field select{width:100%;min-width:0}.preview{white-space:pre-wrap;overflow-wrap:anywhere;background:#101b32;color:#e2e8f0;border-radius:8px;padding:12px;max-height:280px;overflow:auto;font-size:12px}.prompt-preview{background:#f8fafc;border:1px solid #e1e6ef;border-radius:8px;padding:10px;font-size:13px;line-height:1.5}.field-note{font-size:11px;color:#64748b}.control-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.auth-overlay{position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.88);display:grid;place-items:center;padding:20px}.auth-card{background:#fff;border-radius:14px;padding:24px;width:min(420px,100%);box-shadow:0 20px 70px rgba(0,0,0,.3);display:grid;gap:12px}.auth-card h2{margin:0}.auth-card p{margin:0;line-height:1.5}.auth-card input{width:100%}.auth-error{color:#9f1239;font-size:13px;min-height:18px}.auth-logout{background:#475569}@media(max-width:900px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.providers{grid-template-columns:repeat(2,1fr)}.control-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.control-grid{grid-template-columns:1fr}}@media(max-width:520px){main{padding:10px}.stats{grid-template-columns:repeat(2,1fr)}}
 </style></head><body>
-<header><div><h1>AI Growth OS</h1><p>Business discovery · AI qualification · Shared CRM</p></div><div class="row"><span id="system" class="pill">Checking…</span><button class="secondary" id="refresh">Refresh</button></div></header>
+<header><div><h1>AI Growth OS</h1><p>Business discovery · AI qualification · Shared CRM</p></div><div class="row"><span id="system" class="pill">Administrator sign-in required</span><button class="secondary" id="refresh">Refresh</button><button class="auth-logout" id="logout">Sign out</button></div></header>
+<div id="authOverlay" class="auth-overlay"><form id="authForm" class="auth-card"><h2>Secure local sign-in</h2><p class="muted">Enter the administrator token stored in your local .env file. It is kept in this browser tab's memory only and is never sent to an external service.</p><label class="field">Administrator token<input id="adminTokenInput" type="password" autocomplete="current-password" required maxlength="512" placeholder="Paste your local token"></label><button id="authButton" type="submit">Sign in securely</button><div id="authError" class="auth-error" role="alert"></div></form></div>
 <main>
 <section class="stats"><div class="stat"><span>Total leads</span><strong id="total">—</strong></div><div class="stat"><span>Qualified</span><strong id="qualified">—</strong></div><div class="stat"><span>Needs review</span><strong id="review">—</strong></div><div class="stat"><span>With website candidate</span><strong id="websites">—</strong></div></section>
 <section class="panel"><h2>System readiness</h2><div id="gate" class="notice">Checking zero-cost gate…</div><p class="muted">API keys alone do not prove a free account. Unverified providers remain blocked.</p><div id="providers" class="providers"></div></section>
@@ -140,8 +141,43 @@ const dashboardHtml = String.raw`<!doctype html>
 </main>
 <script>
 (function(){
-var size=50,offset=0,leads=[],selected=null,gateReady=false,maxSafeLeads=0;
+var size=50,offset=0,leads=[],selected=null,gateReady=false,maxSafeLeads=0,adminToken='',originalFetch=window.fetch.bind(window);
 function el(id){return document.getElementById(id)}
+// Attach the administrator bearer token only to same-origin application requests.
+// The token is held in memory, never localStorage/sessionStorage or page markup.
+window.fetch=function(input,options){
+ var init=options||{},headers=new Headers(init.headers||{});
+ if(adminToken)headers.set('Authorization','Bearer '+adminToken);
+ return originalFetch(input,Object.assign({},init,{headers:headers}));
+};
+function showLogin(error){
+ adminToken='';
+ el('authOverlay').style.display='grid';
+ el('authError').textContent=error||'';
+ el('adminTokenInput').value='';
+ el('adminTokenInput').focus();
+}
+el('authForm').addEventListener('submit',async function(event){
+ event.preventDefault();
+ var candidate=el('adminTokenInput').value;
+ el('authButton').disabled=true;
+ el('authError').textContent='Checking administrator access…';
+ try{
+  var response=await originalFetch('/auth/session',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({token:candidate})});
+  var result=await response.json();
+  if(!response.ok||result.authenticated!==true)throw new Error(result.message||result.error||('HTTP '+response.status));
+  adminToken=candidate;
+  candidate='';
+  el('adminTokenInput').value='';
+  el('authOverlay').style.display='none';
+  el('system').textContent='Administrator authenticated';
+  await load();
+ }catch(error){
+  candidate='';
+  showLogin('Sign-in failed: '+error.message);
+ }finally{el('authButton').disabled=false}
+});
+el('logout').addEventListener('click',function(){location.reload()});
 function buildRequest(){
  var country=el('country').value.trim(),city=el('city').value.trim();
  var categories=el('categories').value.split(',').map(function(x){return x.trim()}).filter(Boolean).slice(0,10);
@@ -237,7 +273,7 @@ el('run').onclick=async function(){
  }catch(e){el('runResult').textContent='Run not confirmed: '+e.message;message('Discovery did not complete successfully. '+e.message)}
  finally{updateDiscoveryControls()}
 };
-load();
+showLogin('');
 })();
 </script></body></html>`;
 
