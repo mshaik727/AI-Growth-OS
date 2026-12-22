@@ -120,9 +120,15 @@ export class LeadDatabase {
         } catch {
           metadata = { legacyMetadataParseError: true };
         }
+        const reason = 'Contact ownership, deliverability and permission have not been verified by an approved workflow.';
+        if (
+          metadata.automationEligible === false &&
+          metadata.outreachEligibility === 'blocked' &&
+          metadata.outreachEligibilityReason === reason
+        ) continue;
         metadata.automationEligible = false;
         metadata.outreachEligibility = 'blocked';
-        metadata.outreachEligibilityReason = 'Contact ownership, deliverability and permission have not been verified by an approved workflow.';
+        metadata.outreachEligibilityReason = reason;
         updateLeadMetadata.run(JSON.stringify(metadata), row.id);
       }
     });
