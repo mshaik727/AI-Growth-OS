@@ -47,15 +47,17 @@ Official Geoapify sources reviewed on 2026-12-23:
 - Exceeding the free quota may return HTTP 429; Geoapify states the Free plan is never charged and does not become a paid subscription by itself.
 - Forward geocoding costs 1 credit/request.
 - Places costs 1 credit per 20 returned places.
+- Place Details can return public contact fields (phone, email, owner website) and costs 1 credit for the details feature; its Free plan has up to 3,000 requests/day.
 
 Implementation:
-- Geoapify adapter now uses the documented forward-geocoding endpoint and Places POST endpoint.
+- Geoapify adapter now uses the documented forward-geocoding endpoint, Places POST endpoint and Place Details endpoint.
 - Places POST uses the documented `x-api-key` header. Forward Geocoding requires the documented `apiKey` query parameter; that outbound URL is never returned to clients or written to application logs.
 - Uses a circle filter around the requested city centre.
 - Maps known business categories to documented Geoapify hierarchical category keys; unknown categories fall back to `office`, not broad retail `commercial`.
 - Preserves provider IDs, category tags, contact candidates, coordinates, and an OpenStreetMap evidence link when the source OSM object ID exists.
 - Website and contact values remain unverified candidates.
-- A conservative local cap of 300 searches/day is applied. At a maximum of 100 returned places, the documented maximum is 6 credits/search (1 geocode + 5 Places), or 1,800 credits/day, leaving headroom below 3,000.
+- A conservative local cap of 100 search attempts/day is applied. Place Details enrichment is limited to eight candidates per search. At the maximum of 100 returned Places, the documented worst case is 14 credits/search (1 geocode + 5 Places + 8 Place Details), or 1,400 credits/day, leaving headroom below 3,000.
+- Place Details enriches public phone/email/owner website and available social profile candidates. These remain unverified candidates and are never treated as proof of contact ownership or consent.
 - The adapter has offline contract tests using mocked fetch responses.
 - Dashboard and V4 execution reports display the required Geoapify and OpenStreetMap attribution.
 
