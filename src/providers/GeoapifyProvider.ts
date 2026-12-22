@@ -112,7 +112,7 @@ export class GeoapifyProvider implements DiscoveryProvider {
     const geocodeResponse = await fetch(geocodeUrl.toString(), {
       method: 'GET',
       headers: { 'Accept': 'application/json' },
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(10000),
     });
     if (!geocodeResponse.ok) {
       throw new Error(`Geoapify geocoding failed with HTTP ${geocodeResponse.status}`);
@@ -174,7 +174,7 @@ export class GeoapifyProvider implements DiscoveryProvider {
       const response = await fetch(url.toString(), {
         method: 'GET',
         headers: { 'Accept': 'application/json' },
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(3000),
         redirect: 'error',
       });
       if (!response.ok) return { status: response.status === 429 ? 'quota_limited' : 'unavailable', properties: null };
