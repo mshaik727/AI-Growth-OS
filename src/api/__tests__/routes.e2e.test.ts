@@ -578,6 +578,42 @@ async function runTests(): Promise<TestResult> {
     }
   });
 
+  await test('Discovery remains blocked when account-level quota verification is missing', async () => {
+    const quotaApp = fastify({ logger: false });
+    const quotaRegistry = {
+      getProviders: (_names: string[]) => [{ name: 'mock-search' }],
+      getAllProviders: () => [{ name: 'mock-search' }],
+      getQuotaInfo: () => [],
+    } as unknown as ProviderRegistry;
+    const quotaOpenRouter = {
+      getQuotaInfo: (_modelId: string) => ({ remaining: 100, remainingThisMinute: 20, dailyLimit: 100, rateLimitPerMinute: 20 }),
+    } as unknown as OpenRouterService;
+    registerRoutes(quotaApp, config, {
+      registry: quotaRegistry,
+      openRouterService: quotaOpenRouter,
+      crawler: mockCrawler,
+      zeroCostPolicy: {
+        verified: true,
+        eligibleProviders: ['mock-search'],
+        modelsVerified: true,
+        eligibleModels: ['qwen/qwen3.8-27b:free', 'google/gemma-4-31b-it:free'],
+        quotaVerified: false,
+        reason: 'Fixture: account-level quota evidence intentionally absent.'
+      }
+    });
+    try {
+      const response = await quotaApp.inject({
+        method: 'POST',
+        url: '/discovery/run',
+        payload: { country: 'India', city: 'Bengaluru', categories: ['dentists'], limit: 1 }
+      });
+      if (response.statusCode !== 503) throw new Error(`missing account quota verification must return 503, got ${response.statusCode}`);
+      if (!response.body.includes('zero_cost_gate_blocked')) throw new Error('expected zero-cost gate error');
+    } finally {
+      await quotaApp.close();
+    }
+  });
+
   await test('Discovery run proxy forwards only after provider/model/quota preflight', async () => {
     const proxyApp = fastify({ logger: false });
     const proxyRegistry = {
