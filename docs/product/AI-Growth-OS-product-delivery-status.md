@@ -175,3 +175,15 @@ Implemented on the V4 branch:
 - Added workflow static/regression tests to the repository and included them in the standard npm test command. Provider registry, CRM merge, research route and empty-evidence regression cases were also added/updated.
 
 **Evidence status:** Source changes and regression tests are IMPLEMENTED. In-session static checks confirmed all 15 V4 Code node scripts compile, the 26-node workflow connection graph has no missing targets, and a deterministic normalization fixture preserved two same-name businesses at different locations while deduplicating an exact cross-provider match and retaining provider outcomes. These checks are not a substitute for running the committed test suite. Typecheck, build, full tests, local n8n import/runtime and end-to-end execution remain NOT TESTED. The workflow remains inactive; provider/model allowlists remain empty; no branch has been merged.
+
+
+### Dashboard discovery control centre and guarded n8n handoff (2026-12-23)
+
+Implemented on V4:
+- The dashboard now exposes country, city, business-category, prompt-template, opportunity-type and lead-limit controls, plus a prompt preview and prepared request JSON.
+- The dashboard calculates the same exact-model-pair and quota-based safe batch capacity as V4 preflight. The run button stays locked unless an allowlisted provider is locally available and verified model quota is sufficient.
+- Added POST /discovery/run as a loopback-only backend proxy to the fixed local n8n V4 webhook. It validates the request, requires the exact V4 model allowlist, at least one locally available allowlisted provider and sufficient quota before forwarding. It forces zeroCostOnly and excludeRetail.
+- V4 Node 05 now also checks that at least one allowlisted provider is locally available, not merely listed in the policy.
+- Added tests for dashboard controls, closed-gate blocking and a mocked successful n8n handoff.
+
+**Evidence status:** Dashboard JavaScript compiles in a source-level syntax check; V4 Code nodes compile and Node 05 behavior was checked with deterministic fixtures. The route and browser UI have not been run in the user's local environment. No actual n8n webhook request was made. Import/activation, local UI verification, TypeScript typecheck, build and full test suite remain pending. The zero-cost gate remains closed by default.
