@@ -77,6 +77,7 @@ export class GooglePlacesProvider implements DiscoveryProvider {
         source: this.name,
         metadata: {
           placeId: place.id,
+          sourceUrl: place.id ? `https://www.google.com/maps/search/?api=1&query_place_id=${encodeURIComponent(String(place.id))}` : undefined,
           types: place.types || [],
           rating: place.rating,
           userRatingCount: place.userRatingCount,
