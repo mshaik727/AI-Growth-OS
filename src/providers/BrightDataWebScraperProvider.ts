@@ -79,11 +79,13 @@ export class BrightDataWebScraperProvider implements DiscoveryProvider {
       const latitude = Number(item.coordinates?.latitude);
       const longitude = Number(item.coordinates?.longitude);
       const name = String(item.name || '').trim();
+      const email = typeof item.email === 'string' && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(item.email) ? item.email : undefined;
+      const phone = typeof item.phone === 'string' && item.phone.length <= 80 ? item.phone : undefined;
       return {
         id: `bright-data-web-${item.id || index}`,
         name,
         email: typeof item.email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item.email) ? item.email : undefined,
-        phone: typeof item.phone === 'string' && item.phone.length <= 80 ? item.phone : undefined,
+        phone,
         website,
         address: typeof item.address === 'string' ? item.address : undefined,
         latitude: Number.isFinite(latitude) && latitude >= -90 && latitude <= 90 ? latitude : undefined,
@@ -96,8 +98,8 @@ export class BrightDataWebScraperProvider implements DiscoveryProvider {
           sourceType: 'scraped_page_candidate_not_verified_business',
           websiteStatus: website ? 'candidate_url_unverified' : 'unknown_not_checked',
           contactEvidence: {
-            email: item.email ? 'provider_record_candidate' : 'not_found',
-            phone: item.phone ? 'provider_record_candidate' : 'not_found',
+            email: email ? 'provider_record_candidate' : 'not_found',
+            phone: phone ? 'provider_record_candidate' : 'not_found',
           },
           render_time: item.render_time,
           status: item.status,
