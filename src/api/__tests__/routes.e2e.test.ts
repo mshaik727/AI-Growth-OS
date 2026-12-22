@@ -238,6 +238,7 @@ async function runTests(): Promise<TestResult> {
       verified: true,
       eligibleProviders: ['mock-search'],
       modelsVerified: true,
+      quotaVerified: true,
       eligibleModels: ['qwen/qwen3.8-27b:free', 'google/gemma-4-31b-it:free'],
       reason: 'Deterministic fixture-only test policy; never used by production startup.'
     }
@@ -267,6 +268,7 @@ async function runTests(): Promise<TestResult> {
       verified: true,
       eligibleProviders: ['mock-search'],
       modelsVerified: true,
+      quotaVerified: true,
       eligibleModels: ['some-other-provider/model:free'],
       reason: 'Fixture intentionally mismatches the orchestration service model IDs.'
     }
@@ -594,6 +596,7 @@ async function runTests(): Promise<TestResult> {
         verified: true,
         eligibleProviders: ['mock-search'],
         modelsVerified: true,
+        quotaVerified: true,
         eligibleModels: ['qwen/qwen3.8-27b:free', 'google/gemma-4-31b-it:free'],
         reason: 'Deterministic fixture-only policy; never used by production startup.'
       }
