@@ -200,3 +200,9 @@ Implemented:
 Important limitation:
 - This is a defensive default, not a complete consent-management system. A dedicated, auditable contact-ownership, deliverability, consent and opt-out verification workflow does not yet exist. Until that is implemented and tested, outreach must remain disabled.
 - The new regression test is added but has NOT been executed. Typecheck/build/test status remains UNVERIFIED.
+
+
+Follow-up migration:
+- Database initialization now also rewrites existing CRM lead metadata to `automationEligible=false` and `outreachEligibility=blocked`, while preserving unrelated valid CRM metadata. Malformed legacy metadata is replaced with a safe marker rather than trusted.
+- Added a regression test that inserts a legacy row with self-asserted approval, reopens the database, and checks that startup migration blocks it while preserving the CRM status.
+- This migration and its regression test are source changes only; they remain UNTESTED until the Windows test suite is executed.
