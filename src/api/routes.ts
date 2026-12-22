@@ -307,25 +307,51 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
   });
 
   app.post('/crawl', async (request, reply) => {
-    const data = request.body as { urls: string[]; options?: any };
+    const data = request.body as { urls?: unknown; options?: Record<string, unknown> };
 
-    if (!data.urls || !Array.isArray(data.urls)) {
-      return reply.status(400).send({ error: 'urls array required' });
+    if (!Array.isArray(data?.urls) || data.urls.length === 0) {
+      return reply.status(400).send({ error: 'A non-empty urls array is required' });
+    }
+    if (data.urls.length > 10) {
+      return reply.status(400).send({ error: 'A maximum of 10 URLs is allowed per crawl request' });
+    }
+    if (data.urls.some((value) => typeof value !== 'string' || value.length > 2048)) {
+      return reply.status(400).send({ error: 'Every URL must be a string no longer than 2048 characters' });
     }
 
-    const results = await crawler.crawlMultiple(data.urls, data.options || {});
+    // Never allow request payloads to relax crawler safety controls. The crawler's
+    // constructor remains responsible for private-IP and DNS-rebinding policy.
+    const requested = data.options || {};
+    const safeOptions = {
+      maxPages: Math.min(5, Math.max(1, Number(requested.maxPages) || 3)),
+      maxDepth: Math.min(1, Math.max(0, Number(requested.maxDepth) || 1)),
+      timeout: Math.min(15000, Math.max(1000, Number(requested.timeout) || 10000)),
+      maxResponseSize: Math.min(1024 * 1024, Math.max(64 * 1024, Number(requested.maxResponseSize) || 1024 * 1024)),
+      batchSize: Math.min(3, Math.max(1, Number(requested.batchSize) || 2)),
+      delay: Math.min(2000, Math.max(250, Number(requested.delay) || 500)),
+      // Explicitly discard allowLocalHost and arbitrary browser options supplied by callers.
+    };
+
+    const urls = [...new Set(data.urls as string[])];
+    const results = await crawler.crawlMultiple(urls, safeOptions);
 
     return results;
   });
 
   app.post('/extract', async (request, reply) => {
-    const data = request.body as { html: string; url?: string };
+    const data = request.body as { html?: unknown; url?: unknown };
 
-    if (!data.html) {
+    if (typeof data?.html !== 'string' || data.html.length === 0) {
       return reply.status(400).send({ error: 'html content required' });
     }
+    if (data.html.length > 1024 * 1024) {
+      return reply.status(413).send({ error: 'HTML extraction input exceeds the 1 MB limit' });
+    }
+    if (data.url !== undefined && (typeof data.url !== 'string' || data.url.length > 2048)) {
+      return reply.status(400).send({ error: 'url must be a string no longer than 2048 characters' });
+    }
 
-    const result = extractor.extract(data.html, data.url);
+    const result = extractor.extract(data.html, data.url as string | undefined);
 
     return result;
   });
