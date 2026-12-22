@@ -187,3 +187,10 @@ Implemented on V4:
 - Added tests for dashboard controls, closed-gate blocking and a mocked successful n8n handoff.
 
 **Evidence status:** Dashboard JavaScript compiles in a source-level syntax check; V4 Code nodes compile and Node 05 behavior was checked with deterministic fixtures. The route and browser UI have not been run in the user's local environment. No actual n8n webhook request was made. Import/activation, local UI verification, TypeScript typecheck, build and full test suite remain pending. The zero-cost gate remains closed by default.
+
+
+### Account-level quota verification gate (2026-12-23)
+
+A separate `quotaVerified` approval is now required before AI research, direct model generation or V4 discovery can proceed. It defaults to false and represents independent verification of exact account-level free quotas, reset rules and hard-stop protections. Local SQLite reservation counters are explicitly not provider-confirmed account quotas. The quota endpoint exposes `modelAccountQuotaVerified` and labels its local counters as non-authoritative. The dashboard and V4 Node 05 require this additional approval. Route and workflow regression tests cover blocking when the approval is absent.
+
+**Status:** Implemented in source; static syntax and test execution remain pending. Production still has no approved providers, models or account quotas. No live API request was made.
