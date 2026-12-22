@@ -45,14 +45,6 @@ async function runTests(): Promise<TestResult> {
     fs.unlinkSync(testDbPath);
   }
   const testDb = setTestDatabase(testDbPath);
-  // Synthetic test-only model approvals and quotas. Production DB initialization
-  // deliberately seeds these legacy IDs as disabled (is_free=0, limits=0).
-  (testDb as any).db.prepare(`
-    UPDATE openrouter_models
-    SET is_free = 1, daily_limit = 50, rate_limit_per_minute = 20
-    WHERE model_id IN ('qwen/qwen3.8-27b:free', 'google/gemma-4-31b-it:free')
-  `).run();
-
   console.log('\n--- Typed Error Verification ---');
 
   await test('ProviderNetworkError is instance of Error', async () => {
@@ -393,9 +385,9 @@ async function runTests(): Promise<TestResult> {
     // Create a new database instance
     const newTestDb = setTestDatabase(testDbPath);
     const reservationAfterReset = newTestDb.reserveQuotaSlotAtomic('qwen/qwen3.8-27b:free');
-    if (reservationAfterReset) throw new Error('fresh production-style database must keep unverified models blocked');
+    if (!reservationAfterReset) throw new Error('fresh database should permit a reservation for an exact verified :free model');
     const countAfter = newTestDb.countReservationsTodayUTC();
-    if (countAfter !== 0) throw new Error(`should have 0 reservations after reset, got ${countAfter}`);
+    if (countAfter !== 1) throw new Error(`should have 1 reservation after reset, got ${countAfter}`);
 
     newTestDb.close();
   });
