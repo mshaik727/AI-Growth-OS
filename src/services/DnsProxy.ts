@@ -98,11 +98,15 @@ export async function resolveAllAddresses(
     if (result.status === 'fulfilled') {
       // resolve4 returns string[], resolve6 returns {address, family}[]
       if (Array.isArray(result.value) && result.value.length > 0) {
-        const first = result.value[0];
-        if (typeof first === 'string') {
-          addresses.push(first);
-        } else if (first && typeof first === 'object' && 'address' in first) {
-          addresses.push((first as { address: string }).address);
+        // Inspect every A/AAAA answer. Checking only the first answer can miss a
+        // mixed public/private DNS response and permit access to an internal IP.
+        for (const record of result.value) {
+          if (typeof record === 'string') {
+            addresses.push(record);
+          } else if (record && typeof record === 'object' && 'address' in record &&
+                     typeof (record as { address?: unknown }).address === 'string') {
+            addresses.push((record as { address: string }).address);
+          }
         }
       }
     } else {
