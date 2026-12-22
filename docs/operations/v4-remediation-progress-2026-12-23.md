@@ -98,7 +98,8 @@ All non-Geoapify discovery providers remain unavailable by default (local limit 
 - 26 nodes remain present and inactive.
 - Retail exclusion now checks a broader set of common retail terms/categories in the business name and category.
 - Missing website is still reported as unknown/not checked, not proof of no website.
-- Candidate website URLs from general web search are not independently verified.
+- A successful crawl marks a URL as `active_candidate_url`, not a verified official business website. Ownership/domain relationship remains `unverified` until independently checked.
+- SEO reports are preliminary candidate-URL reviews, not confirmed audits of the business's official site. Candidate URLs from search results are not independently verified.
 - AI assessment and SEO report remain evidence-limited. The Qwen output includes a proposal draft; Gemma checks the draft and assessment in the same independent review call.
 - Outreach eligibility remains false pending contact verification and consent.
 
