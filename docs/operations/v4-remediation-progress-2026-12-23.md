@@ -314,3 +314,16 @@ Important verification boundary:
 - Raw provider error response bodies are no longer echoed in LocationIQ error messages.
 - LocationIQ remains disabled as a discovery provider and is reserved for a future, separately verified address/geocoding enrichment role.
 - Source change is implemented but not tested; the zero-cost allowlist remains empty.
+## CRM and discovery request-boundary hardening — follow-up (2026-12-23)
+
+Additional changes committed after the initial CRM validation work:
+- CRM lead category changes are now persisted by the database layer.
+- Lead full-text search rows are rebuilt after lead updates so changed names, addresses and descriptions are searchable immediately.
+- Lead source provenance is immutable after creation; attempted source changes return HTTP 400.
+- Lead detail and delete endpoints reject malformed or oversized IDs.
+- Provider search validates query, location, category and a bounded result limit before the zero-cost gate; valid requests still receive HTTP 503 while the gate is closed.
+- Research task creation validates object shape, query/location/category lengths, supported fields and `maxLeads` (1–100) before the zero-cost gate; valid requests remain blocked while providers/models are unapproved.
+- Bright Data adapter scaffolding no longer places the API key in a query parameter, hardcodes India for all searches, or returns raw provider error bodies. SERP results are treated as unverified web-search candidates, and missing coordinates remain absent rather than being fabricated as `(0, 0)`.
+- Added regression cases for category/name update plus FTS refresh, immutable source provenance, bounded provider search/research inputs, and the fact that API keys alone do not make any of the nine providers available.
+
+**Verification boundary:** These are source-level implementations and regression tests only. No TypeScript typecheck, build, test execution, real provider request, or n8n runtime test has been performed. Bright Data endpoint/auth semantics remain unverified and the adapters remain unavailable. All provider/model allowlists remain empty; V4 remains inactive.
