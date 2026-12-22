@@ -246,13 +246,13 @@ async function runTests(): Promise<TestResult> {
     url: '/openrouter/generate',
     payload: { model: 'openai/gpt-4o', messages: [{ role: 'user', content: 'test' }] }
   });
-  if (paidModelResponse.statusCode !== 403) throw new Error(`paid model ID should be rejected, got ${paidModelResponse.statusCode}`);
+  if (paidModelResponse.statusCode !== 503) throw new Error(`all model generation must be blocked while the zero-cost model gate is closed, got ${paidModelResponse.statusCode}`);
   const freeModelResponse = await failClosedApp.inject({
     method: 'POST',
     url: '/openrouter/generate',
     payload: { model: 'qwen/qwen3.8-27b:free', messages: [{ role: 'user', content: 'test' }] }
   });
-  if (freeModelResponse.statusCode !== 200) throw new Error(`exact allowlisted free model should be accepted, got ${freeModelResponse.statusCode}`);
+  if (freeModelResponse.statusCode !== 503) throw new Error(`unverified :free model ID must also be blocked by the default-closed gate, got ${freeModelResponse.statusCode}`);
   await failClosedApp.close();
 
   // Health check and local dashboard
