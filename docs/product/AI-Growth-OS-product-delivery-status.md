@@ -145,3 +145,13 @@ The V4 branch now validates lead create/update/list inputs at the API boundary:
 Regression cases were added for malformed email, unsafe URL schemes, oversized metadata, unsupported fields, invalid coordinates, empty patches and invalid pagination/search length. Public Nominatim's disabled quota display was also corrected to zero and covered by a regression assertion.
 
 **Evidence status:** IMPLEMENTED in Git source; NOT TESTED. No TypeScript typecheck, build or test suite has been run in the user's Windows environment. The zero-cost provider and model allowlists remain empty, V4 remains inactive, and no branch has been merged. Historical provider/model investigation notes in the remediation log are explicitly superseded and are not approvals.
+
+### Additional source-review work (2026-12-23)
+- CRM category updates are supported; the FTS index is refreshed after updates to searchable lead fields.
+- Lead source provenance is immutable after creation.
+- Provider search and research-task inputs have bounded validation; valid requests remain blocked by the closed zero-cost gate.
+- Lead detail/delete identifiers are validated.
+- Bright Data adapter scaffolding no longer puts its API key in the URL or hardcodes India, and search results are labeled as unverified candidates.
+- Regression tests added for these behaviours and for all nine providers remaining unavailable even when a test API key is supplied.
+
+**Status remains IMPLEMENTED / NOT TESTED.** No local TypeScript typecheck, build, test suite, live provider test or n8n runtime test has run. No provider/model is approved, and V4 is inactive.
