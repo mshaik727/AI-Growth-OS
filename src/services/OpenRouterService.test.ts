@@ -34,11 +34,11 @@ async function runTests(): Promise<void> {
     assert(rejected, 'custom API hosts must be rejected before credentials can be sent');
   });
 
-  test('validateFreeModel accepts only the exact verified :free model IDs', () => {
+  test('all unverified model IDs remain disabled, including :free suffixes', () => {
     const service = new OpenRouterService('test-key');
-    assert(service.validateFreeModel('qwen/qwen3.8-27b:free') === true, 'verified Qwen free variant should be allowed');
-  assert(service.validateFreeModel('google/gemma-4-31b-it:free') === true, 'verified Gemma free variant should be allowed');
-  assert(service.validateFreeModel('openai/gpt-4o') === false, 'paid model IDs must remain blocked');
+    assert(service.validateFreeModel('qwen/qwen3.8-27b:free') === false, 'unverified Qwen ID must remain blocked');
+    assert(service.validateFreeModel('google/gemma-4-31b-it:free') === false, 'unverified Gemma ID must remain blocked');
+    assert(service.validateFreeModel('openai/gpt-4o') === false, 'paid model IDs must remain blocked');
   });
 
   test('validateFreeModel returns false for models not ending with :free', () => {
