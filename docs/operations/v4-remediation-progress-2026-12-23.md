@@ -468,3 +468,22 @@ Implemented on `feature/ai-growth-os-v4-workflow`:
 
 - The CRM lead-detail panel now displays the immutable outreach policy evaluation history and the exact reasons each attempted eligibility evaluation remained blocked.
 - Added regression coverage confirming a consent withdrawal recorded after a matching grant blocks that channel/purpose.
+
+
+## Local administrator authentication and protected API (2026-12-23)
+
+Implemented on `feature/ai-growth-os-v4-workflow`:
+- Added `src/api/admin-auth.ts` and installed its pre-handler in production server startup.
+- All application API routes now require an `Authorization: Bearer <token>` header, except the health endpoint, dashboard HTML shell and token-login endpoint.
+- Missing or weak administrator configuration returns HTTP 503 (fail closed); missing/incorrect bearer credentials return HTTP 401.
+- The token must be at least 43 URL-safe characters. Generate it locally with `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"` and place it in `AI_GROWTH_OS_ADMIN_TOKEN` in the local `.env`.
+- The login endpoint uses constant-time token comparison, a per-IP limit of five failed attempts per 15 minutes, no-store response headers and does not return the secret.
+- The dashboard has a sign-in screen. It keeps the token only in JavaScript memory for the current tab; it does not write the token to localStorage, sessionStorage, or the repository. Reload/sign-out clears it.
+- n8n server-to-server API requests must use an HTTP Bearer credential containing the same local token. Do not put the token into workflow JSON, Git, screenshots or chat.
+- The backend remains loopback-only and retains Host and Origin checks. Do not expose it to a LAN or public internet.
+- Added isolated authentication regression tests for missing/weak config, anonymous and incorrect credentials, successful authentication without secret disclosure, no-store headers and login rate limiting.
+- Added GitHub Actions CI to run `npm ci`, `npm test`, `npm run typecheck` and `npm run build` on Node 24 for pushes and pull requests.
+
+**Important setup dependency:** protected API routes will intentionally return 503 until the user creates a strong token in their local `.env`. The dashboard shell and health endpoint remain available to explain the setup. The n8n workflow still needs the token configured as an n8n credential before authenticated backend calls can succeed.
+
+**Verification boundary:** changes are committed but no CI result has yet been observed. Automated tests, typecheck, production build, Windows runtime, dashboard browser rendering and n8n authenticated end-to-end execution remain NOT RUN. No secrets were created, requested, or committed. V4 remains inactive and zero-cost provider/model gates remain closed.
