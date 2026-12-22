@@ -186,7 +186,8 @@ export class LeadDatabase {
         if (
           metadata.automationEligible === false &&
           metadata.outreachEligibility === 'blocked' &&
-          metadata.outreachEligibilityReason === reason
+          metadata.outreachEligibilityReason === reason &&
+          metadata.consentStatus === 'not_recorded'
         ) continue;
         metadata.consentStatus = 'not_recorded';
         metadata.automationEligible = false;
