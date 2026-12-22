@@ -36,7 +36,7 @@ General retail shops/stores are excluded from the intended lead target. Ambiguou
 | Product area | Current evidence | Status |
 |---|---|---|
 | Backend foundation | Fastify / TypeScript / SQLite source exists | IMPLEMENTED, NOT RUNTIME-TESTED |
-| Lead storage | Lead CRUD and SQLite persistence exist | IMPLEMENTED, NOT RUNTIME-TESTED |
+| Lead storage | Lead CRUD and SQLite persistence; API field/type/size/pagination validation added | IMPLEMENTED, NOT RUNTIME-TESTED |
 | Basic CRM dashboard | Embedded HTML shows counts, lead list/detail and CRM status | IMPLEMENTED, PARTIAL |
 | Business discovery adapters | Nine adapters are registered in source | IMPLEMENTED, PROVIDER USE BLOCKED |
 | Zero-cost provider policy | Production allowlist empty; fail-closed routes | IMPLEMENTED, BLOCKED |
@@ -76,7 +76,7 @@ The final dashboard should include:
 ## Required product delivery sequence
 
 ### Release Gate 0 — Safety and correctness
-- [ ] Resolve backend model-route consistency and other source review findings.
+- [x] Resolve backend model-route consistency and add bounded validation to CRM lead create/update/list endpoints (source changes only; tests still pending).
 - [ ] Run TypeScript production and test typechecks.
 - [ ] Run all automated tests on Windows.
 - [ ] Verify the server stays loopback-only and host/origin checks behave as expected.
@@ -131,3 +131,17 @@ For every proposed provider, create a dated evidence record for API endpoint, au
 AI Growth OS is complete only when the dashboard, backend, n8n, AI router, shared CRM, evidence model and communication centre work together in a tested end-to-end flow; the user can control it without editing code; every displayed result is grounded in persisted evidence; zero-cost safeguards are enforced technically; and all external actions require the appropriate permissions and human approval.
 
 Until then, label the product NOT READY and report each component's actual evidence status.
+
+## Latest source-review update — CRM API hardening (2026-12-23)
+
+The V4 branch now validates lead create/update/list inputs at the API boundary:
+- rejects non-object and empty request bodies and unsupported fields;
+- bounds all CRM string fields;
+- validates email syntax, HTTP/HTTPS website URLs and geographic coordinate ranges;
+- limits metadata to 64 KB;
+- bounds pagination and search/category query lengths;
+- converts malformed full-text search input to a controlled HTTP 400 response.
+
+Regression cases were added for malformed email, unsafe URL schemes, oversized metadata, unsupported fields, invalid coordinates, empty patches and invalid pagination/search length. Public Nominatim's disabled quota display was also corrected to zero and covered by a regression assertion.
+
+**Evidence status:** IMPLEMENTED in Git source; NOT TESTED. No TypeScript typecheck, build or test suite has been run in the user's Windows environment. The zero-cost provider and model allowlists remain empty, V4 remains inactive, and no branch has been merged. Historical provider/model investigation notes in the remediation log are explicitly superseded and are not approvals.
