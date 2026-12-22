@@ -28,18 +28,17 @@ export class BrightDataWebScraperProvider implements DiscoveryProvider {
 
     const url = new URL(`${this.baseUrl}/v1/web-scraper`);
     url.searchParams.set('query', query);
-    url.searchParams.set('api_key', this.apiKey);
     url.searchParams.set('format', 'json');
 
     if (options.location) {
       url.searchParams.set('location', options.location);
     }
 
-    url.searchParams.set('country', 'India');
     url.searchParams.set('headless', 'true');
 
     const response = await fetch(url.toString(), {
       method: 'POST',
+      signal: AbortSignal.timeout(30000),
       headers: {
         'Authorization': `Bearer ${this.apiKey}`,
         'Content-Type': 'application/json'
@@ -52,8 +51,7 @@ export class BrightDataWebScraperProvider implements DiscoveryProvider {
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`Bright Data Web Scraper API error: ${response.statusText} - ${errorText}`);
+      throw new Error(`Bright Data Web Scraper request failed with HTTP ${response.status}`);
     }
 
     const data = (await response.json()) as any;
@@ -63,24 +61,47 @@ export class BrightDataWebScraperProvider implements DiscoveryProvider {
   }
 
   private parseResults(results: any[], options: SearchOptions): DiscoveryResult[] {
-    return (results || []).slice(0, options.limit || 10).map((item, index) => ({
-      id: `bright-data-web-${item.id || index}`,
-      name: item.name || '',
-      email: item.email,
-      phone: item.phone,
-      website: item.website || item.url,
-      address: item.address || '',
-      latitude: item.coordinates ? item.coordinates.latitude : 0,
-      longitude: item.coordinates ? item.coordinates.longitude : 0,
-      category: options.category || item.category || 'scraped_page',
-      description: item.content || item.snippet || '',
-      source: this.name,
-      metadata: {
-        source_url: item.source_url,
-        render_time: item.render_time,
-        status: item.status
-      }
-    }));
+    return (Array.isArray(results) ? results : []).slice(0, options.limit || 10).map((item, index) => {
+      const sourceUrlValue = typeof item.source_url === 'string' ? item.source_url : (typeof item.url === 'string' ? item.url : '');
+      const sourceUrl = (() => {
+        try {
+          const parsed = new URL(sourceUrlValue);
+          return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.toString() : undefined;
+        } catch { return undefined; }
+      })();
+      const websiteValue = typeof item.website === 'string' ? item.website : '';
+      const website = (() => {
+        try {
+          const parsed = new URL(websiteValue);
+          return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.toString() : undefined;
+        } catch { return undefined; }
+      })();
+      const latitude = Number(item.coordinates?.latitude);
+      const longitude = Number(item.coordinates?.longitude);
+      const name = String(item.name || '').trim();
+      return {
+        id: `bright-data-web-${item.id || index}`,
+        name,
+        website,
+        address: typeof item.address === 'string' ? item.address : undefined,
+        latitude: Number.isFinite(latitude) && latitude >= -90 && latitude <= 90 ? latitude : undefined,
+        longitude: Number.isFinite(longitude) && longitude >= -180 && longitude <= 180 ? longitude : undefined,
+        category: options.category || item.category || 'scraped_page_candidate',
+        description: String(item.content || item.snippet || '').trim() || undefined,
+        source: this.name,
+        metadata: {
+          sourceUrl,
+          sourceType: 'scraped_page_candidate_not_verified_business',
+          websiteStatus: website ? 'candidate_url_unverified' : 'unknown_not_checked',
+          contactEvidence: {
+            email: item.email ? 'provider_record_candidate' : 'not_found',
+            phone: item.phone ? 'provider_record_candidate' : 'not_found',
+          },
+          render_time: item.render_time,
+          status: item.status,
+        },
+      };
+    }).filter(item => Boolean(item.name));
   }
 
   getQuotaInfo(): ProviderQuotaInfo {
