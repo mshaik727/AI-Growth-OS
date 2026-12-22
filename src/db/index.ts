@@ -82,6 +82,21 @@ export class LeadDatabase {
       CREATE TRIGGER IF NOT EXISTS lead_permission_events_no_delete
         BEFORE DELETE ON lead_permission_events BEGIN SELECT RAISE(ABORT, 'permission history is append-only'); END;
 
+      CREATE TABLE IF NOT EXISTS outreach_policy_audit (
+        id TEXT PRIMARY KEY,
+        lead_id TEXT NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+        channel TEXT NOT NULL CHECK (channel IN ('email', 'phone', 'whatsapp', 'social')),
+        purpose TEXT NOT NULL,
+        eligible INTEGER NOT NULL DEFAULT 0 CHECK (eligible = 0),
+        reasons_json TEXT NOT NULL,
+        evaluated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_outreach_policy_audit_lead ON outreach_policy_audit(lead_id, evaluated_at DESC);
+      CREATE TRIGGER IF NOT EXISTS outreach_policy_audit_no_update
+        BEFORE UPDATE ON outreach_policy_audit BEGIN SELECT RAISE(ABORT, 'outreach policy audit is append-only'); END;
+      CREATE TRIGGER IF NOT EXISTS outreach_policy_audit_no_delete
+        BEFORE DELETE ON outreach_policy_audit BEGIN SELECT RAISE(ABORT, 'outreach policy audit is append-only'); END;
+
       CREATE TABLE IF NOT EXISTS research_tasks (
         id TEXT PRIMARY KEY,
         query TEXT NOT NULL,
@@ -613,19 +628,105 @@ export class LeadDatabase {
       FROM lead_contact_checks WHERE lead_id = ? ORDER BY checked_at DESC, rowid DESC LIMIT 100
     `).all(leadId);
     const now = Date.now();
+    const latestByContact = new Map<string, any>();
+    for (const item of rawChecks) {
+      const key = item.channel + '|' + item.contactValue;
+      if (!latestByContact.has(key)) latestByContact.set(key, item);
+    }
     const checks = rawChecks.map((item: any) => {
       const currentValueMatches = !!lead && lead[item.channel] === item.contactValue;
       const notExpired = !item.expiresAt || Date.parse(item.expiresAt) > now;
-      return { ...item, currentValueMatches, notExpired,
-        currentlyApplies: item.status === 'verified' && currentValueMatches && notExpired };
+      const isLatestForValue = latestByContact.get(item.channel + '|' + item.contactValue)?.id === item.id;
+      return { ...item, currentValueMatches, notExpired, isLatestForValue,
+        currentlyApplies: item.status === 'verified' && currentValueMatches && notExpired && isLatestForValue };
     });
     const permissions = this.db.prepare(`
       SELECT id, channel, event_type AS eventType, purpose, evidence_url AS evidenceUrl,
         recorded_by AS recordedBy, occurred_at AS occurredAt, notes
       FROM lead_permission_events WHERE lead_id = ? ORDER BY occurred_at DESC, rowid DESC LIMIT 200
     `).all(leadId);
-    return { checks, permissionEvents: permissions, outreachEnabled: false,
-      note: 'These are audit records only. Automated outreach remains disabled until an approved, authenticated verification and permission policy is implemented.' };
+    const policyAudit = this.db.prepare(`
+      SELECT id, channel, purpose, eligible, reasons_json AS reasons, evaluated_at AS evaluatedAt
+      FROM outreach_policy_audit WHERE lead_id = ? ORDER BY evaluated_at DESC, rowid DESC LIMIT 100
+    `).all(leadId).map((row: any) => ({ ...row, eligible: row.eligible === 1, reasons: JSON.parse(row.reasons) }));
+    return { checks, permissionEvents: permissions, policyAudit, outreachEnabled: false,
+      note: 'Audit records do not authorize contact. Automated outreach remains globally disabled.' };
+  }
+
+  evaluateOutreachEligibility(input: {
+    leadId: string; channel: 'email' | 'phone' | 'whatsapp' | 'social';
+    purpose: string; evaluatedAt?: string;
+  }): Record<string, unknown> {
+    const reasons: string[] = [];
+    const lead = input && typeof input.leadId === 'string'
+      ? this.db.prepare('SELECT email, phone FROM leads WHERE id = ? AND deleted_at IS NULL').get(input.leadId)
+      : undefined;
+    if (!lead) return { eligible: false, reasons: ['lead_not_found'], auditRecorded: false };
+    if (!['email', 'phone', 'whatsapp', 'social'].includes(input.channel) ||
+        typeof input.purpose !== 'string' || !input.purpose.trim() || input.purpose.length > 300) {
+      return { eligible: false, reasons: ['invalid_policy_request'], auditRecorded: false };
+    }
+    const evaluatedAt = input.evaluatedAt ?? new Date().toISOString();
+    const evaluatedMs = Date.parse(evaluatedAt);
+    if (!Number.isFinite(evaluatedMs)) return { eligible: false, reasons: ['invalid_evaluation_time'], auditRecorded: false };
+
+    const contactChannel = input.channel === 'whatsapp' ? 'phone' : input.channel;
+    const contactValue = contactChannel === 'email' || contactChannel === 'phone'
+      ? lead[contactChannel] : null;
+    if (!contactValue) reasons.push('contact_value_missing');
+    if (contactChannel === 'social') reasons.push('social_profile_ownership_verification_not_supported');
+
+    if (contactChannel === 'email' || contactChannel === 'phone') {
+      const latestCheck = this.db.prepare(`
+        SELECT status, contact_value AS contactValue, expires_at AS expiresAt
+        FROM lead_contact_checks WHERE lead_id = ? AND channel = ?
+        ORDER BY checked_at DESC, rowid DESC LIMIT 100
+      `).all(input.leadId, contactChannel).find((item: any) => item.contactValue === contactValue);
+      if (!latestCheck || latestCheck.status !== 'verified' ||
+          (latestCheck.expiresAt && Date.parse(latestCheck.expiresAt) <= evaluatedMs)) {
+        reasons.push('current_contact_not_verified_or_verification_expired');
+      }
+    }
+
+    const events = this.db.prepare(`
+      SELECT channel, event_type AS eventType, purpose, occurred_at AS occurredAt
+      FROM lead_permission_events WHERE lead_id = ? ORDER BY occurred_at ASC, rowid ASC
+    `).all(input.leadId).filter((event: any) =>
+      (event.channel === input.channel || event.channel === 'all') &&
+      (event.purpose === input.purpose || event.purpose === '*') &&
+      Date.parse(event.occurredAt) <= evaluatedMs
+    );
+    const permanentSuppression = events.find((event: any) =>
+      ['opt_out', 'complaint', 'do_not_contact'].includes(event.eventType));
+    if (permanentSuppression) reasons.push('permanent_suppression:' + permanentSuppression.eventType);
+
+    const grants = events.filter((event: any) => event.eventType === 'consent_granted');
+    const latestGrant = grants.length ? grants[grants.length - 1] : undefined;
+    const latestWithdrawal = events.filter((event: any) => event.eventType === 'consent_withdrawn').slice(-1)[0];
+    if (!latestGrant) reasons.push('explicit_channel_and_purpose_consent_missing');
+    else if (latestWithdrawal && Date.parse(latestWithdrawal.occurredAt) >= Date.parse(latestGrant.occurredAt)) {
+      reasons.push('consent_withdrawn');
+    }
+
+    // This release has no authenticated approval workflow, approved zero-cost
+    // provider/model policy for outreach, or enabled outbound adapter. Keep the
+    // final decision false even when contact and consent evidence look complete.
+    reasons.push('authenticated_human_approval_not_implemented');
+    reasons.push('zero_cost_outreach_provider_and_quota_not_approved');
+    reasons.push('outbound_communication_globally_disabled');
+
+    const result = { eligible: false, reasons: Array.from(new Set(reasons)), auditRecorded: false,
+      note: 'Default-deny policy. This evaluation never sends a message or enables a campaign.' };
+    try {
+      this.db.prepare(`
+        INSERT INTO outreach_policy_audit (id, lead_id, channel, purpose, eligible, reasons_json, evaluated_at)
+        VALUES (?, ?, ?, ?, 0, ?, ?)
+      `).run(require('crypto').randomUUID(), input.leadId, input.channel, input.purpose.trim(),
+        JSON.stringify(result.reasons), evaluatedAt);
+      return { ...result, auditRecorded: true };
+    } catch {
+      return { ...result, reasons: [...result.reasons, 'policy_audit_write_failed'] };
+    }
   }
 
   private sanitizeEvidenceUrl(value?: string): string | null {
