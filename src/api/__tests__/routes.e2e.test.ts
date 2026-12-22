@@ -179,6 +179,19 @@ async function runTests(): Promise<TestResult> {
     }
   });
 
+  await test('Unverified providers stay unavailable even when an API key is present', async () => {
+    const candidates = [
+      new BrightDataSerpProvider('test-key'),
+      new LangSearchProvider('test-key'),
+      new BrightDataWebScraperProvider('test-key'),
+      new LocationIqProvider('test-key'),
+    ];
+    if (candidates.some(provider => provider.isAvailable()))
+      throw new Error('providers with no verified quota must remain unavailable even when configured with a key');
+    if (candidates.some(provider => provider.getQuotaInfo().remaining !== 0))
+      throw new Error('unverified providers must not advertise fabricated remaining quota');
+  });
+
   console.log('Provider initialization tests passed.');
 
   const researchLead: DiscoveryResult = {
