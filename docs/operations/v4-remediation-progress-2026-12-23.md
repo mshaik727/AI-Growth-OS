@@ -327,3 +327,14 @@ Additional changes committed after the initial CRM validation work:
 - Added regression cases for category/name update plus FTS refresh, immutable source provenance, bounded provider search/research inputs, and the fact that API keys alone do not make any of the nine providers available.
 
 **Verification boundary:** These are source-level implementations and regression tests only. No TypeScript typecheck, build, test execution, real provider request, or n8n runtime test has been performed. Bright Data endpoint/auth semantics remain unverified and the adapters remain unavailable. All provider/model allowlists remain empty; V4 remains inactive.
+## Persistence-boundary and AI evidence-quality follow-up (2026-12-23)
+
+- `LeadModel.toDbRow` now independently enforces CRM field types/lengths, basic email syntax, HTTP/HTTPS website URLs, coordinate ranges and the 64 KB metadata ceiling. This protects internal provider-to-database writes as well as HTTP lead creation.
+- `LeadDatabase.updateLead` now applies corresponding field, email, URL, coordinate and merged-metadata bounds at the persistence boundary.
+- Research-task persistence now skips an individual malformed provider candidate instead of failing the entire task after partial writes; final task results distinguish discovered, persisted and rejected candidate counts.
+- Bright Data SERP and scraper parsers retain only basic-syntax email and bounded phone candidates, label them as provider candidates, validate website URLs, and do not invent coordinates when provider data is absent.
+- Research prompts now label lead/contact/website data as unverified candidates and include provider/source URL provenance. The verifier is instructed not to treat candidate contacts as consent or proof of ownership.
+- Verification parsing now accepts only the three defined statuses, filters and caps finding arrays, downgrades `verified` to `needs_revision` when findings remain, and avoids a verifier call when no candidates were collected.
+- Added LeadModel persistence tests and ResearchOrchestrationService evidence/status tests; the standard `npm test` provider phase now includes the LeadModel test file.
+
+**Verification boundary:** These changes and tests are committed but have not been executed. Source inspections confirm the new guards and test cases are present; this is not proof of passing TypeScript compilation or runtime tests. No provider/model is approved and V4 remains inactive.
