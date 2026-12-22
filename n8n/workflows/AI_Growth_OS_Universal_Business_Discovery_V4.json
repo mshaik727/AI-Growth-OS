@@ -2,7 +2,7 @@
   "name": "AI Growth OS — Universal Non-Retail Business Discovery & AI Qualification (V4)",
   "nodes": [
     {
-      "name": "Receive Discovery Request",
+      "name": "01 — Receive Discovery Request",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2.1,
       "position": [
@@ -16,10 +16,12 @@
         "options": {}
       },
       "webhookId": "35f4dcea-f241-4519-b333-995501294376",
-      "id": "d5f41a54-4bd0-4172-9481-b9b8247a5f74"
+      "id": "d5f41a54-4bd0-4172-9481-b9b8247a5f74",
+      "notes": "WHAT THIS NODE DOES (plain English)\nStarts the workflow when the dashboard or another approved system sends a new business-search request.\n\nStep 1 of 26.",
+      "notesInFlow": true
     },
     {
-      "name": "Validate Request + Create Run ID",
+      "name": "02 — Validate Request + Create Run ID",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -30,10 +32,12 @@
         "mode": "runOnceForAllItems",
         "jsCode": "const input=$input.first()?.json??{}; const body=input.body??input;\nconst country=String(body.country??'India').trim();\nconst city=String(body.city??body.location??'').trim();\nconst location=String(body.location??[city,country].filter(Boolean).join(', ')).trim();\nconst query=String(body.query??body.prompt??body.industry??'businesses').trim();\nconst rawCategories=body.categories??body.businessCategories??(body.category?[body.category]:[]);\nconst categories=[...new Set((Array.isArray(rawCategories)?rawCategories:[rawCategories]).map(x=>String(x??'').trim()).filter(Boolean))].slice(0,10);\nif(!categories.length) categories.push(query);\nconst opportunityTypes=[...new Set((Array.isArray(body.opportunityTypes)?body.opportunityTypes:[body.opportunityType??'website_and_seo']).map(x=>String(x??'').trim()).filter(Boolean))];\nconst allowedOpportunityTypes=new Set(['website_development','seo_improvement','website_and_seo','both']);\nfor(const type of opportunityTypes) if(!allowedOpportunityTypes.has(type)) throw new Error('Unsupported opportunity type: '+type);\nconst limit=Math.min(100,Math.max(1,Number(body.limit??body.leadLimit??20)||20));\nif(!city) throw new Error('Request rejected: city is required.');\nif(!country) throw new Error('Request rejected: country is required.');\nreturn [{json:{query,country,city,location,categories,opportunityTypes,limit,workflowRunId:'n8n-'+$execution.id,requestedAt:new Date().toISOString(),zeroCostOnly:true,excludeRetail:true,includeBusinessesWithAndWithoutWebsites:true,enableAI:body.enableAI!==false,providerPolicy:'fail_closed_requires_backend_zero_cost_verification',humanApprovalRequired:true}}];"
       },
-      "id": "418cf268-e154-4bce-9d3a-df64adce085d"
+      "id": "418cf268-e154-4bce-9d3a-df64adce085d",
+      "notes": "WHAT THIS NODE DOES (plain English)\nChecks the country, city, categories and requested work; gives this search a tracking number.\n\nStep 2 of 26.",
+      "notesInFlow": true
     },
     {
-      "name": "Check Backend Health",
+      "name": "03 — Check Backend Health",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
@@ -47,10 +51,12 @@
           "timeout": 15000
         }
       },
-      "id": "deaaccad-ba9f-47c1-b73c-478740bf955f"
+      "id": "deaaccad-ba9f-47c1-b73c-478740bf955f",
+      "notes": "WHAT THIS NODE DOES (plain English)\nChecks that the local AI Growth OS server is running before doing any work.\n\nStep 3 of 26.",
+      "notesInFlow": true
     },
     {
-      "name": "Check Provider Availability",
+      "name": "04 — Check Provider Availability",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
@@ -64,10 +70,12 @@
           "timeout": 15000
         }
       },
-      "id": "b967ee4a-e7df-4dce-b67e-67b2563249a74b"
+      "id": "b967ee4a-e7df-4dce-b67e-67b2563249a74b",
+      "notes": "WHAT THIS NODE DOES (plain English)\nAsks the backend which search providers are available and what quota information it reports.\n\nStep 4 of 26.",
+      "notesInFlow": true
     },
     {
-      "name": "Search Each Requested Category via Provider Registry",
+      "name": "05 — Search Each Requested Category via Provider Registry",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
@@ -98,10 +106,12 @@
           "timeout": 120000
         }
       },
-      "id": "00996cbe-50c9-40ba-b4e9-6fc603440644"
+      "id": "00996cbe-50c9-40ba-b4e9-6fc603440644",
+      "notes": "WHAT THIS NODE DOES (plain English)\nAsks the backend to find businesses for each category in the selected city.\n\nStep 5 of 26.",
+      "notesInFlow": true
     },
     {
-      "name": "Normalize + Validate Named Businesses",
+      "name": "06 — Normalize + Validate Named Businesses",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -112,10 +122,12 @@
         "mode": "runOnceForAllItems",
         "jsCode": "const req=$('Validate Request + Create Run ID').first().json;\nconst incoming=$input.all().map(item=>item.json??{});\nlet rows=[];\nfor(const response of incoming){\n  const candidate=Array.isArray(response)?response:(response.results??response.data??response.leads??response.items??response.body??[]);\n  if(Array.isArray(candidate)) rows.push(...candidate);\n}\nconst generic=new Set(['','business','businesses','clinic','clinics','dental clinic','dental clinics','dentist','dentists','restaurant','restaurants','store','shop','company','office','service','unknown','amenity','healthcare']);\nconst norm=v=>String(v??'').trim().toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();\nconst clean=v=>typeof v==='string'?v.trim():'';\nconst seen=new Set(),leads=[],rejected=[];\nfor(const r of rows){\n const metadata=r?.metadata&&typeof r.metadata==='object'?r.metadata:{};\n const name=clean(r?.name)||clean(r?.namedetails?.name)||clean(metadata?.namedetails?.name);\n const providerSource=clean(r?.source);\n const sourceAliases={'google-places':'google_places','google_places':'google_places','geoapify':'geoapify','openstreetmap':'openstreetmap','bright-data-serp':'bright-data-serp','bright_data_serp':'bright-data-serp','langsearch':'langsearch','bright-data-web-scraper':'bright-data-web-scraper','bright_data_scraper':'bright-data-web-scraper','bright_data_web_scraper':'bright-data-web-scraper','locationiq':'locationiq','tavily':'tavily','serpapi':'serpapi','manual':'manual','other':'other'};\n const source=sourceAliases[providerSource]||'other',address=clean(r?.address),websiteRaw=clean(r?.website);\n const website=/^https?:\\/\\//i.test(websiteRaw)?websiteRaw:'',normalizedName=norm(name);\n if(!name||generic.has(normalizedName)||req.categories.some(c=>normalizedName===norm(c))||normalizedName===norm(req.query)){rejected.push({name,source,reason:'missing_or_generic_business_name'});continue;}\n if(!providerSource){rejected.push({name,source:providerSource,reason:'missing_provider_source'});continue;}\n const lat=r.latitude==null?NaN:Number(r.latitude),lon=r.longitude==null?NaN:Number(r.longitude);\n const latitude=Number.isFinite(lat)&&lat>=-90&&lat<=90?lat:undefined,longitude=Number.isFinite(lon)&&lon>=-180&&lon<=180?lon:undefined;\n const providerRecordId=r.id??metadata.osm_id??metadata.place_id;\n const sourceEvidence=clean(metadata.sourceUrl)||clean(metadata.source_url)||(metadata.osm_id&&(metadata.osm_type||metadata.type)?'https://www.openstreetmap.org/'+encodeURIComponent(String(metadata.osm_type||metadata.type))+'/'+encodeURIComponent(String(metadata.osm_id)):'');\n if(!address&&!website&&(latitude===undefined||longitude===undefined)){rejected.push({name,source,reason:'insufficient_location_or_contact_evidence'});continue;}\n const categoryText=norm([r?.category,r?.type,...(Array.isArray(r?.categories)?r.categories:[]),metadata?.category,metadata?.type,metadata?.shop].filter(Boolean).join(' '));\n const retailOnly=/(^| )(retail|retailer|retail shop|shop|store|department store|convenience store|grocery store|supermarket|clothing store|shoe store|mobile shop|electronics shop|gift shop|jewellery shop|jewelry store|book shop|bookstore)( |$)/i.test(categoryText);\n if(retailOnly){rejected.push({name,source,reason:'excluded_retail_business'});continue;}\n const dedupeKey=address?'name-address:'+normalizedName+'|'+norm(address):(latitude!==undefined&&longitude!==undefined?'name-coordinates:'+normalizedName+'|'+latitude+'|'+longitude:'name-only:'+normalizedName);\n if(seen.has(dedupeKey)){rejected.push({name,source,reason:'duplicate_candidate'});continue;}\n seen.add(dedupeKey);\n leads.push({name,email:clean(r.email)||undefined,phone:clean(r.phone)||undefined,website:website||undefined,address:address||undefined,latitude,longitude,category:clean(r.category)||req.categories[0]||'business',description:clean(r.description)||undefined,source,\n metadata:{...metadata,providerSource,providerRecordId,workflowRunId:req.workflowRunId,sourceEvidence:sourceEvidence||undefined,identityStatus:'named_provider_candidate',evidenceStatus:sourceEvidence?'provider_source_link':'provider_record_only',websiteStatus:website?'candidate_url_unverified':'unknown_not_checked',socialProfiles:[],socialProfileVerification:'not_verified',websiteOpportunityStatus:website?'pending_website_verification':'potential_development_opportunity',opportunityTypes:req.opportunityTypes}});\n if(leads.length>=req.limit) break;\n}\nreturn [{json:{workflowRunId:req.workflowRunId,request:req,rawCount:rows.length,categorySearchCount:incoming.length,leads,rejected,rejectedCount:rejected.length,acceptedCount:leads.length}}];"
       },
-      "id": "cdba0c18-5203-465b-82a9-1ef4c6edf459"
+      "id": "cdba0c18-5203-465b-82a9-1ef4c6edf459",
+      "notes": "WHAT THIS NODE DOES (plain English)\nCleans the search results, removes unusable entries and filters retail businesses.\n\nStep 6 of 26.",
+      "notesInFlow": true
     },
     {
-      "name": "Any Eligible Businesses?",
+      "name": "07 — Any Eligible Businesses?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
@@ -145,10 +157,12 @@
         },
         "options": {}
       },
-      "id": "a99a3d0e-102d-4059-8cd4-3e958dde3d91"
+      "id": "a99a3d0e-102d-4059-8cd4-3e958dde3d91",
+      "notes": "WHAT THIS NODE DOES (plain English)\nChecks whether any valid, named businesses were found.\n\nStep 7 of 26.",
+      "notesInFlow": true
     },
     {
-      "name": "Prepare Website Crawl Request",
+      "name": "08 — Prepare Website Crawl Request",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -159,10 +173,12 @@
         "mode": "runOnceForAllItems",
         "jsCode": "const b = $input.first().json;\nconst urls = [...new Set(b.leads.map(x => x.website).filter(u => /^https?:\\/\\//i.test(String(u || ''))))];\nreturn [{json:{urls,workflowRunId:b.workflowRunId}}];"
       },
-      "id": "e2081526-4081-4fd7-aeab-a6426cebab28"
+      "id": "e2081526-4081-4fd7-aeab-a6426cebab28",
+      "notes": "WHAT THIS NODE DOES (plain English)\nCollects the discovered website links so the system can inspect them.\n\nStep 8 of 26.",
+      "notesInFlow": true
     },
     {
-      "name": "Crawl Public Business Websites",
+      "name": "09 — Crawl Public Business Websites",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
@@ -179,10 +195,12 @@
           "timeout": 180000
         }
       },
-      "id": "666204c4-fdef-4e00-9787-537961b0c463"
+      "id": "666204c4-fdef-4e00-9787-537961b0c463",
+      "notes": "WHAT THIS NODE DOES (plain English)\nVisits public business websites to collect page information.\n\nStep 9 of 26.",
+      "notesInFlow": true
     },
     {
-      "name": "Attach Crawl Evidence + Extract Public Contacts",
+      "name": "10 — Attach Crawl Evidence + Extract Public Contacts",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -193,10 +211,12 @@
         "mode": "runOnceForAllItems",
         "jsCode": "const batch = $('Normalize + Validate Named Businesses').first().json;\nconst raw = $input.all().map(x => x.json);\nlet crawls = raw.length === 1 && Array.isArray(raw[0]) ? raw[0] : raw;\nif (!Array.isArray(crawls)) crawls = crawls?.data ?? crawls?.results ?? [];\nconst canonical = value => { try { const u = new URL(String(value)); u.hash=''; u.search=''; u.pathname=u.pathname.replace(/\\/$/,''); return u.toString().toLowerCase(); } catch { return String(value || '').replace(/\\/$/,'').toLowerCase(); } };\nconst byUrl = new Map();\nfor (const c of crawls) if (c?.url) byUrl.set(canonical(c.url), c);\nconst leads = batch.leads.map(l => {\n  const c = l.website ? byUrl.get(canonical(l.website)) : undefined;\n  const html = String(c?.html ?? c?.content ?? c?.rawHtml ?? c?.htmlContent ?? '');\n  const text = String(c?.textContent ?? '');\n  const emails = [...new Set((text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi) || []).map(x => x.toLowerCase()))];\n  const phones = [...new Set(text.match(/(?:\\+?\\d[\\d\\s().-]{7,}\\d)/g) || [])];\n  const hrefs = [...html.matchAll(/href\\s*=\\s*[\"']([^\"']+)[\"']/gi)].map(m=>m[1]);\n  const socialProfiles = [...new Set(hrefs.map(h=>{try{return new URL(h,l.website || undefined).toString()}catch{return h}}).filter(h=>/^https?:\\/\\//i.test(h) && /(facebook\\.com|instagram\\.com|linkedin\\.com|youtube\\.com|youtu\\.be|x\\.com|twitter\\.com|tiktok\\.com)/i.test(h)))];\n  const meta = name => {\n    for (const tagMatch of html.matchAll(/<meta\\b[^>]*>/gi)) {\n      const attrs = {};\n      for (const a of tagMatch[0].matchAll(/([a-zA-Z:-]+)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))/g)) attrs[a[1].toLowerCase()] = a[2] ?? a[3] ?? a[4] ?? '';\n      if (String(attrs.name ?? attrs.property ?? '').toLowerCase() === name.toLowerCase()) return attrs.content ?? '';\n    }\n    return '';\n  };\n  const title = String(c?.title ?? (html.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1] ?? '')).replace(/<[^>]+>/g,'').trim();\n  const description = String(c?.metaDescription ?? meta('description'));\n  const h1Count=(html.match(/<h1\\b/gi)||[]).length;\n  const h2Count=(html.match(/<h2\\b/gi)||[]).length;\n  const images=[...html.matchAll(/<img\\b[^>]*>/gi)].map(m=>m[0]);\n  const imagesMissingAlt=images.filter(tag=>!(/\\balt\\s*=\\s*[\"'][^\"']+[\"']/i.test(tag))).length;\n  const canonicalUrl=html.match(/<link[^>]+rel=[\"']canonical[\"'][^>]+href=[\"']([^\"']+)[\"']/i)?.[1] ?? '';\n  const viewportPresent=!!html.match(/<meta[^>]+name=[\"']viewport[\"']/i);\n  const baseUrl=l.website||'';\n  const internalLinkCount=hrefs.filter(h=>{try{return new URL(h,baseUrl).hostname===new URL(baseUrl).hostname}catch{return false}}).length;\n  const externalLinkCount=hrefs.filter(h=>{try{return /^https?:/i.test(h)&&new URL(h).hostname!==new URL(baseUrl).hostname}catch{return false}}).length;\n  const seoEvidence={title:title||null,metaDescription:description||null,h1Count,h2Count,imageCount:images.length,imagesMissingAlt,canonicalUrl:canonicalUrl||null,viewportPresent,robotsMeta:meta('robots')||null,internalLinkCount,externalLinkCount,htmlAvailable:!!html,statusCode:c?.statusCode??null,performance:'not_measured',mobileUsability:'not_measured'};\n  return {...l,email:l.email ?? emails[0],phone:l.phone ?? phones[0],description:l.description ?? c?.metadata?.description ?? undefined,\n    metadata:{...l.metadata,websiteCrawlStatus:c?.success?'success':(l.website?'failed_or_missing':'not_applicable'),websiteTitle:title||undefined,websiteCrawlError:c?.error||c?.metadata?.error||undefined,publicEmailsFound:emails.length,publicPhonesFound:phones.length,socialProfiles,seoEvidence,websiteStatus:l.website?(c?.success?'verified_active':'unknown'):'unknown_not_checked',websiteVerificationEvidence:c?.success?'successful_public_http_crawl':(l.website?'crawl_failed_or_unavailable':'no_website_discovery_check_performed'),socialProfileVerification:socialProfiles.length?'unverified_candidates_from_business_website':'not_found',websiteOpportunityStatus:l.website?'seo_audit_pending':'potential_development_opportunity'}};\n});\nreturn leads.map(lead => ({json:lead}));"
       },
-      "id": "0479292c-43a8-40ea-9de4-2bb05010b4a3"
+      "id": "0479292c-43a8-40ea-9de4-2bb05010b4a3",
+      "notes": "WHAT THIS NODE DOES (plain English)\nAdds website findings and looks for publicly displayed email addresses, phone numbers and social links.\n\nStep 10 of 26.",
+      "notesInFlow": true
     },
     {
-      "name": "AI Research and Score with Qwen",
+      "name": "11 — AI Research and Score with Qwen",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
@@ -213,10 +233,12 @@
           "timeout": 60000
         }
       },
-      "id": "a2e2c1a7-4a75-4d91-bc80-010100000001"
+      "id": "a2e2c1a7-4a75-4d91-bc80-010100000001",
+      "notes": "WHAT THIS NODE DOES (plain English)\nAsks the Qwen model to assess possible website and SEO opportunities using the collected evidence.\n\nStep 11 of 26.",
+      "notesInFlow": true
     },
     {
-      "name": "Gemma Independent Assessment Check",
+      "name": "12 — Gemma Independent Assessment Check",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
@@ -233,10 +255,12 @@
           "timeout": 60000
         }
       },
-      "id": "a2e2c1a7-4a75-4d91-bc80-010100000002"
+      "id": "a2e2c1a7-4a75-4d91-bc80-010100000002",
+      "notes": "WHAT THIS NODE DOES (plain English)\nAsks Gemma to review the first AI assessment and flag unsupported claims.\n\nStep 12 of 26.",
+      "notesInFlow": true
     },
     {
-      "name": "Attach AI Assessment to Lead",
+      "name": "13 — Attach AI Assessment to Lead",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -247,10 +271,12 @@
         "mode": "runOnceForEachItem",
         "jsCode": "const lead=$('Attach Crawl Evidence + Extract Public Contacts').item.json;\nconst qwen=$('AI Research and Score with Qwen').item.json;\nconst gemma=$json;\nconst qwenText=qwen?.choices?.[0]?.message?.content ?? null;\nconst gemmaText=gemma?.choices?.[0]?.message?.content ?? null;\nreturn {json:{...lead,metadata:{...lead.metadata,aiQualification:{status:'model_assessed_pending_human_review',researchModel:'qwen/qwen3.8-27b:free',verificationModel:'google/gemma-4-31b-it:free',researchAssessment:qwenText,independentCheck:gemmaText,createdAt:new Date().toISOString()}}}};"
       },
-      "id": "a2e2c1a7-4a75-4d91-bc80-010100000003"
+      "id": "a2e2c1a7-4a75-4d91-bc80-010100000003",
+      "notes": "WHAT THIS NODE DOES (plain English)\nCombines the business details and AI assessments into one lead record.\n\nStep 13 of 26.",
+      "notesInFlow": true
     },
     {
-      "name": "Persist Lead to SQLite API",
+      "name": "14 — Persist Lead to SQLite API",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
@@ -267,10 +293,12 @@
           "timeout": 30000
         }
       },
-      "id": "3d9012c9-bc37-4913-bc7f-c93cbc2d2c20"
+      "id": "3d9012c9-bc37-4913-bc7f-c93cbc2d2c20",
+      "notes": "WHAT THIS NODE DOES (plain English)\nSends the lead and its findings to the local database for saving.\n\nStep 14 of 26.",
+      "notesInFlow": true
     },
     {
-      "name": "Capture Saved Lead ID",
+      "name": "15 — Capture Saved Lead ID",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -281,10 +309,12 @@
         "mode": "runOnceForEachItem",
         "jsCode": "const response = $json;\nconst original = $('Attach Crawl Evidence + Extract Public Contacts').item.json;\nconst id = response.id ?? response.lead?.id;\nif (!id) throw new Error('POST /leads returned no saved lead ID; refusing to claim persistence.');\nreturn {json:{id,submitted:{name:original.name,email:original.email??null,phone:original.phone??null,website:original.website??null,address:original.address??null,latitude:original.latitude??null,longitude:original.longitude??null,category:original.category??null,description:original.description??null,source:original.source??null,workflowRunId:original.metadata?.workflowRunId??null},persistResponse:response}};"
       },
-      "id": "6ed97500-8859-4af2-9af9-16cc26d88bdf"
+      "id": "6ed97500-8859-4af2-9af9-16cc26d88bdf",
+      "notes": "WHAT THIS NODE DOES (plain English)\nRecords the database ID returned after the lead is saved.\n\nStep 15 of 26.",
+      "notesInFlow": true
     },
     {
-      "name": "Read Back Exact Saved Lead",
+      "name": "16 — Read Back Exact Saved Lead",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
@@ -298,10 +328,12 @@
           "timeout": 30000
         }
       },
-      "id": "0169e5ce-9777-4354-9b5c-14c5f0d4406e"
+      "id": "0169e5ce-9777-4354-9b5c-14c5f0d4406e",
+      "notes": "WHAT THIS NODE DOES (plain English)\nFetches the saved lead again to check what the database actually stored.\n\nStep 16 of 26.",
+      "notesInFlow": true
     },
     {
-      "name": "Verify Saved Fields",
+      "name": "17 — Verify Saved Fields",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -312,10 +344,12 @@
         "mode": "runOnceForEachItem",
         "jsCode": "const saved = $('Capture Saved Lead ID').item.json;\nconst actual = $json.lead ?? $json;\nconst fields = ['name','email','phone','website','address','latitude','longitude','category','description','source'];\nconst mismatches = [];\nfor (const field of fields) {\n  const expected = saved.submitted[field] ?? null;\n  const got = actual[field] ?? null;\n  if (String(expected ?? '') !== String(got ?? '')) mismatches.push({field,expected,actual:got});\n}\nconst actualRunId = actual.metadata?.workflowRunId ?? null;\nif (String(saved.submitted.workflowRunId ?? '') !== String(actualRunId ?? '')) mismatches.push({field:'metadata.workflowRunId',expected:saved.submitted.workflowRunId,actual:actualRunId});\nreturn {json:{leadId:saved.id,status:mismatches.length?'mismatch':'verified',exactReadAfterWrite:mismatches.length===0,mismatches,lead:actual}};"
       },
-      "id": "01d09d03-cd9c-4ead-bebd-0f5ce15cb761"
+      "id": "01d09d03-cd9c-4ead-bebd-0f5ce15cb761",
+      "notes": "WHAT THIS NODE DOES (plain English)\nCompares important saved details with the original lead to catch missing or changed information.\n\nStep 17 of 26.",
+      "notesInFlow": true
     },
     {
-      "name": "Final Execution Report",
+      "name": "18 — Final Execution Report",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -326,10 +360,12 @@
         "mode": "runOnceForAllItems",
         "jsCode": "const req=$('Validate Request + Create Run ID').first().json;\nconst normalized=$('Normalize + Validate Named Businesses').first().json;\nconst verified=$input.all().map(x=>x.json);\nconst failed=verified.filter(x=>x.status!=='verified');\nconst verifiedCount=verified.filter(x=>x.status==='verified').length;\nconst allAcceptedPersisted=verified.length===normalized.acceptedCount;\nconst allVerified=failed.length===0&&allAcceptedPersisted;\nconst enriched=$('Attach Crawl Evidence + Extract Public Contacts').all().map(x=>x.json);\nconst withWebsite=enriched.filter(x=>x.metadata?.websiteStatus==='verified_active').length;\nconst websiteUnknown=enriched.filter(x=>String(x.metadata?.websiteStatus??'').startsWith('unknown')||x.metadata?.websiteStatus==='candidate_url_unverified').length;\nconst outreachReady=enriched.filter(x=>Boolean(x.email||x.phone)&&x.metadata?.identityStatus==='named_provider_candidate').length;\nreturn [{json:{status:allVerified?'completed':'completed_with_verification_failures',workflowRunId:req.workflowRunId,\n request:{country:req.country,city:req.city,location:req.location,categories:req.categories,opportunityTypes:req.opportunityTypes,limit:req.limit},\n discovery:{categorySearches:normalized.categorySearchCount,raw:normalized.rawCount,accepted:normalized.acceptedCount,rejected:normalized.rejectedCount},\n leadCounts:{savedAndReadBackVerified:verifiedCount,withVerifiedWebsite:withWebsite,websiteUnknownOrUnverified:websiteUnknown,hasPublicContactCandidate:outreachReady,withoutWebsite:'not_confirmed_by_this_workflow'},\n persistence:{attempted:verified.length,verified:verifiedCount,failed:failed.length,allAcceptedPersisted,exactReadAfterWrite:allVerified},\n evidencePolicy:{websiteAbsence:'not_inferred_from_missing_provider_field',socialOwnership:'not_verified_by_link_extraction',contactReadiness:'public contact candidates still require human review'},\n aiQualification:{status:'existing_qwen_and_gemma_calls_configured_unverified',note:'Current backend /openrouter/generate route and model IDs are retained from V3. Confirm exact model availability, API compatibility, free quota and billing behavior before use.'},\n additionalModelProviders:{nvidia:'not_integrated',googleGemini:'not_integrated',freeLLMAPI:'not_integrated'},\n proposalDrafting:{status:'drafts_saved_on_leads',sent:false,humanApprovalRequired:true},\n providerGate:{status:'must_be_verified_by_backend_before_search',note:'Workflow blocks provider search unless /providers/quotas returns zeroCostGate.verified=true and a non-empty eligibleProviders list. Existing local counters are not proof of free access.'},\n rejectedSamples:normalized.rejected.slice(0,30),verificationFailures:failed.map(x=>({leadId:x.leadId,mismatches:x.mismatches})),finishedAt:new Date().toISOString()}}];"
       },
-      "id": "ad3e8499-1791-411c-89a9-5e0c57319e2d"
+      "id": "ad3e8499-1791-411c-89a9-5e0c57319e2d",
+      "notes": "WHAT THIS NODE DOES (plain English)\nSummarises the search, lead counts, save checks and items that still need human review.\n\nStep 18 of 26.",
+      "notesInFlow": true
     },
     {
-      "name": "Safe Stop — No Named Businesses",
+      "name": "19 — Safe Stop — No Named Businesses",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -340,10 +376,12 @@
         "mode": "runOnceForAllItems",
         "jsCode": "const x = $input.first().json;\nreturn [{json:{status:'no_eligible_named_businesses',workflowRunId:x.workflowRunId,discovered:x.rawCount,accepted:0,rejected:x.rejectedCount,persisted:0,message:'No named business passed validation; no placeholder records were saved.',rejectedSamples:x.rejected.slice(0,30)}}];"
       },
-      "id": "7978e9bf-5811-40b6-8400-67e1ca21983c"
+      "id": "7978e9bf-5811-40b6-8400-67e1ca21983c",
+      "notes": "WHAT THIS NODE DOES (plain English)\nEnds safely when no valid named businesses were found; it does not create fake leads.\n\nStep 19 of 26.",
+      "notesInFlow": true
     },
     {
-      "name": "Build and Attach SEO Audit Report",
+      "name": "20 — Build and Attach SEO Audit Report",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -354,10 +392,12 @@
         "mode": "runOnceForEachItem",
         "jsCode": "const lead=$json;\nconst meta=lead.metadata??{};\nconst e=meta.seoEvidence??{};\nconst raw=meta.aiQualification?.researchAssessment??'';\nlet ai={};\ntry { const cleaned=String(raw).replace(/^```(?:json)?/i,'').replace(/```$/,'').trim(); ai=JSON.parse(cleaned); } catch {}\nconst website=!!lead.website;\nconst checks=[\n{name:'Website crawl',status:meta.websiteCrawlStatus==='success'?'checked':(website?'not_checked':'not_applicable'),detail:meta.websiteCrawlStatus||'unknown'},\n{name:'Page title',status:e.title?(e.title.length>=10&&e.title.length<=60?'pass':'review'):(website?'unknown':'not_applicable'),detail:e.title||'Not available'},\n{name:'Meta description',status:e.metaDescription?(e.metaDescription.length>=70&&e.metaDescription.length<=160?'pass':'review'):(website?'unknown':'not_applicable'),detail:e.metaDescription||'Not available'},\n{name:'H1 heading',status:Number.isFinite(e.h1Count)?(e.h1Count===1?'pass':'review'):(website?'unknown':'not_applicable'),detail:e.h1Count??'Not available'},\n{name:'H2 headings',status:Number.isFinite(e.h2Count)?(e.h2Count>0?'pass':'review'):(website?'unknown':'not_applicable'),detail:e.h2Count??'Not available'},\n{name:'Image alt text',status:Number.isFinite(e.imageCount)?(e.imagesMissingAlt===0?'pass':'review'):(website?'unknown':'not_applicable'),detail:Number.isFinite(e.imageCount)?e.imagesMissingAlt+' of '+e.imageCount+' images missing alt text':'Not available'},\n{name:'Canonical URL',status:e.canonicalUrl?'pass':(e.htmlAvailable?'review':'unknown'),detail:e.canonicalUrl||'Not found in available HTML'},\n{name:'Viewport meta tag',status:typeof e.viewportPresent==='boolean'?(e.viewportPresent?'pass':'review'):'unknown',detail:e.viewportPresent===true?'Present':e.viewportPresent===false?'Not found':'Not available'},\n{name:'Internal links',status:Number.isFinite(e.internalLinkCount)?(e.internalLinkCount>0?'pass':'review'):'unknown',detail:e.internalLinkCount??'Not available'},\n{name:'External links',status:Number.isFinite(e.externalLinkCount)?'informational':'unknown',detail:e.externalLinkCount??'Not available'},\n{name:'Page performance / Core Web Vitals',status:'not_measured',detail:'Requires a separate performance measurement integration'},\n{name:'Search indexation / rankings / backlinks',status:'not_measured',detail:'Not measured by this crawl'}\n];\nconst issues=checks.filter(x=>x.status==='review').map(x=>x.name+': '+x.detail);\nconst report=website?{\nreportType:'preliminary_website_seo_audit',version:1,generatedAt:new Date().toISOString(),websiteUrl:lead.website,crawlStatus:meta.websiteCrawlStatus||'unknown',overallStatus:meta.websiteCrawlStatus==='success'?'preliminary_audit':'crawl_incomplete',checks,issues,aiSummary:ai.seoAuditSummary??null,technicalIssues:Array.isArray(ai.technicalIssues)?ai.technicalIssues:[],onPageRecommendations:Array.isArray(ai.onPageRecommendations)?ai.onPageRecommendations:[],contentRecommendations:Array.isArray(ai.contentRecommendations)?ai.contentRecommendations:[],priorityActions:Array.isArray(ai.priorityActions)?ai.priorityActions:[],seoOpportunityScore:Number.isFinite(Number(ai.seoOpportunityScore))?Number(ai.seoOpportunityScore):null,evidenceLimitations:['Preliminary crawl-based audit, not a complete SEO audit.','Performance, Core Web Vitals, live indexation, rankings, backlinks and full mobile testing were not measured.','Only fields present in the crawler response or HTML are evaluated.']\n}:{\nreportType:'website_development_opportunity',version:1,generatedAt:new Date().toISOString(),websiteUrl:null,overallStatus:'not_applicable_no_verified_website',summary:'No verified website URL was available for an SEO audit. This is a potential website-development lead, not proof that the business has no website.',recommendedActions:['Verify whether the business has an official website.','If confirmed absent, prepare a website-development proposal.','Run an SEO audit after a website is published.']\n};\nreturn {json:{...lead,metadata:{...meta,seoReport:report}}};"
       },
-      "id": "a2e2c1a7-4a75-4d91-bc80-010100000004"
+      "id": "a2e2c1a7-4a75-4d91-bc80-010100000004",
+      "notes": "WHAT THIS NODE DOES (plain English)\nCreates a preliminary SEO report from the website checks that were actually performed.\n\nStep 20 of 26.",
+      "notesInFlow": true
     },
     {
-      "name": "Generate Draft Website & SEO Proposal",
+      "name": "21 — Generate Draft Website & SEO Proposal",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
@@ -374,10 +414,12 @@
           "timeout": 60000
         }
       },
-      "id": "a2e2c1a7-4a75-4d91-bc80-010100000005"
+      "id": "a2e2c1a7-4a75-4d91-bc80-010100000005",
+      "notes": "WHAT THIS NODE DOES (plain English)\nPrepares a suggested proposal for a person to review; it does not send anything.\n\nStep 21 of 26.",
+      "notesInFlow": true
     },
     {
-      "name": "Attach Proposal Draft to Lead",
+      "name": "22 — Attach Proposal Draft to Lead",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -388,10 +430,12 @@
         "mode": "runOnceForEachItem",
         "jsCode": "const lead=$('Build and Attach SEO Audit Report').item.json;\nconst response=$json;\nconst raw=response?.choices?.[0]?.message?.content ?? null;\nlet parsed=null;\nif(raw){try{const cleaned=String(raw).replace(/^```(?:json)?/i,'').replace(/```$/,'').trim();parsed=JSON.parse(cleaned);}catch{parsed={rawDraft:raw,parseStatus:'invalid_json_requires_human_review'};}}\nreturn {json:{...lead,metadata:{...(lead.metadata??{}),proposalDraft:{status:parsed?'draft_generated_pending_human_review':'generation_failed',model:'qwen/qwen3.8-27b:free',content:parsed,generatedAt:new Date().toISOString(),sent:false,approvalRequired:true}}}};"
       },
-      "id": "a2e2c1a7-4a75-4d91-bc80-010100000006"
+      "id": "a2e2c1a7-4a75-4d91-bc80-010100000006",
+      "notes": "WHAT THIS NODE DOES (plain English)\nStores the proposal draft with the matching business lead.\n\nStep 22 of 26.",
+      "notesInFlow": true
     },
     {
-      "name": "Verify Zero-Cost Provider Gate",
+      "name": "23 — Verify Zero-Cost Provider Gate",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -402,10 +446,12 @@
       "parameters": {
         "mode": "runOnceForAllItems",
         "jsCode": "const response=$input.first()?.json??{};\nconst gate=response.zeroCostGate??response.data?.zeroCostGate??null;\nconst verified=gate?.verified===true&&Array.isArray(gate.eligibleProviders)&&gate.eligibleProviders.length>0;\nreturn [{json:{zeroCostGateVerified:verified,eligibleProviders:verified?gate.eligibleProviders:[],blockedReason:verified?null:'Backend has not supplied a verified zeroCostGate with eligibleProviders. Provider keys/local counters do not prove free access.',quotaResponseShape:Object.keys(response)}}];"
-      }
+      },
+      "notes": "WHAT THIS NODE DOES (plain English)\nChecks that the backend has positively verified free usage before allowing any provider search.\n\nStep 23 of 26.",
+      "notesInFlow": true
     },
     {
-      "name": "Zero-Cost Gate Passed?",
+      "name": "24 — Zero-Cost Gate Passed?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
@@ -436,10 +482,12 @@
           "combinator": "and"
         },
         "options": {}
-      }
+      },
+      "notes": "WHAT THIS NODE DOES (plain English)\nChooses whether it is safe to continue. If free usage is not verified, the workflow stops.\n\nStep 24 of 26.",
+      "notesInFlow": true
     },
     {
-      "name": "Expand Requested Categories into Search Jobs",
+      "name": "25 — Expand Requested Categories into Search Jobs",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -450,10 +498,12 @@
       "parameters": {
         "mode": "runOnceForAllItems",
         "jsCode": "const req=$('Validate Request + Create Run ID').first().json;\nreturn req.categories.map(category=>({json:{query:req.query,country:req.country,city:req.city,location:req.location,category,limit:req.limit,workflowRunId:req.workflowRunId}}));"
-      }
+      },
+      "notes": "WHAT THIS NODE DOES (plain English)\nTurns each selected business category into its own search task.\n\nStep 25 of 26.",
+      "notesInFlow": true
     },
     {
-      "name": "Safe Stop — Zero-Cost Provider Gate Not Verified",
+      "name": "26 — Safe Stop — Zero-Cost Provider Gate Not Verified",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
@@ -464,7 +514,9 @@
       "parameters": {
         "mode": "runOnceForAllItems",
         "jsCode": "const req=$('Validate Request + Create Run ID').first().json;\nconst gate=$('Verify Zero-Cost Provider Gate').first().json;\nreturn [{json:{status:'blocked_zero_cost_provider_verification',workflowRunId:req.workflowRunId,request:{country:req.country,city:req.city,categories:req.categories},providerSearchExecuted:false,reason:gate.blockedReason,requiredBackendContract:'GET /providers/quotas must return {zeroCostGate:{verified:true,eligibleProviders:[...]}} only after current free terms, card/billing exposure, quota and hard-stop behavior have been verified.',nextStep:'Implement and test the backend zero-cost provider gate before enabling discovery.'}}];"
-      }
+      },
+      "notes": "WHAT THIS NODE DOES (plain English)\nStops the search and explains why provider use was blocked by the zero-cost safety check.\n\nStep 26 of 26.",
+      "notesInFlow": true
     }
   ],
   "connections": {
@@ -748,7 +800,7 @@
   "active": false,
   "tags": [],
   "meta": {
-    "version": "4.0.0",
-    "description": "Multi-category country/city discovery with fail-closed zero-cost provider gate, evidence-aware website status, AI review, preliminary SEO report and unsent proposal drafts."
+    "version": "4.0.1",
+    "description": "Multi-category country/city discovery with fail-closed zero-cost provider gate, evidence-aware website status, AI review, preliminary SEO report and unsent proposal drafts. Node labels are numbered in execution sequence and include plain-English notes for beginners."
   }
 }
