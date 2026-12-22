@@ -32,6 +32,20 @@ export class LeadDatabase {
         name, address, description, lead_id
       );
 
+      CREATE TABLE IF NOT EXISTS lead_field_evidence (
+        id TEXT PRIMARY KEY,
+        lead_id TEXT NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+        field_name TEXT NOT NULL CHECK (field_name IN ('website', 'email', 'phone', 'address', 'latitude', 'longitude', 'social_profile')),
+        field_value TEXT NOT NULL,
+        provider TEXT NOT NULL,
+        source_url TEXT,
+        evidence_scope TEXT NOT NULL CHECK (evidence_scope IN ('field_level', 'record_level', 'unattributed')),
+        verification_status TEXT NOT NULL DEFAULT 'discovered' CHECK (verification_status IN ('discovered', 'candidate', 'verified', 'rejected', 'stale')),
+        observed_at TEXT NOT NULL,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_lead_field_evidence_lead ON lead_field_evidence(lead_id, field_name, observed_at DESC);
+
       CREATE TABLE IF NOT EXISTS research_tasks (
         id TEXT PRIMARY KEY,
         query TEXT NOT NULL,
@@ -282,6 +296,7 @@ export class LeadDatabase {
       if (!this.updateLead(duplicate.id, updates)) {
         throw new Error('Failed to merge repeat discovery into the existing CRM lead');
       }
+      this.recordLeadFieldEvidence(duplicate.id, dbRow, incomingMetadata, incomingProvider);
       const merged = this.getLeadById(duplicate.id);
       if (!merged) throw new Error('Merged CRM lead could not be read back');
       return merged;
@@ -301,6 +316,7 @@ export class LeadDatabase {
           VALUES (?, ?, ?, ?)
         `);
         ftsStmt.run(dbRow.name, dbRow.address ?? '', dbRow.description ?? '', dbRow.id);
+        this.recordLeadFieldEvidence(dbRow.id, dbRow, incomingMetadata, incomingProvider);
         return LeadModel.fromDbRow(dbRow as LeadDbRow);
       }
       throw new Error('Failed to insert lead');
@@ -379,6 +395,78 @@ export class LeadDatabase {
     const row = stmt.get(id);
     if (!row) return undefined;
     return LeadModel.fromDbRow(row as LeadDbRow);
+  }
+
+  private recordLeadFieldEvidence(
+    leadId: string,
+    row: LeadDbRow,
+    metadata: Record<string, unknown>,
+    provider: string
+  ): void {
+    const fieldEvidence = metadata.fieldEvidence && typeof metadata.fieldEvidence === 'object' &&
+      !Array.isArray(metadata.fieldEvidence)
+      ? metadata.fieldEvidence as Record<string, unknown>
+      : {};
+    const recordSourceUrl = typeof metadata.sourceUrl === 'string' ? metadata.sourceUrl :
+      (typeof metadata.sourceEvidence === 'string' ? metadata.sourceEvidence : null);
+    const safeProvider = String(provider || 'other').slice(0, 120);
+    const now = new Date().toISOString();
+    const fields: Array<{ name: string; value: unknown }> = [
+      { name: 'website', value: row.website },
+      { name: 'email', value: row.email },
+      { name: 'phone', value: row.phone },
+      { name: 'address', value: row.address },
+      { name: 'latitude', value: row.latitude },
+      { name: 'longitude', value: row.longitude },
+    ];
+    const socials = Array.isArray(metadata.socialProfiles) ? metadata.socialProfiles : [];
+    for (const value of socials) fields.push({ name: 'social_profile', value });
+
+    const insert = this.db.prepare(`
+      INSERT INTO lead_field_evidence
+        (id, lead_id, field_name, field_value, provider, source_url, evidence_scope, verification_status, observed_at)
+      SELECT ?, ?, ?, ?, ?, ?, ?, 'discovered', ?
+      WHERE NOT EXISTS (
+        SELECT 1 FROM lead_field_evidence
+        WHERE lead_id = ? AND field_name = ? AND field_value = ? AND provider = ?
+          AND IFNULL(source_url, '') = IFNULL(?, '')
+      )
+    `);
+    for (const field of fields) {
+      if (field.value === null || field.value === undefined || String(field.value).trim() === '') continue;
+      const value = String(field.value).slice(0, 2048);
+      const supplied = fieldEvidence[field.name];
+      const suppliedRecord = supplied && typeof supplied === 'object' && !Array.isArray(supplied)
+        ? supplied as Record<string, unknown>
+        : {};
+      const specificUrl = typeof suppliedRecord.sourceUrl === 'string' ? suppliedRecord.sourceUrl : null;
+      const candidateUrl = specificUrl || recordSourceUrl;
+      let safeUrl: string | null = null;
+      if (candidateUrl) {
+        try {
+          const parsed = new URL(candidateUrl);
+          if (parsed.protocol === 'http:' || parsed.protocol === 'https:') safeUrl = parsed.href.slice(0, 2048);
+        } catch { safeUrl = null; }
+      }
+      const scope = specificUrl && safeUrl ? 'field_level' : safeUrl ? 'record_level' : 'unattributed';
+      insert.run(
+        require('crypto').randomUUID(), leadId, field.name, value, safeProvider,
+        safeUrl, scope, now, leadId, field.name, value, safeProvider, safeUrl
+      );
+    }
+  }
+
+  getLeadFieldEvidence(leadId: string, limit = 200): Array<Record<string, unknown>> {
+    const safeLimit = Math.max(1, Math.min(500, Math.floor(limit) || 200));
+    return this.db.prepare(`
+      SELECT id, lead_id AS leadId, field_name AS fieldName, field_value AS fieldValue,
+        provider, source_url AS sourceUrl, evidence_scope AS evidenceScope,
+        verification_status AS verificationStatus, observed_at AS observedAt
+      FROM lead_field_evidence
+      WHERE lead_id = ?
+      ORDER BY observed_at DESC, rowid DESC
+      LIMIT ?
+    `).all(leadId, safeLimit);
   }
 
   updateLead(id: string, updates: Partial<any>): boolean {
