@@ -121,7 +121,6 @@ All non-Geoapify discovery providers remain unavailable by default (local limit 
 ## Commit references
 The remediation is committed on `feature/ai-growth-os-v4-workflow`. Key latest commits include:
 - Geoapify attribution and UTC quota reset: `b3f2578bc49a7d336dc07b92d4eecc4fc5e2c661`
-- Geoapify geocoding auth contract test: `3a3a3ed59c8715000433a1ef6f05f6f141103c6f`
 - V4 final report attribution: `6d392b02c25dda27f458c7ff1e8bcba271dcda35`
 - CRM dashboard route and attribution: `5eab3f66dd42ce2d34a9a5a8fa668a14f0cff09e`
 - Exact model allowlist/card requirement correction: `89506a155b56ed1b5ac89997f960444a03dd4c13`
