@@ -39,7 +39,7 @@ test('normalization preserves provider outcomes and avoids unsafe name-only dedu
     city: 'Bengaluru',
     location: 'Bengaluru, India',
     categories: ['dentists', 'lawyers'],
-    opportunityTypes: ['website', 'seo'],
+    opportunityTypes: ['website_development', 'seo_improvement'],
     limit: 20,
     query: 'business',
   };
@@ -96,25 +96,11 @@ test('zero-cost gate requires an allowlisted provider that is locally available'
   };
   const selector = () => ({ first: () => ({ json: request }) });
   const input = { first: () => ({ json: response }) };
-  const blocked = new Function('
-  const node = nodes.get('24 — Final Execution Report');
-  assert.ok(node);
-  assert.match(node.parameters.jsCode, /providerExecutionSummary/);
-  assert.match(node.parameters.jsCode, /providerOutcomes/);
-  assert.doesNotThrow(() => new Function('$', '$input', '$json', '$node', node.parameters.jsCode));
-});
-, '$input', node.parameters.jsCode)(selector, input)[0].json;
+  const blocked = new Function('$', '$input', node.parameters.jsCode)(selector, input)[0].json;
   assert.equal(blocked.zeroCostGateVerified, false, 'unavailable allowlisted provider must block search');
 
   response.providerAvailability[0].locallyAvailable = true;
-  const allowed = new Function('
-  const node = nodes.get('24 — Final Execution Report');
-  assert.ok(node);
-  assert.match(node.parameters.jsCode, /providerExecutionSummary/);
-  assert.match(node.parameters.jsCode, /providerOutcomes/);
-  assert.doesNotThrow(() => new Function('$', '$input', '$json', '$node', node.parameters.jsCode));
-});
-, '$input', node.parameters.jsCode)(selector, input)[0].json;
+  const allowed = new Function('$', '$input', node.parameters.jsCode)(selector, input)[0].json;
   assert.equal(allowed.zeroCostGateVerified, true, 'verified, allowlisted and locally available provider plus quota must pass preflight');
 });
 
