@@ -132,6 +132,7 @@ const dashboardHtml = String.raw`<!doctype html>
 <div class="field"><span>Prompt preview</span><div id="promptPreview" class="prompt-preview">Select a location and business categories to preview your search.</div></div>
 <div class="control-actions"><button class="secondary" id="prepare">Prepare request</button><button id="run" disabled>Start discovery — safely locked</button></div>
 <pre id="requestPreview" class="preview" hidden></pre><pre id="runResult" class="preview" hidden></pre>
+<p class="muted"><a href="http://127.0.0.1:5678/executions" target="_blank" rel="noopener noreferrer">Open n8n executions to inspect node-by-node execution highlights</a></p>
 <p class="muted">The request includes businesses with and without verified websites. A missing website field is never treated as proof that a business has no website. Starting a run is blocked until the backend confirms the exact zero-cost provider/model allowlists and sufficient live quota; the local n8n workflow must also be imported and active.</p>
 </section><div id="message" class="muted"></div>
 <footer class="muted">Place-data attribution when Geoapify records are displayed: <a href="https://www.geoapify.com/" target="_blank" rel="noopener noreferrer">© Geoapify</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></footer>
