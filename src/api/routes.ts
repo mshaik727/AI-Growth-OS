@@ -347,6 +347,15 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     };
   });
 
+  app.get('/leads/:id/contact-controls', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    if (typeof id !== 'string' || !id.trim() || id.length > 100) {
+      return reply.status(400).send({ error: 'Lead ID is invalid' });
+    }
+    if (!db.getLeadById(id)) return reply.status(404).send({ error: 'Lead not found' });
+    return { leadId: id, ...db.getLeadContactControls(id) };
+  });
+
   app.post('/leads', async (request, reply) => {
     const validationError = validateLeadPayload(request.body, false);
     if (validationError) return reply.status(400).send({ error: validationError });
