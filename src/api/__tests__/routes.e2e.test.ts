@@ -343,6 +343,12 @@ async function runTests(): Promise<TestResult> {
     const body = JSON.parse(response.body);
     if (body.success !== true) throw new Error('success should be true');
     if (body.id === undefined) throw new Error('id should be defined');
+    const evidenceResponse = await app.inject({ method: 'GET', url: `/leads/${body.id}/evidence` });
+    if (evidenceResponse.statusCode !== 200) throw new Error(`field evidence endpoint should return 200, got ${evidenceResponse.statusCode}`);
+    const evidenceBody = JSON.parse(evidenceResponse.body);
+    if (!Array.isArray(evidenceBody.evidence) || evidenceBody.evidence.length !== 4) throw new Error('lead evidence should include email, phone, website and address candidates');
+    if (evidenceBody.evidence.some((item: any) => item.verificationStatus !== 'discovered')) throw new Error('new field evidence must remain discovered, not verified');
+    if (!evidenceBody.note.includes('not independent verification')) throw new Error('evidence response must explain its verification boundary');
   });
 
   await test('POST /leads rejects invalid contact fields and oversized metadata', async () => {
