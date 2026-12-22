@@ -1,5 +1,5 @@
 import fastify from 'fastify';
-import { getDatabase, setTestDatabase, resetDatabase } from '../../db';
+import { LeadDatabase, getDatabase, setTestDatabase, resetDatabase } from '../../db';
 import { registerRoutes } from '../routes';
 import { OpenRouterService, OpenRouterMessage, OpenRouterRequest, OpenRouterResponse } from '../../services/OpenRouterService';
 import { ProviderRegistry, DiscoveryResult } from '../../providers';
@@ -334,6 +334,29 @@ async function runTests(): Promise<TestResult> {
     const saved = JSON.parse(updatedLead.body);
     if (saved.metadata.automationEligible !== false || saved.metadata.outreachEligibility !== 'blocked')
       throw new Error('CRM updates must not self-authorize outreach');
+  });
+
+  await test('database startup migration blocks legacy CRM outreach flags', async () => {
+    const legacyId = 'legacy-outreach-migration-test';
+    const rawDb = (db as any).db;
+    rawDb.prepare(`
+      INSERT OR REPLACE INTO leads
+        (id, name, category, source, metadata, created_at, updated_at, deleted_at)
+      VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL)
+    `).run(legacyId, 'Legacy Candidate', 'business', 'manual',
+      JSON.stringify({ automationEligible: true, outreachEligibility: 'approved', crmStatus: 'qualified' }));
+
+    const migratedDb = new LeadDatabase(testDbPath);
+    try {
+      const migrated = migratedDb.getLeadById(legacyId);
+      if (!migrated) throw new Error('legacy lead should still exist after migration');
+      if (migrated.metadata.automationEligible !== false || migrated.metadata.outreachEligibility !== 'blocked')
+        throw new Error('startup migration must disable legacy outreach flags');
+      if (migrated.metadata.crmStatus !== 'qualified')
+        throw new Error('startup migration must preserve unrelated CRM metadata');
+    } finally {
+      migratedDb.close();
+    }
   });
 
   await test('GET /leads returns leads array', async () => {
