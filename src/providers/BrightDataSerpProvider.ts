@@ -8,7 +8,7 @@ export class BrightDataSerpProvider implements DiscoveryProvider {
   private quota: ProviderQuotaInfo = {
     dailyLimit: 0,
     usedToday: 0,
-    remaining: 500,
+    remaining: 0,
     resetsAt: new Date(new Date().setHours(24, 0, 0, 0))
   };
 
@@ -105,6 +105,6 @@ export class BrightDataSerpProvider implements DiscoveryProvider {
   }
 
   isAvailable(): boolean {
-    return this.quota.remaining > 0;
+    return Boolean(this.apiKey) && this.quota.dailyLimit > 0 && this.quota.remaining > 0;
   }
 }
