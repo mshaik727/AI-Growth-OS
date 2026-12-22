@@ -460,3 +460,7 @@ Implemented on `feature/ai-growth-os-v4-workflow`:
 - Tightened the verification lookup to fetch the latest check for the exact current contact value, without a bounded scan that could miss older history.
 - Corrected suppression scope: an opt-out, complaint or do-not-contact event suppresses the selected channel regardless of the descriptive purpose text recorded with that event. Consent grants/withdrawals remain purpose-specific (or explicit wildcard `*`).
 - Updated the regression fixture so the opt-out's description intentionally differs from the campaign purpose; the campaign must still be suppressed.
+
+
+- A verification record with a future check timestamp cannot authorize an evaluation that occurs before that timestamp. The CRM readout also marks future-dated checks as not currently applicable.
+- Added regression coverage for future-dated verification and append-only protection of the outreach policy audit.
