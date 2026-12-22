@@ -45,13 +45,14 @@ Official Geoapify sources reviewed on 2026-12-23:
 
 Implementation:
 - Geoapify adapter now uses the documented forward-geocoding endpoint and Places POST endpoint.
-- API key is sent using `x-api-key` headers, not placed in request URLs.
+- Places POST uses the documented `x-api-key` header. Forward Geocoding requires the documented `apiKey` query parameter; that outbound URL is never returned to clients or written to application logs.
 - Uses a circle filter around the requested city centre.
 - Maps known business categories to documented Geoapify hierarchical category keys; unknown categories fall back to `office`, not broad retail `commercial`.
 - Preserves provider IDs, category tags, contact candidates, coordinates, and an OpenStreetMap evidence link when the source OSM object ID exists.
 - Website and contact values remain unverified candidates.
 - A conservative local cap of 300 searches/day is applied. At a maximum of 100 returned places, the documented maximum is 6 credits/search (1 geocode + 5 Places), or 1,800 credits/day, leaving headroom below 3,000.
 - The adapter has offline contract tests using mocked fetch responses.
+- Dashboard and V4 execution reports display the required Geoapify and OpenStreetMap attribution.
 
 Important remaining condition:
 - The backend does NOT yet allowlist Geoapify. The user must create a fresh Geoapify Free project (no paid subscription/payment method) and provide the key locally. Then perform a local no-charge smoke test and confirm the project is still on Free before opening the provider gate.
@@ -118,7 +119,10 @@ All non-Geoapify discovery providers remain unavailable by default (local limit 
 10. Only after all evidence is reviewed may Geoapify be added to the provider allowlist and V4 imported inactive for mocked/controlled n8n testing.
 
 ## Commit references
-- Geoapify adapter correction: see commit `8950f152ab3c5163956444910f2a1706dae08bbe` and subsequent category/evidence fixes.
-- OpenRouter shared quota enforcement: `ed809ff469ca09a1f339b190d56ff5db4272125e`, `8086b31cf45335a90c64f25a11ad38263651f52d`, `212bb88e1a782bf1f9f396078b0b27f8ca1a2015`.
-- Exact model allowlist: `e0883ab2c609808c6118004e6282eb4f28932d09`, `ca2c3c1b6993ef4c573b4cc16d1b19647e38b25f`.
-- CRM API and dashboard: `63f2ae1affa34ceff16220493dfce23ae741b645`, `efd9cfbdbf2d95230849cbe0f0197ee84de56dda`, `042df612af9ca20116c54b7d4abed073fc73c42b`.
+The remediation is committed on `feature/ai-growth-os-v4-workflow`. Key latest commits include:
+- Geoapify attribution and UTC quota reset: `b3f2578bc49a7d336dc07b92d4eecc4fc5e2c661`
+- Geoapify geocoding auth contract test: `3a3a3ed59c8715000433a1ef6f05f6f141103c6f`
+- V4 final report attribution: `6d392b02c25dda27f458c7ff1e8bcba271dcda35`
+- CRM dashboard route and attribution: `5eab3f66dd42ce2d34a9a5a8fa668a14f0cff09e`
+- Exact model allowlist/card requirement correction: `89506a155b56ed1b5ac89997f960444a03dd4c13`
+- Route safety tests for model/provider allowlists: `c486ddc7e65b3f754a626db6aa0620737903512c`.
