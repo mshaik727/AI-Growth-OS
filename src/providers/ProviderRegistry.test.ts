@@ -70,6 +70,21 @@ async function runTests(): Promise<void> {
   assert(result.providers.find(item => item.name === 'allowed-unavailable')?.status === 'unavailable', 'allowlisted unavailable providers should be reported');
   assert(result.providers.find(item => item.name === 'not-allowlisted')?.status === 'blocked', 'non-allowlisted provider must be blocked');
 
+  const identityRegistry = new ProviderRegistry();
+  identityRegistry.register(provider('source-a', { results: [
+    { id: 'a-1', name: 'Same Name Business', category: 'service', source: 'source-a', metadata: {}, website: 'https://one.example', latitude: 12.91, longitude: 77.61 },
+    { id: 'a-2', name: 'Same Name Business', category: 'service', source: 'source-a', metadata: {}, website: 'https://two.example', latitude: 12.92, longitude: 77.62 },
+    { id: 'a-3', name: 'Shared Address Business', address: '10 Main Road, Bengaluru', category: 'service', source: 'source-a', metadata: {} },
+  ] }));
+  identityRegistry.register(provider('source-b', { results: [
+    { id: 'b-1', name: 'Shared Address Business', address: '10 Main Road, Bengaluru', category: 'service', source: 'source-b', metadata: {} },
+  ] }));
+  const identityResults = await identityRegistry.searchAll('business', {}, ['source-a', 'source-b']);
+  assert(identityResults.filter(item => item.name === 'Same Name Business').length === 2,
+    'same-name businesses at different coordinates must both be preserved');
+  assert(identityResults.filter(item => item.name === 'Shared Address Business').length === 1,
+    'exact name/address matches across providers should be deduplicated');
+
   const noAllowlist = await registry.searchAllDetailed('dentist', { location: 'Bengaluru' }, []);
   assert(noAllowlist.results.length === 0, 'empty allowlist must block all providers');
   assert(noAllowlist.providers.every(item => item.status === 'blocked'), 'empty allowlist must report every provider blocked');
