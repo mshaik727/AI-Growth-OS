@@ -561,9 +561,11 @@ export class LeadDatabase {
     const lead = this.db.prepare('SELECT email, phone FROM leads WHERE id = ? AND deleted_at IS NULL').get(input.leadId);
     if (!lead || lead[input.channel] !== input.contactValue) return false;
     if (input.status === 'verified' && !['business_website_confirmation', 'email_challenge', 'phone_otp', 'manual_review'].includes(input.method)) return false;
+    if (input.status === 'verified' && input.channel === 'email' && input.method === 'phone_otp') return false;
+    if (input.status === 'verified' && input.channel === 'phone' && input.method === 'email_challenge') return false;
     const checkedAt = input.checkedAt ?? new Date().toISOString();
     if (!Number.isFinite(Date.parse(checkedAt))) return false;
-    if (input.expiresAt && !Number.isFinite(Date.parse(input.expiresAt))) return false;
+    if (input.expiresAt && (!Number.isFinite(Date.parse(input.expiresAt)) || Date.parse(input.expiresAt) <= Date.parse(checkedAt))) return false;
     const evidenceUrl = this.sanitizeEvidenceUrl(input.evidenceUrl);
     if ((input.evidenceUrl && !evidenceUrl) || (input.status === 'verified' && !evidenceUrl)) return false;
     try {
@@ -604,11 +606,19 @@ export class LeadDatabase {
   }
 
   getLeadContactControls(leadId: string): Record<string, unknown> {
-    const checks = this.db.prepare(`
+    const lead = this.db.prepare('SELECT email, phone FROM leads WHERE id = ? AND deleted_at IS NULL').get(leadId);
+    const rawChecks = this.db.prepare(`
       SELECT id, channel, contact_value AS contactValue, status, method, evidence_url AS evidenceUrl,
         checked_by AS checkedBy, checked_at AS checkedAt, expires_at AS expiresAt, notes
       FROM lead_contact_checks WHERE lead_id = ? ORDER BY checked_at DESC, rowid DESC LIMIT 100
     `).all(leadId);
+    const now = Date.now();
+    const checks = rawChecks.map((item: any) => {
+      const currentValueMatches = !!lead && lead[item.channel] === item.contactValue;
+      const notExpired = !item.expiresAt || Date.parse(item.expiresAt) > now;
+      return { ...item, currentValueMatches, notExpired,
+        currentlyApplies: item.status === 'verified' && currentValueMatches && notExpired };
+    });
     const permissions = this.db.prepare(`
       SELECT id, channel, event_type AS eventType, purpose, evidence_url AS evidenceUrl,
         recorded_by AS recordedBy, occurred_at AS occurredAt, notes
