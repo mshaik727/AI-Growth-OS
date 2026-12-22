@@ -125,7 +125,7 @@ export class GeoapifyProvider implements DiscoveryProvider {
       },
       body: JSON.stringify({
         categories: [category],
-        filter: { type: 'circle', center: [longitude, latitude], radius },
+        filter: { type: 'circle', lon: longitude, lat: latitude, radius },
         limit: Math.min(100, Math.max(1, Number(options.limit) || 20)),
         lang: options.language || 'en',
       }),
