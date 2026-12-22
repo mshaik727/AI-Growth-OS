@@ -51,7 +51,7 @@ Official Geoapify sources reviewed on 2026-12-23:
 
 Implementation:
 - Geoapify adapter now uses the documented forward-geocoding endpoint, Places POST endpoint and Place Details endpoint.
-- Places POST uses the documented `x-api-key` header. Forward Geocoding requires the documented `apiKey` query parameter; that outbound URL is never returned to clients or written to application logs.
+- Places POST uses the documented `x-api-key` header. Forward Geocoding and Place Details GET requests require the documented `apiKey` query parameter; those outbound URLs are never returned to clients or written to application logs.
 - Uses a circle filter around the requested city centre.
 - Maps known business categories to documented Geoapify hierarchical category keys; unknown categories fall back to `office`, not broad retail `commercial`.
 - Preserves provider IDs, category tags, contact candidates, coordinates, and an OpenStreetMap evidence link when the source OSM object ID exists.
