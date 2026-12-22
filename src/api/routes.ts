@@ -204,7 +204,20 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
   });
 
   app.get('/providers/quotas', async (request, reply) => {
-    return registry.getQuotaInfo();
+    const providerQuotas = registry.getQuotaInfo();
+    // Fail closed: configured keys and local counters are not proof of zero-cost access.
+    // This explicit contract keeps V4 blocked until each provider's free terms, billing exposure,
+    // quotas, reset behavior, and hard-stop controls have been independently verified.
+    return {
+      ...(providerQuotas && typeof providerQuotas === 'object' && !Array.isArray(providerQuotas)
+        ? providerQuotas
+        : { quotas: providerQuotas }),
+      zeroCostGate: {
+        verified: false,
+        eligibleProviders: [],
+        reason: 'Provider zero-cost, billing, quota, and hard-stop verification is not yet completed.',
+      },
+    };
   });
 
   app.get('/providers/search', async (request, reply) => {
