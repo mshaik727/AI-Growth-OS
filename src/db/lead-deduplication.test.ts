@@ -92,6 +92,12 @@ function runTests(): void {
     assert(storedRun.report?.providerOutcomes?.[0]?.status === 'succeeded', 'provider outcomes should persist');
     assert(db.listDiscoveryRuns(10, 0).some((run: any) => run.id === runId), 'discovery run should appear in history');
 
+    const failedRunId = 'discovery-history-failed-run';
+    assert(db.createDiscoveryRun(failedRunId, { country: 'India', city: 'Mysuru', categories: ['law firms'] }), 'failed discovery run should be created');
+    assert(db.updateDiscoveryRun(failedRunId, 'failed', undefined, 'n8n webhook unavailable'), 'failed discovery run should be recorded');
+    const failedRun = db.getDiscoveryRun(failedRunId) as any;
+    assert(failedRun?.status === 'failed' && failedRun.error === 'n8n webhook unavailable', 'failure status and safe reason should persist');
+
     console.log('Lead CRM deduplication and discovery history tests passed.');
   } finally {
     db.close();
