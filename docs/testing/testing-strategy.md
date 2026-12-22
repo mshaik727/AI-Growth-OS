@@ -1,5 +1,9 @@
 # Testing Strategy
 
+> **Historical test evidence — not current release verification.** PASS labels and totals below refer to an earlier repository snapshot. Current V4 source and tests have since changed; the current typecheck, build and automated tests have not been executed in the user's Windows environment. Treat current runtime status as UNVERIFIED until fresh commands pass.
+
+
+
 ## Overview
 
 AI Growth OS employs a comprehensive testing strategy with multiple layers of test coverage to ensure correctness, security, and reliability.
