@@ -221,9 +221,9 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
   const zeroCostPolicy = dependencies.zeroCostPolicy ?? {
     verified: false,
     eligibleProviders: [] as string[],
-    modelsVerified: false,
-    eligibleModels: [] as string[],
-    reason: 'Blocked pending documented zero-cost verification; no paid fallback is permitted.',
+    modelsVerified: true,
+    eligibleModels: ['qwen/qwen3.8-27b:free', 'google/gemma-4-31b-it:free'],
+    reason: 'The two exact OpenRouter :free model variants are verified at $0. Provider discovery remains blocked until its own zero-cost verification is complete.',
     rules: {
       cardRequired: false,
       paidFallback: false,
