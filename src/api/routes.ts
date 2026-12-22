@@ -178,6 +178,9 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
   });
 
   app.post('/research/tasks', async (request, reply) => {
+    if (zeroCostPolicy.verified !== true || zeroCostPolicy.eligibleProviders.length === 0 || zeroCostPolicy.modelsVerified !== true || zeroCostPolicy.eligibleModels.length === 0) {
+      return reply.status(503).send({ error: 'Blocked by zero-cost policy: discovery providers and AI models are not verified and allowlisted.', type: 'zero_cost_gate_blocked' });
+    }
     const data = request.body as any;
     const id = randomUUID();
 
@@ -203,20 +206,30 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     return { id, success: true, status: task?.status || 'processing' };
   });
 
+  // Zero-cost is a hard policy, not a provider preference. No provider or model is
+  // approved until its free terms, card requirement, billing exposure, quota, reset,
+  // and hard-stop behavior have been verified and explicitly allowlisted.
+  const zeroCostPolicy = {
+    verified: false,
+    eligibleProviders: [] as string[],
+    modelsVerified: false,
+    eligibleModels: [] as string[],
+    reason: 'Blocked pending documented zero-cost verification; no paid fallback is permitted.',
+    rules: {
+      cardRequired: false,
+      paidFallback: false,
+      stopBeforeQuotaExhaustion: true,
+      unknownTermsAreBlocked: true,
+    },
+  };
+
   app.get('/providers/quotas', async (request, reply) => {
     const providerQuotas = registry.getQuotaInfo();
-    // Fail closed: configured keys and local counters are not proof of zero-cost access.
-    // This explicit contract keeps V4 blocked until each provider's free terms, billing exposure,
-    // quotas, reset behavior, and hard-stop controls have been independently verified.
     return {
       ...(providerQuotas && typeof providerQuotas === 'object' && !Array.isArray(providerQuotas)
         ? providerQuotas
         : { quotas: providerQuotas }),
-      zeroCostGate: {
-        verified: false,
-        eligibleProviders: [],
-        reason: 'Provider zero-cost, billing, quota, and hard-stop verification is not yet completed.',
-      },
+      zeroCostGate: zeroCostPolicy,
     };
   });
 
@@ -225,6 +238,9 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
 
     if (!query) {
       return reply.status(400).send({ error: 'Query parameter required' });
+    }
+    if (zeroCostPolicy.verified !== true || zeroCostPolicy.eligibleProviders.length === 0) {
+      return reply.status(503).send({ error: 'Blocked by zero-cost policy: no discovery provider is currently verified and allowlisted.', type: 'zero_cost_gate_blocked' });
     }
 
     const results = await registry.searchAll(query, {
@@ -271,6 +287,9 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
   });
 
   app.post('/openrouter/generate', async (request, reply) => {
+    if (zeroCostPolicy.modelsVerified !== true || zeroCostPolicy.eligibleModels.length === 0) {
+      return reply.status(503).send({ error: 'Blocked by zero-cost policy: no AI model is currently verified and allowlisted as genuinely free.', type: 'zero_cost_gate_blocked' });
+    }
     const data = request.body as {
       model: string;
       messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
