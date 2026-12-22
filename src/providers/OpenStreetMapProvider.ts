@@ -8,7 +8,7 @@ export class OpenStreetMapProvider implements DiscoveryProvider {
   private quota: ProviderQuotaInfo = {
     dailyLimit: 0,
     usedToday: 0,
-    remaining: 1000,
+    remaining: 0,
     resetsAt: new Date(new Date().setHours(24, 0, 0, 0))
   };
 
