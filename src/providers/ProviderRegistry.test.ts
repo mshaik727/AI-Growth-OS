@@ -32,16 +32,17 @@ async function runTests(): Promise<void> {
   };
   registry.register(provider('allowed-search', { results: [fixture] }));
   registry.register(provider('not-allowlisted', { results: [{ ...fixture, id: 'fixture-2', name: 'Must Not Appear' }] }));
-  registry.register(provider('provider-error', { fail: true }));
-  registry.register(provider('locally-unavailable', { available: false }));
+  registry.register(provider('allowed-error', { fail: true }));
+  registry.register(provider('allowed-unavailable', { available: false }));
 
-  const result = await registry.searchAllDetailed('dentist', { location: 'Bengaluru' }, ['allowed-search']);
+  const result = await registry.searchAllDetailed('dentist', { location: 'Bengaluru' }, ['allowed-search', 'allowed-error', 'allowed-unavailable']);
   assert(result.results.length === 1, 'only allowlisted provider results should be returned');
   assert(result.results[0].name === 'Example Dental Clinic', 'expected allowlisted fixture lead');
   assert(result.providers.find(item => item.name === 'allowed-search')?.status === 'succeeded', 'allowlisted provider should succeed');
   assert(result.providers.find(item => item.name === 'not-allowlisted')?.status === 'blocked', 'non-allowlisted provider should be blocked');
-  assert(result.providers.find(item => item.name === 'provider-error')?.status === 'blocked', 'non-allowlisted failing provider must not be called');
-  assert(result.providers.find(item => item.name === 'locally-unavailable')?.status === 'blocked', 'non-allowlisted unavailable provider should remain blocked');
+  assert(result.providers.find(item => item.name === 'allowed-error')?.status === 'failed', 'allowlisted provider errors should be reported');
+  assert(result.providers.find(item => item.name === 'allowed-unavailable')?.status === 'unavailable', 'allowlisted unavailable providers should be reported');
+  assert(result.providers.find(item => item.name === 'not-allowlisted')?.status === 'blocked', 'non-allowlisted provider must be blocked');
 
   const noAllowlist = await registry.searchAllDetailed('dentist', { location: 'Bengaluru' }, []);
   assert(noAllowlist.results.length === 0, 'empty allowlist must block all providers');
