@@ -13,6 +13,7 @@ import { BrightDataSerpProvider } from '../../providers/BrightDataSerpProvider';
 import { LangSearchProvider } from '../../providers/LangSearchProvider';
 import { BrightDataWebScraperProvider } from '../../providers/BrightDataWebScraperProvider';
 import { LocationIqProvider } from '../../providers/LocationIqProvider';
+import { collectDnsAnswerAddresses, isPrivateIp } from '../../services/DnsProxy';
 import * as http from 'http';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -773,6 +774,17 @@ async function runTests(): Promise<TestResult> {
     if (result !== null) throw new Error('0.0.0.0 should be blocked');
     const result2 = await crawler.validateAndResolveUrl('http://224.0.0.1/');
     if (result2 !== null) throw new Error('Multicast IPs should be blocked');
+  });
+
+  await test('DNS normalization retains every A/AAAA answer so mixed private answers are blocked', async () => {
+    const answers = collectDnsAnswerAddresses([
+      '93.184.216.34',
+      '10.0.0.8',
+      { address: '2606:2800:220:1:248:1893:25c8:1946' },
+      { address: 'fd00::1' }
+    ]);
+    if (answers.length !== 4) throw new Error(`expected all 4 DNS answers, got ${answers.length}`);
+    if (!answers.some(isPrivateIp)) throw new Error('mixed DNS result must retain its private IPv4/IPv6 answer');
   });
 
   // Connection-time DNS rebinding protection tests
