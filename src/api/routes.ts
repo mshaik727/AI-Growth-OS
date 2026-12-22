@@ -22,6 +22,86 @@ import { randomUUID } from 'crypto';
 // the service still calls hard-coded model identifiers.
 const RESEARCH_REQUIRED_MODELS = ['qwen/qwen3.8-27b:free', 'google/gemma-4-31b-it:free'] as const;
 
+const MAX_LEAD_METADATA_BYTES = 64 * 1024;
+const LEAD_STRING_LIMITS: Record<string, number> = {
+  name: 200, email: 320, phone: 80, website: 2048, address: 500,
+  category: 120, description: 4000, source: 100,
+};
+const LEAD_FIELDS = new Set([
+  'name', 'email', 'phone', 'website', 'address', 'latitude',
+  'longitude', 'category', 'description', 'source', 'metadata',
+]);
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function validateLeadPayload(value: unknown, partial: boolean): string | undefined {
+  if (!isPlainObject(value)) return 'Request body must be a JSON object';
+  const keys = Object.keys(value);
+  if (keys.length === 0) return 'Request body must contain at least one supported field';
+  const unsupported = keys.find(key => !LEAD_FIELDS.has(key));
+  if (unsupported) return `Unsupported lead field: ${unsupported}`;
+
+  if (!partial && (typeof value.name !== 'string' || !value.name.trim())) {
+    return 'Name is required';
+  }
+  if (!partial && value.category !== undefined && typeof value.category !== 'string') {
+    return 'Category must be a string';
+  }
+
+  for (const [field, maxLength] of Object.entries(LEAD_STRING_LIMITS)) {
+    const fieldValue = value[field];
+    if (fieldValue === undefined) continue;
+    if (typeof fieldValue !== 'string') return `${field} must be a string`;
+    if (fieldValue.length > maxLength) return `${field} exceeds the maximum length of ${maxLength}`;
+    if ((field === 'name' || field === 'category') && !fieldValue.trim()) return `${field} cannot be empty`;
+  }
+
+  if (typeof value.email === 'string' && value.email.length > 0 &&
+      !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value.email)) {
+    return 'Email must be a valid email address';
+  }
+  if (typeof value.website === 'string' && value.website.length > 0) {
+    try {
+      const parsed = new URL(value.website);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return 'Website must use HTTP or HTTPS';
+    } catch {
+      return 'Website must be a valid HTTP or HTTPS URL';
+    }
+  }
+  for (const [field, minimum, maximum] of [
+    ['latitude', -90, 90], ['longitude', -180, 180],
+  ] as const) {
+    const coordinate = value[field];
+    if (coordinate === undefined) continue;
+    if (typeof coordinate !== 'number' || !Number.isFinite(coordinate) ||
+        coordinate < minimum || coordinate > maximum) {
+      return `${field} must be a finite number between ${minimum} and ${maximum}`;
+    }
+  }
+  if (value.metadata !== undefined) {
+    if (!isPlainObject(value.metadata)) return 'Metadata must be a JSON object';
+    let serialized: string;
+    try { serialized = JSON.stringify(value.metadata); }
+    catch { return 'Metadata must be JSON-serializable'; }
+    if (Buffer.byteLength(serialized, 'utf8') > MAX_LEAD_METADATA_BYTES) {
+      return 'Metadata exceeds the 64 KB limit';
+    }
+  }
+  return undefined;
+}
+
+function parseBoundedInteger(value: unknown, fallback: number, minimum: number, maximum: number): number | undefined {
+  if (value === undefined) return fallback;
+  if (typeof value !== 'string' || !/^\\d+$/.test(value)) return undefined;
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed < minimum || parsed > maximum) return undefined;
+  return parsed;
+}
+
 const dashboardHtml = String.raw`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI Growth OS</title>
 <style>
@@ -114,13 +194,26 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
   });
 
   app.get('/leads', async (request, reply) => {
-    const { category, search, limit = 50, offset = 0 } = request.query as any;
-    const safeLimit = Math.min(500, Math.max(1, parseInt(String(limit), 10) || 50));
-    const safeOffset = Math.max(0, parseInt(String(offset), 10) || 0);
-
-    if (search) return db.searchLeads(String(search), safeLimit, safeOffset);
-    if (category) return db.getLeadsByCategory(String(category), safeLimit);
-    return db.getAllLeads(safeLimit, safeOffset);
+    const query = request.query as Record<string, unknown>;
+    const safeLimit = parseBoundedInteger(query.limit, 50, 1, 100);
+    const safeOffset = parseBoundedInteger(query.offset, 0, 0, 1000000);
+    if (safeLimit === undefined || safeOffset === undefined) {
+      return reply.status(400).send({ error: 'limit must be 1–100 and offset must be 0–1000000; both must be whole numbers' });
+    }
+    if (query.search !== undefined && (typeof query.search !== 'string' || !query.search.trim() || query.search.length > 200)) {
+      return reply.status(400).send({ error: 'search must be a non-empty string of at most 200 characters' });
+    }
+    if (query.category !== undefined && (typeof query.category !== 'string' || !query.category.trim() || query.category.length > 120)) {
+      return reply.status(400).send({ error: 'category must be a non-empty string of at most 120 characters' });
+    }
+    try {
+      if (query.search) return db.searchLeads(query.search as string, safeLimit, safeOffset);
+      if (query.category) return db.getLeadsByCategory(query.category as string, safeLimit);
+      return db.getAllLeads(safeLimit, safeOffset);
+    } catch (error) {
+      request.log.warn({ err: error }, 'Lead listing query rejected');
+      return reply.status(400).send({ error: 'Invalid lead search query' });
+    }
   });
 
   app.get('/dashboard/stats', async (request, reply) => {
@@ -139,23 +232,9 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
   });
 
   app.post('/leads', async (request, reply) => {
-    const data = request.body as {
-      name?: string;
-      email?: string;
-      phone?: string;
-      website?: string;
-      address?: string;
-      latitude?: number;
-      longitude?: number;
-      category?: string;
-      description?: string;
-      source?: string;
-      metadata?: Record<string, unknown>;
-    };
-
-    if (!data.name?.trim()) {
-      return reply.status(400).send({ error: 'Name is required' });
-    }
+    const validationError = validateLeadPayload(request.body, false);
+    if (validationError) return reply.status(400).send({ error: validationError });
+    const data = request.body as Record<string, any>;
 
     try {
       const leadInput: LeadInput = {
@@ -171,9 +250,8 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
         source: data.source ?? 'manual',
         metadata: data.metadata,
       };
-
       const savedLead = db.addLead(leadInput);
-      return { id: savedLead.id, success: true, lead: savedLead };
+      return reply.status(201).send({ id: savedLead.id, success: true, lead: savedLead });
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Unknown error';
       return reply.status(400).send({ error: message });
@@ -182,15 +260,24 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
 
   app.put('/leads/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
-    const data = request.body as any;
-
-    const success = db.updateLead(id, data);
-
-    if (!success) {
-      return reply.status(404).send({ error: 'Lead not found' });
+    if (typeof id !== 'string' || !id.trim() || id.length > 100) {
+      return reply.status(400).send({ error: 'Lead ID is invalid' });
     }
-
-    return { id, success: true };
+    const validationError = validateLeadPayload(request.body, true);
+    if (validationError) return reply.status(400).send({ error: validationError });
+    const data = request.body as Record<string, any>;
+    try {
+      const success = db.updateLead(id, data);
+      if (!success) {
+        const existing = db.getLeadById(id);
+        if (!existing) return reply.status(404).send({ error: 'Lead not found' });
+        return reply.status(400).send({ error: 'No supported lead fields were updated' });
+      }
+      return { id, success: true };
+    } catch (e) {
+      const message = e instanceof Error ? e.message : 'Unknown error';
+      return reply.status(400).send({ error: message });
+    }
   });
 
   app.delete('/leads/:id', async (request, reply) => {
