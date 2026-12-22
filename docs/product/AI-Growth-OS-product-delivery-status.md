@@ -46,9 +46,9 @@ General retail shops/stores are excluded from the intended lead target. Ambiguou
 | AI qualification / independent review | V4 workflow nodes and backend orchestration source | IMPLEMENTED IN SOURCE, NOT TESTED |
 | SEO audit | Preliminary evidence-based workflow structure exists | PARTIAL, NOT TESTED |
 | Proposal drafting | Draft/review nodes exist; human review required | PARTIAL, NOT TESTED |
-| Shared evidence model | Some source metadata is retained; dedicated normalized evidence lifecycle missing | PARTIAL |
-| Contact verification | Public candidates may be stored; ownership/deliverability verification workflow missing | MISSING |
-| Consent and suppression | Outreach persistence is default-blocked; complete consent/opt-out model missing | PARTIAL / BLOCKED |
+| Shared evidence model | Normalized field-level evidence table, provenance, source-scope labels, migration backfill and read-only evidence API | IMPLEMENTED FOUNDATION, NOT RUNTIME-TESTED |
+| Contact verification | Append-only exact-value checks with evidence, method, expiry and stale-value invalidation; no authenticated reviewer workflow yet | PARTIAL, OUTREACH BLOCKED |
+| Consent and suppression | Append-only permission events, channel/purpose evaluation, withdrawal checks, permanent opt-out/complaint/do-not-contact suppression and policy audit; no authenticated write workflow or outbound integration | IMPLEMENTED FOUNDATION, OUTREACH BLOCKED |
 | Cascading prompt builder | Full country → city → category → opportunity UI not delivered | MISSING |
 | Live job progress | Complete job lifecycle and per-provider/per-node progress UI not delivered | MISSING |
 | Run history / execution viewer | Complete run history and n8n execution viewer not delivered | MISSING |
@@ -56,7 +56,7 @@ General retail shops/stores are excluded from the intended lead target. Ambiguou
 | WhatsApp Business | No official, cost-verified CRM-connected integration | MISSING / BLOCKED |
 | Social automation | No complete official-API account integration | MISSING / BLOCKED |
 | Phone automation | No cost-verified phone provider/workflow | MISSING / BLOCKED |
-| Authentication / remote access | No auth layer; server intentionally loopback-only | BLOCKED |
+| Authentication / remote access | Strong local bearer-token API auth, rate-limited sign-in, in-memory dashboard session and n8n Header Auth requirements; loopback-only | IMPLEMENTED IN SOURCE, NOT RUNTIME-TESTED |
 | Windows build and tests | Must be run in user's local environment | UNVERIFIED |
 
 ## Target dashboard experience
@@ -76,6 +76,7 @@ The final dashboard should include:
 ## Required product delivery sequence
 
 ### Release Gate 0 — Safety and correctness
+- [x] Add local administrator bearer-token authentication to production API routes, rate-limited dashboard sign-in, and n8n Header Auth requirements (source changes; tests/CI pending).
 - [x] Resolve backend model-route consistency and add bounded validation to CRM lead create/update/list endpoints (source changes only; tests still pending).
 - [ ] Run TypeScript production and test typechecks.
 - [ ] Run all automated tests on Windows.
@@ -87,11 +88,11 @@ The final dashboard should include:
 For every proposed provider, create a dated evidence record for API endpoint, auth, no-card access, exact plan, commercial-use terms, quotas, rate limits, reset, overage/exhaustion behavior, hard-stop controls, attribution and data coverage. If any item is unknown, leave it blocked. Never infer the answer from marketing pages or code counters alone.
 
 ### Release Gate 2 — CRM and evidence
-- [ ] Add normalized lead evidence records with source URL, provider, field, observed value, timestamp and verification result.
+- [x] Add migration-safe normalized lead field-evidence records with source URL, provider, field, observed value, timestamp and evidence scope (runtime test pending).
 - [ ] Add website status: verified active, verified no website after defined checks, or unknown/not checked.
-- [ ] Add contact-channel records with source, ownership, deliverability and verification state.
+- [x] Add append-only email/phone verification audit records with exact contact snapshot, method, evidence URL and expiry; authenticated operational review and deliverability verification remain outstanding.
 - [ ] Add social profile candidate/ownership status.
-- [ ] Add consent/permission records, opt-out and suppression list, audit trail and safe state transitions.
+- [x] Add append-only consent/permission events, purpose/channel evaluation, permanent suppression and immutable policy audit; authenticated event recording and end-to-end policy tests remain outstanding.
 - [ ] Preserve the hard rule that lead discovery or CRM qualification cannot self-authorize outreach.
 
 ### Release Gate 3 — Dashboard and execution
@@ -119,6 +120,7 @@ For every proposed provider, create a dated evidence record for API endpoint, au
 - [ ] Record sent/delivered/failed/replied/opted-out states in the shared CRM.
 
 ### Release Gate 6 — Controlled end-to-end release
+- [ ] Generate the local administrator token, configure it in `.env`, sign in to the dashboard, and attach the shared n8n Header Auth credential to all seven protected HTTP nodes.
 - [ ] Import V4 into the user's local n8n instance only after source tests pass.
 - [ ] Verify credentials locally without exposing them.
 - [ ] Run a tiny test with only independently approved zero-cost providers/models.
@@ -194,3 +196,16 @@ Implemented on V4:
 A separate `quotaVerified` approval is now required before AI research, direct model generation or V4 discovery can proceed. It defaults to false and represents independent verification of exact account-level free quotas, reset rules and hard-stop protections. Local SQLite reservation counters are explicitly not provider-confirmed account quotas. The quota endpoint exposes `modelAccountQuotaVerified` and labels its local counters as non-authoritative. The dashboard and V4 Node 05 require this additional approval. Route and workflow regression tests cover blocking when the approval is absent.
 
 **Status:** Implemented in source; static syntax and test execution remain pending. Production still has no approved providers, models or account quotas. No live API request was made.
+
+
+### Security and outreach-policy update — administrator authentication (2026-12-23)
+
+Implemented in source on `feature/ai-growth-os-v4-workflow`:
+- Production API routes now fail closed unless a strong local administrator token is configured.
+- The dashboard has a sign-in form and holds the token in memory only, restricted to same-origin API requests and an eight-hour in-memory session.
+- Login attempts are rate-limited; authentication comparison is constant-time; login responses are not cached and never return the secret.
+- Seven protected V4 n8n HTTP Request nodes now require one shared Header Auth credential. The public health check remains read-only.
+- Added administrator-auth regression tests, dashboard script syntax coverage, workflow credential assertions, and a Node 24 GitHub Actions pipeline for tests, typecheck and build.
+- Corrected Qwen/Gemma node descriptions: those model IDs are candidates only and are not verified or approved as zero-cost.
+
+**Current evidence:** source files and tests are committed. GitHub Actions run for the latest commit is queued/pending; no passing test, typecheck or build result has yet been observed. Local Windows startup, dashboard sign-in, n8n credential selection/import and real workflow execution remain NOT TESTED. The owner still needs to create the secret locally and configure the n8n credential. V4 remains inactive and provider/model gates remain closed.
