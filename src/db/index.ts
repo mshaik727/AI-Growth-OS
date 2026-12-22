@@ -173,9 +173,25 @@ export class LeadDatabase {
       String(value ?? '').trim().toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
     const incomingName = normalizeIdentity(dbRow.name);
     const incomingAddress = normalizeIdentity(dbRow.address);
-    const candidateRows = this.db.prepare(
-      'SELECT * FROM leads WHERE deleted_at IS NULL AND LOWER(name) = LOWER(?)'
-    ).all(dbRow.name);
+    // Search by exact name for conservative cross-provider identity matching,
+    // and independently by provider-native ID so a provider changing a display
+    // name does not create a second CRM record. Metadata matches are only
+    // candidates: the provider name and ID are compared again below.
+    const providerIdKeys = ['providerRecordId', 'placeId', 'place_id', 'osm_id', 'feature_id'];
+    const candidateParams: string[] = [dbRow.name];
+    const providerIdClauses: string[] = [];
+    if (incomingProviderId !== undefined && incomingProviderId !== null) {
+      const id = String(incomingProviderId).replace(/!/g, '!!').replace(/%/g, '!%').replace(/_/g, '!_');
+      for (const key of providerIdKeys) {
+        providerIdClauses.push('metadata LIKE ? ESCAPE \'!\'');
+        candidateParams.push('%"' + key + '":"' + id + '"%');
+        candidateParams.push('%"' + key + '":' + id + '%');
+      }
+    }
+    const candidateSql = providerIdClauses.length
+      ? `SELECT * FROM leads WHERE deleted_at IS NULL AND (LOWER(name) = LOWER(?) OR ${providerIdClauses.join(' OR ')})`
+      : 'SELECT * FROM leads WHERE deleted_at IS NULL AND LOWER(name) = LOWER(?)';
+    const candidateRows = this.db.prepare(candidateSql).all(...candidateParams);
 
     let duplicate: LeadDbRow | undefined;
     for (const candidate of candidateRows as LeadDbRow[]) {
