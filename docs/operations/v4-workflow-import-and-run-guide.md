@@ -145,7 +145,7 @@ Current status: IMPLEMENTED as fail-closed code guards; UNVERIFIED by backend bu
 ## V4 remediation additions (2026-12-23)
 
 ### Local CRM dashboard
-After the backend is built and started, open:
+After the backend is built and started, run `npm run dev` from the repository root (or `npm start` after `npm run build`), then open:
 
 - `http://127.0.0.1:3000/dashboard`
 
@@ -158,6 +158,7 @@ Run these from the repository root in PowerShell or the Claude Code terminal:
 npm ci
 npm run typecheck
 npm test
+npm run build
 ```
 
 Do not import or activate V4 if any command fails. Report the complete error output before changing code.
@@ -185,3 +186,8 @@ V4 uses two inference calls per lead (Qwen assessment + Gemma independent review
 
 ### Website evidence and ownership
 A successful crawl only proves that a candidate URL responded. It does not prove that the URL is the business's official website or that the business owns it. V4 labels it `active_candidate_url` and keeps `websiteOwnershipStatus=unverified`. SEO reports are preliminary reviews of candidate URLs. An empty website field is never treated as proof that no website exists.
+
+
+### Local credentials
+The backend loads `.env` automatically using Node 24's built-in environment-file loader. Keep the real file in the project root on your computer only. Git ignores `.env*` except the committed `.env.example`. Do not paste real keys into chat or commit them.
+For the first controlled V4 milestone, only prepare `GEOAPIFY_API_KEY` (from a Geoapify Free project) and `OPENROUTER_API_KEY`. Other search providers remain blocked until their no-charge plan and hard-stop behavior are verified. NVIDIA, direct Gemini and FreeLLMAPI adapters are not wired to this V4 backend yet.
