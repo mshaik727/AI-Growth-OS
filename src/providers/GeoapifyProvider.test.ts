@@ -1,10 +1,17 @@
 import { GeoapifyProvider } from './GeoapifyProvider';
+import * as fs from 'fs';
+import * as path from 'path';
+import { setTestDatabase, resetDatabase } from '../db';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(`Assertion failed: ${message}`);
 }
 
 async function runTests(): Promise<void> {
+  const testDbPath = path.join(process.cwd(), 'data', 'test_geoapify_adapter.db');
+  fs.mkdirSync(path.dirname(testDbPath), { recursive: true });
+  if (fs.existsSync(testDbPath)) fs.unlinkSync(testDbPath);
+  setTestDatabase(testDbPath);
   const originalFetch = global.fetch;
   const calls: Array<{ url: string; init?: RequestInit }> = [];
   global.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -70,6 +77,11 @@ async function runTests(): Promise<void> {
     console.log('Geoapify adapter tests passed.');
   } finally {
     global.fetch = originalFetch;
+    resetDatabase();
+    for (const suffix of ['', '-wal', '-shm']) {
+      const file = testDbPath + suffix;
+      if (fs.existsSync(file)) fs.unlinkSync(file);
+    }
   }
 }
 
