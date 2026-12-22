@@ -1,5 +1,8 @@
 # AI Model Roles
 
+> **Current status (V4 branch): BLOCKED.** The Qwen and Gemma IDs below describe the existing code's intended roles only. They are not approved zero-cost services. Production model allowlists are empty, database model records are disabled at startup, and no AI request is currently authorized. A `:free` suffix is not proof of no-card access, account eligibility, commercial permission, quota or billing protection.
+
+
 ## Model Assignment Strategy
 
 AI Growth OS employs a two-model system with clearly defined, non-overlapping responsibilities:
@@ -77,25 +80,13 @@ const validation = await gemma.validate({
 - Objective and less prone to bias
 - Efficient for simple verification tasks
 
-## Zero-Paid-API Requirement
+## Zero-cost requirement — current enforcement status
 
-### Hard Requirements
+The application must not call any model until the exact model ID and the user's account have been verified for no-card access, commercial/API permission, current $0 input/output price, quota/reset rules, exhaustion behavior, and a no-charge hard stop. Unknown means BLOCKED.
 
-1. **No Paid Providers**: Only open/free-tier models are used
-2. **No Fallback to Paid**: If a model fails, do not upgrade to paid tier
-3. **Graceful Degradation**: Return safe error messages when models unavailable
+The production backend currently has an empty model allowlist and blocks model generation. It does not have a verified no-card or billing-hard-stop guarantee. Do not manually mark model rows free or open the policy gate. Paid fallback and automatic upgrades are prohibited.
 
-### Implementation
-
-```typescript
-// Check model availability before use
-if (!isModelAvailable(modelName)) {
-  throw new Error(`Model ${modelName} is unavailable`);
-}
-
-// Never attempt paid upgrade
-// Instead, provide safe alternative or error
-```
+The two IDs below are hard-coded in the current research orchestration implementation and V4 workflow as implementation dependencies. Their presence in source code is not a claim that they are currently free or usable.
 
 ## Model Selection Criteria
 
@@ -205,7 +196,7 @@ Runtime model selection uses hardcoded compile-time constants in `src/services/R
 - **Runtime Qwen model**: `qwen/qwen3.8-27b:free`
 - **Runtime Gemma model**: `google/gemma-4-31b-it:free`
 
-Both models are currently selected through hardcoded constants in `src/services/ResearchOrchestrationService.ts:44-45`, directly for API calls. The `Qwen_MODEL` and `Gemma_MODEL` environment variables do not control runtime model selection.
+Both model IDs are currently selected through hardcoded constants in `src/services/ResearchOrchestrationService.ts:44-45`. The `Qwen_MODEL` and `Gemma_MODEL` environment variables do not control runtime selection. The backend production gate is closed and these IDs are not approved for use.
 
 Environment-variable-based model switching is not currently implemented.
 
