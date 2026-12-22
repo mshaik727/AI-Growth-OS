@@ -515,6 +515,18 @@ async function runTests(): Promise<TestResult> {
     const saved = JSON.parse(updatedLead.body);
     if (saved.metadata.automationEligible !== false || saved.metadata.outreachEligibility !== 'blocked')
       throw new Error('CRM updates must not self-authorize outreach');
+
+    const controlsResponse = await app.inject({ method: 'GET', url: `/leads/${created.id}/contact-controls` });
+    if (controlsResponse.statusCode !== 200) throw new Error(`contact controls read endpoint should return 200, got ${controlsResponse.statusCode}`);
+    const controls = JSON.parse(controlsResponse.body);
+    if (controls.outreachEnabled !== false || !Array.isArray(controls.checks) || !Array.isArray(controls.permissionEvents))
+      throw new Error('contact control endpoint must expose read-only histories and keep outreach disabled');
+    const attemptedConsentWrite = await app.inject({
+      method: 'POST', url: `/leads/${created.id}/contact-controls`,
+      payload: { eventType: 'consent_granted', channel: 'email', purpose: 'test', recordedBy: 'caller' }
+    });
+    if (attemptedConsentWrite.statusCode !== 404 && attemptedConsentWrite.statusCode !== 405)
+      throw new Error('unauthenticated consent write endpoint must not exist');
   });
 
   await test('CRM merges repeat discovery records without collapsing same-name businesses', async () => {
