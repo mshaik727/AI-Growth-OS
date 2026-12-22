@@ -139,10 +139,22 @@ export class LeadDatabase {
     // A discovered/public contact candidate is not permission to contact. Keep
     // outreach disabled at the persistence boundary until a dedicated,
     // auditable consent/ownership verification flow exists.
+    const initialMetadata = input.metadata ?? {};
+    const initialProvider = String(initialMetadata.providerSource ?? input.source ?? 'manual').toLowerCase();
+    const initialProviderId = initialMetadata.providerRecordId ?? initialMetadata.placeId ??
+      initialMetadata.place_id ?? initialMetadata.osm_id ?? initialMetadata.feature_id ?? null;
+    const initialSourceUrl = typeof initialMetadata.sourceUrl === 'string' ? initialMetadata.sourceUrl :
+      (typeof initialMetadata.sourceEvidence === 'string' ? initialMetadata.sourceEvidence : null);
     const safeInput: LeadInput = {
       ...input,
       metadata: {
-        ...(input.metadata ?? {}),
+        ...initialMetadata,
+        discoverySources: Array.isArray(initialMetadata.discoverySources) ? initialMetadata.discoverySources : [{
+          provider: initialProvider,
+          providerRecordId: initialProviderId === null ? null : String(initialProviderId),
+          sourceUrl: initialSourceUrl,
+          observedAt: new Date().toISOString(),
+        }],
         automationEligible: false,
         outreachEligibility: 'blocked',
         outreachEligibilityReason: 'Contact ownership, deliverability and permission have not been verified by an approved workflow.',
@@ -205,7 +217,17 @@ export class LeadDatabase {
       }
       const discoverySources = Array.isArray(existingMetadata.discoverySources)
         ? existingMetadata.discoverySources.filter(item => item && typeof item === 'object').slice(0, 49)
-        : [];
+        : [{
+            provider: String(existingMetadata.providerSource ?? duplicate.source).toLowerCase(),
+            providerRecordId: (existingMetadata.providerRecordId ?? existingMetadata.placeId ??
+              existingMetadata.place_id ?? existingMetadata.osm_id ?? existingMetadata.feature_id ?? null) === null
+              ? null
+              : String(existingMetadata.providerRecordId ?? existingMetadata.placeId ??
+                existingMetadata.place_id ?? existingMetadata.osm_id ?? existingMetadata.feature_id),
+            sourceUrl: typeof existingMetadata.sourceUrl === 'string' ? existingMetadata.sourceUrl :
+              (typeof existingMetadata.sourceEvidence === 'string' ? existingMetadata.sourceEvidence : null),
+            observedAt: duplicate.created_at,
+          }];
       const sourceRecord = {
         provider: incomingProvider,
         providerRecordId: incomingProviderId === undefined ? null : String(incomingProviderId),
