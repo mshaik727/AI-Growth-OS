@@ -7,7 +7,7 @@ export class LangSearchProvider implements DiscoveryProvider {
   private baseUrl = 'https://api.langsearch.com/v1/web-search';
   private quota: ProviderQuotaInfo = {
     // Local request throttle only; LangSearch enforces its own token allowance.
-    dailyLimit: 500,
+    dailyLimit: 0,
     usedToday: 0,
     remaining: 500,
     resetsAt: new Date(new Date().setUTCHours(24, 0, 0, 0))
