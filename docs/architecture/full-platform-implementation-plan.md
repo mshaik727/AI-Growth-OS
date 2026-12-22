@@ -121,7 +121,7 @@ The following describes the inspected `feature/ai-growth-os-v4-workflow` branch,
 - The current research orchestration service uses fixed Qwen and Gemma model IDs. The API research-task route now rejects a model allowlist that does not exactly match those IDs, but this path remains blocked by the production default-deny policy.
 - CRM is a useful lead-store foundation, not yet a complete evidence-led CRM. Dedicated normalized evidence records, contact-channel verification, social ownership verification, consent/suppression records, and audit history remain incomplete.
 - There is no complete email, WhatsApp Business, social messaging, or automated phone integration. These remain separate future modules and must each pass the zero-cost and compliance gates.
-- No production authentication/authorization layer exists. The server therefore binds to loopback only and rejects remote binding; do not expose it to a LAN or public network.
+- A local administrator bearer-token layer now protects production API routes; the dashboard keeps the token in memory and n8n uses a shared Header Auth credential. This is source-implemented but not yet runtime-tested or configured on the user's machine. The server still binds to loopback only and rejects remote binding; do not expose it to a LAN or public network.
 - Build, typecheck, and automated test execution have not been verified in the user's Windows environment. Static source checks must not be represented as runtime tests.
 
 ### Required delivery order
@@ -138,3 +138,14 @@ The following describes the inspected `feature/ai-growth-os-v4-workflow` branch,
 ## Evidence labels
 
 Use CONFIRMED, IMPLEMENTED, TESTED, UNVERIFIED, MISSING and BLOCKED. Static code inspection or syntax validation must never be described as live runtime testing.
+
+
+## Security implementation update (2026-12-23)
+
+A first local authentication layer is now implemented on the V4 branch:
+- Strong administrator token from local `.env`, default-deny when missing/weak.
+- Rate-limited login endpoint and constant-time token comparison.
+- Protected API routes, dashboard memory-only token handling and shared n8n Header Auth configuration.
+- No token in workflow JSON, Git, browser persistent storage or chat.
+- This is a local single-administrator control, not multi-user identity, role-based access, remote access or a complete audited user-management system. Keep the backend loopback-only.
+- CI is queued/pending; tests, typecheck/build and Windows/n8n runtime remain unverified.
