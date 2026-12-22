@@ -340,6 +340,69 @@ async function runTests(): Promise<TestResult> {
     if (body.id === undefined) throw new Error('id should be defined');
   });
 
+  await test('POST /leads rejects invalid contact fields and oversized metadata', async () => {
+    const invalidEmail = await app.inject({
+      method: 'POST', url: '/leads',
+      payload: { name: 'Invalid Email Lead', email: 'not-an-email' }
+    });
+    if (invalidEmail.statusCode !== 400) throw new Error(`invalid email should return 400, got ${invalidEmail.statusCode}`);
+
+    const unsafeWebsite = await app.inject({
+      method: 'POST', url: '/leads',
+      payload: { name: 'Unsafe Website Lead', website: 'javascript:alert(1)' }
+    });
+    if (unsafeWebsite.statusCode !== 400) throw new Error(`non-HTTP website should return 400, got ${unsafeWebsite.statusCode}`);
+
+    const oversizedMetadata = await app.inject({
+      method: 'POST', url: '/leads',
+      payload: { name: 'Oversized Metadata Lead', metadata: { notes: 'x'.repeat(65 * 1024) } }
+    });
+    if (oversizedMetadata.statusCode !== 400) throw new Error(`oversized metadata should return 400, got ${oversizedMetadata.statusCode}`);
+
+    const unsupportedField = await app.inject({
+      method: 'POST', url: '/leads',
+      payload: { name: 'Unexpected Field Lead', isAdmin: true }
+    });
+    if (unsupportedField.statusCode !== 400) throw new Error(`unsupported fields should return 400, got ${unsupportedField.statusCode}`);
+  });
+
+  await test('PUT /leads/:id rejects malformed patches and invalid coordinates', async () => {
+    const createdResponse = await app.inject({
+      method: 'POST', url: '/leads',
+      payload: { name: 'Patch Validation Lead', category: 'business' }
+    });
+    const created = JSON.parse(createdResponse.body);
+
+    const invalidCoordinate = await app.inject({
+      method: 'PUT', url: `/leads/${created.id}`,
+      payload: { latitude: 120 }
+    });
+    if (invalidCoordinate.statusCode !== 400) throw new Error(`invalid coordinate should return 400, got ${invalidCoordinate.statusCode}`);
+
+    const unsupportedPatch = await app.inject({
+      method: 'PUT', url: `/leads/${created.id}`,
+      payload: { deletedAt: 'now' }
+    });
+    if (unsupportedPatch.statusCode !== 400) throw new Error(`unsupported patch should return 400, got ${unsupportedPatch.statusCode}`);
+
+    const emptyPatch = await app.inject({
+      method: 'PUT', url: `/leads/${created.id}`,
+      payload: {}
+    });
+    if (emptyPatch.statusCode !== 400) throw new Error(`empty patch should return 400, got ${emptyPatch.statusCode}`);
+  });
+
+  await test('GET /leads rejects invalid pagination and oversized search strings', async () => {
+    const invalidLimit = await app.inject({ method: 'GET', url: '/leads?limit=5000' });
+    if (invalidLimit.statusCode !== 400) throw new Error(`invalid limit should return 400, got ${invalidLimit.statusCode}`);
+
+    const invalidOffset = await app.inject({ method: 'GET', url: '/leads?offset=-1' });
+    if (invalidOffset.statusCode !== 400) throw new Error(`invalid offset should return 400, got ${invalidOffset.statusCode}`);
+
+    const oversizedSearch = await app.inject({ method: 'GET', url: '/leads?search=' + 'x'.repeat(201) });
+    if (oversizedSearch.statusCode !== 400) throw new Error(`oversized search should return 400, got ${oversizedSearch.statusCode}`);
+  });
+
   await test('CRM persistence refuses self-asserted outreach eligibility', async () => {
     const createResponse = await app.inject({
       method: 'POST',
