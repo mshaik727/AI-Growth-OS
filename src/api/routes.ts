@@ -107,7 +107,7 @@ function parseBoundedInteger(value: unknown, fallback: number, minimum: number, 
 const dashboardHtml = String.raw`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI Growth OS</title>
 <style>
-:root{font-family:Segoe UI,Arial,sans-serif;color:#172033;background:#f4f6fa}*{box-sizing:border-box}body{margin:0}header{background:#101b32;color:white;padding:20px 24px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}h1{font-size:22px;margin:0}header p{margin:5px 0;color:#cbd5e1;font-size:13px}main{max-width:1400px;margin:auto;padding:20px;display:grid;gap:16px}.panel{background:white;border:1px solid #e1e6ef;border-radius:12px;padding:16px}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.stat{border:1px solid #e6eaf1;border-radius:10px;padding:14px}.stat span{display:block;color:#64748b;font-size:12px}.stat strong{font-size:25px;display:block;margin-top:6px}.grid{display:grid;grid-template-columns:1.3fr .7fr;gap:16px}.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}h2{font-size:16px;margin:0 0 12px}input,select{padding:9px;border:1px solid #cbd5e1;border-radius:8px;font:inherit}button{border:0;border-radius:8px;padding:9px 13px;background:#2458b7;color:white;font-weight:600;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}.secondary{background:#e9eef7;color:#25334a}.muted{color:#64748b;font-size:12px}.notice{padding:11px;background:#fff7e6;border:1px solid #f2d8a3;border-radius:9px;color:#7c4a03;font-size:13px}.pill{font-size:11px;border-radius:20px;padding:4px 8px;background:#edf2f8}.blocked{background:#fff1f2;color:#9f1239}.ok{background:#e7f7ee;color:#166534}.providers{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}.provider{border:1px solid #e7ebf2;border-radius:8px;padding:9px;font-size:12px;display:flex;justify-content:space-between;gap:6px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:700px}th,td{text-align:left;padding:10px;border-bottom:1px solid #edf0f5;font-size:13px}th{color:#64748b;background:#fafbfc}a{color:#2458b7;text-decoration:none}.detail{font-size:13px;line-height:1.6;overflow-wrap:anywhere}.detail b{color:#475569}@media(max-width:900px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.providers{grid-template-columns:repeat(2,1fr)}}@media(max-width:520px){main{padding:10px}.stats{grid-template-columns:repeat(2,1fr)}}
+:root{font-family:Segoe UI,Arial,sans-serif;color:#172033;background:#f4f6fa}*{box-sizing:border-box}body{margin:0}header{background:#101b32;color:white;padding:20px 24px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}h1{font-size:22px;margin:0}header p{margin:5px 0;color:#cbd5e1;font-size:13px}main{max-width:1400px;margin:auto;padding:20px;display:grid;gap:16px}.panel{background:white;border:1px solid #e1e6ef;border-radius:12px;padding:16px}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.stat{border:1px solid #e6eaf1;border-radius:10px;padding:14px}.stat span{display:block;color:#64748b;font-size:12px}.stat strong{font-size:25px;display:block;margin-top:6px}.grid{display:grid;grid-template-columns:1.3fr .7fr;gap:16px}.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}h2{font-size:16px;margin:0 0 12px}input,select{padding:9px;border:1px solid #cbd5e1;border-radius:8px;font:inherit}button{border:0;border-radius:8px;padding:9px 13px;background:#2458b7;color:white;font-weight:600;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}.secondary{background:#e9eef7;color:#25334a}.muted{color:#64748b;font-size:12px}.notice{padding:11px;background:#fff7e6;border:1px solid #f2d8a3;border-radius:9px;color:#7c4a03;font-size:13px}.pill{font-size:11px;border-radius:20px;padding:4px 8px;background:#edf2f8}.blocked{background:#fff1f2;color:#9f1239}.ok{background:#e7f7ee;color:#166534}.providers{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}.provider{border:1px solid #e7ebf2;border-radius:8px;padding:9px;font-size:12px;display:flex;justify-content:space-between;gap:6px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:700px}th,td{text-align:left;padding:10px;border-bottom:1px solid #edf0f5;font-size:13px}th{color:#64748b;background:#fafbfc}a{color:#2458b7;text-decoration:none}.detail{font-size:13px;line-height:1.6;overflow-wrap:anywhere}.detail b{color:#475569}.control-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}.field{display:grid;gap:5px;color:#64748b;font-size:12px}.field input,.field select{width:100%;min-width:0}.preview{white-space:pre-wrap;overflow-wrap:anywhere;background:#101b32;color:#e2e8f0;border-radius:8px;padding:12px;max-height:280px;overflow:auto;font-size:12px}.prompt-preview{background:#f8fafc;border:1px solid #e1e6ef;border-radius:8px;padding:10px;font-size:13px;line-height:1.5}.field-note{font-size:11px;color:#64748b}.control-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}@media(max-width:900px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.providers{grid-template-columns:repeat(2,1fr)}.control-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.control-grid{grid-template-columns:1fr}}@media(max-width:520px){main{padding:10px}.stats{grid-template-columns:repeat(2,1fr)}}
 </style></head><body>
 <header><div><h1>AI Growth OS</h1><p>Business discovery · AI qualification · Shared CRM</p></div><div class="row"><span id="system" class="pill">Checking…</span><button class="secondary" id="refresh">Refresh</button></div></header>
 <main>
@@ -115,12 +115,49 @@ const dashboardHtml = String.raw`<!doctype html>
 <section class="panel"><h2>System readiness</h2><div id="gate" class="notice">Checking zero-cost gate…</div><p class="muted">API keys alone do not prove a free account. Unverified providers remain blocked.</p><div id="providers" class="providers"></div></section>
 <section class="grid"><div class="panel"><div class="row" style="justify-content:space-between"><h2>Shared CRM leads</h2><div class="row"><input id="search" placeholder="Search businesses"><button id="find">Search</button><button class="secondary" id="clear">Clear</button></div></div><div class="table-wrap"><table><thead><tr><th>Business</th><th>Category</th><th>Website</th><th>Contact candidates</th><th>Status</th></tr></thead><tbody id="rows"><tr><td colspan="5">Loading…</td></tr></tbody></table></div><div class="row" style="justify-content:space-between;margin-top:10px"><span id="page" class="muted"></span><div><button class="secondary" id="prev">Previous</button> <button class="secondary" id="next">Next</button></div></div></div>
 <aside class="panel"><h2>Lead details</h2><div id="detail" class="muted">Select a lead to inspect evidence and update CRM status.</div></aside></section>
-<section class="panel"><h2>Discovery controls</h2><div class="notice">V4 discovery remains paused until a search provider's Free plan and no-charge hard stop are confirmed. This dashboard will not bypass the backend gate.</div><div class="row" style="margin-top:10px"><input placeholder="City" disabled><input placeholder="Business categories" disabled><select disabled><option>Website development + SEO</option></select><button disabled>Start discovery — blocked</button></div></section><div id="message" class="muted"></div>
+<section class="panel">
+<div class="row" style="justify-content:space-between"><h2>Discovery control centre</h2><span id="capacity" class="pill blocked">Search locked</span></div>
+<div id="discoveryGate" class="notice">Checking zero-cost provider and model approvals…</div>
+<div class="control-grid">
+<label class="field">Country<select id="country"><option>India</option><option>United States</option><option>United Kingdom</option><option>Canada</option><option>Australia</option><option>United Arab Emirates</option><option>Singapore</option><option>Other</option></select></label>
+<label class="field">City<input id="city" list="citySuggestions" value="Bengaluru" placeholder="Enter city"></label>
+<label class="field">Search prompt<select id="promptTemplate"><option value="website_and_seo">Website development + SEO opportunities</option><option value="website_development">Website development opportunities</option><option value="seo_improvement">SEO improvement opportunities</option><option value="custom">Custom prompt</option></select></label>
+<label class="field">Business categories<input id="categories" list="categorySuggestions" value="dentists" placeholder="dentists, law firms, real estate agencies"><span class="field-note">Separate categories with commas; up to 10. Retail shops are excluded.</span></label>
+<label class="field">Opportunity type<select id="opportunity"><option value="website_and_seo">Website + SEO</option><option value="website_development">Website development</option><option value="seo_improvement">SEO improvement</option></select></label>
+<label class="field">Lead limit<select id="limit"><option value="1">1 lead (safe test)</option><option value="5" selected>5 leads</option><option value="8">8 leads</option><option value="10">10 leads</option><option value="20">20 leads</option><option value="50">50 leads</option><option value="100">100 leads</option></select></label>
+<label class="field" style="grid-column:1/-1">Custom prompt<input id="customPrompt" disabled placeholder="Describe the businesses you want to discover"></label>
+</div>
+<datalist id="citySuggestions"><option value="Bengaluru"><option value="Mumbai"><option value="Delhi"><option value="Hyderabad"><option value="Chennai"><option value="Pune"><option value="Kolkata"></datalist>
+<datalist id="categorySuggestions"><option value="dentists"><option value="dental clinics"><option value="law firms"><option value="real estate agencies"><option value="accounting firms"><option value="hotels"><option value="fitness centres"><option value="education institutes"><option value="manufacturers"><option value="logistics companies"></datalist>
+<div class="field"><span>Prompt preview</span><div id="promptPreview" class="prompt-preview">Select a location and business categories to preview your search.</div></div>
+<div class="control-actions"><button class="secondary" id="prepare">Prepare request</button><button id="run" disabled>Start discovery — safely locked</button></div>
+<pre id="requestPreview" class="preview" hidden></pre><pre id="runResult" class="preview" hidden></pre>
+<p class="muted">The request includes businesses with and without verified websites. A missing website field is never treated as proof that a business has no website. Starting a run is blocked until the backend confirms the exact zero-cost provider/model allowlists and sufficient live quota; the local n8n workflow must also be imported and active.</p>
+</section><div id="message" class="muted"></div>
 <footer class="muted">Place-data attribution when Geoapify records are displayed: <a href="https://www.geoapify.com/" target="_blank" rel="noopener noreferrer">© Geoapify</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></footer>
 </main>
 <script>
 (function(){
-var size=50,offset=0,leads=[],selected=null;function el(id){return document.getElementById(id)}
+var size=50,offset=0,leads=[],selected=null,gateReady=false,maxSafeLeads=0;
+function el(id){return document.getElementById(id)}
+function buildRequest(){
+ var country=el('country').value.trim(),city=el('city').value.trim();
+ var categories=el('categories').value.split(',').map(function(x){return x.trim()}).filter(Boolean).slice(0,10);
+ var template=el('promptTemplate').value,opportunity=el('opportunity').value;
+ var prompts={website_and_seo:'Find businesses that may benefit from website development and SEO improvements',website_development:'Find businesses that may need a new website or website redevelopment',seo_improvement:'Find businesses with a candidate website that may benefit from SEO improvements'};
+ var query=template==='custom'?el('customPrompt').value.trim():(prompts[template]||prompts.website_and_seo);
+ return {country:country,city:city,location:[city,country].filter(Boolean).join(', '),query:query,categories:categories,opportunityTypes:[opportunity],limit:Number(el('limit').value)};
+}
+function updateDiscoveryControls(){
+ var r=buildRequest(),valid=Boolean(r.country&&r.city&&r.query&&r.categories.length>0&&r.categories.length<=10);
+ var withinQuota=r.limit<=maxSafeLeads;
+ el('promptPreview').textContent=(r.query||'Enter a custom prompt')+'. Categories: '+(r.categories.join(', ')||'add at least one category')+'. Location: '+(r.location||'select a city and country')+'. Opportunity: '+r.opportunityTypes[0]+'. Retail shops excluded; businesses with and without verified websites included.';
+ el('customPrompt').disabled=el('promptTemplate').value!=='custom';
+ el('run').disabled=!(gateReady&&valid&&withinQuota);
+ el('run').textContent=!gateReady?'Start discovery — safely locked':(!valid?'Complete search details':(!withinQuota?'Reduce limit to '+maxSafeLeads+' or fewer':'Start discovery'));
+ el('capacity').textContent=gateReady?'Safe batch capacity: '+maxSafeLeads:'Search locked';
+ el('capacity').className='pill '+(gateReady?'ok':'blocked');
+}
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function url(v){try{var u=new URL(String(v));return u.protocol==='http:'||u.protocol==='https:'?u.href:''}catch(e){return ''}}
 function status(l){return String((l.metadata&&l.metadata.crmStatus)||(l.metadata&&l.metadata.lifecycleStage)||'new')}
@@ -131,12 +168,24 @@ async function load(){
   var values=await Promise.all([json('/dashboard/stats'),json('/providers/quotas')]);
   var s=values[0],p=values[1],g=p.zeroCostGate||{};
   el('total').textContent=s.total||0;el('qualified').textContent=s.qualified||0;el('review').textContent=s.needsReview||0;el('websites').textContent=s.withWebsite||0;
-  var ready=g.verified===true&&g.modelsVerified===true&&(g.eligibleProviders||[]).length>0&&(g.eligibleModels||[]).length>0;
-  el('system').textContent=ready?'Ready for gated tests':'Discovery safely paused';el('system').className='pill '+(ready?'ok':'blocked');
-  var mq=(p.modelQuotas||[])[0];var quotaText=mq?' Free AI quota remaining: '+mq.remaining+'/'+mq.dailyLimit+' today; '+mq.remainingThisMinute+'/'+mq.rateLimitPerMinute+' this minute.':'';el('gate').textContent=(ready?'Backend reports verified provider and model allowlists. Start with a small supervised test.':'Zero-cost provider gate is closed. '+(g.reason||'No search provider has been approved yet.'))+quotaText;
+  var required=['qwen/qwen3.8-27b:free','google/gemma-4-31b-it:free'];
+  var providersPolicy=g.verified===true&&Array.isArray(g.eligibleProviders)&&g.eligibleProviders.length>0;
+  var providerReady=providersPolicy&&(p.providerAvailability||[]).some(function(x){return g.eligibleProviders.some(function(name){return String(name).toLowerCase()===String(x.name).toLowerCase()})&&x.locallyAvailable===true&&x.enabledByZeroCostAllowlist===true});
+  var modelsReady=g.modelsVerified===true&&Array.isArray(g.eligibleModels)&&g.eligibleModels.length===required.length&&required.every(function(id,index){return g.eligibleModels[index]===id});
+  var quotas=p.modelQuotas||[],quotaRows=required.map(function(id){return quotas.find(function(q){return q.modelId===id})}).filter(Boolean);
+  var quotaValid=quotaRows.length===required.length&&quotaRows.every(function(q){return Number.isFinite(Number(q.remaining))&&Number.isFinite(Number(q.remainingThisMinute))});
+  maxSafeLeads=quotaValid?Math.max(0,Math.min(8,Math.floor(Math.min.apply(null,quotaRows.map(function(q){return Number(q.remaining)}))/2),Math.floor(Math.min.apply(null,quotaRows.map(function(q){return Number(q.remainingThisMinute)}))/2))):0;
+  gateReady=providerReady&&modelsReady&&quotaValid&&maxSafeLeads>0;
+  el('system').textContent=gateReady?'Ready for gated tests':'Discovery safely paused';el('system').className='pill '+(gateReady?'ok':'blocked');
+  var gateText=gateReady?'Backend confirms the exact V4 provider/model allowlists and live quota capacity.':'Zero-cost gate is closed. '+(g.reason||'No provider/model pair has been approved and verified yet.');
+  if(!providerReady&&providersPolicy) gateText='An allowlisted provider is not currently locally available. No search request can start.';
+  if(providerReady&&modelsReady&&quotaValid&&maxSafeLeads===0) gateText='No safe model quota capacity remains. Discovery stays blocked.';
+  el('gate').textContent=gateText;
+  el('discoveryGate').textContent=gateText+' '+(gateReady?'Maximum safe batch now: '+maxSafeLeads+'.':'No paid fallback is permitted.');
   el('providers').innerHTML=(p.providerAvailability||[]).map(function(x){var allowed=x.enabledByZeroCostAllowlist&&x.locallyAvailable;return '<div class="provider"><span>'+esc(x.name)+'</span><span class="pill '+(allowed?'ok':'blocked')+'">'+(allowed?'Allowlisted':'Blocked')+'</span></div>'}).join('')||'<span class="muted">No providers registered.</span>';
+  updateDiscoveryControls();
   await loadLeads();
- }catch(e){el('system').textContent='Backend unavailable';el('system').className='pill blocked';message('Dashboard could not load: '+e.message)}
+ }catch(e){el('system').textContent='Backend unavailable';el('system').className='pill blocked';gateReady=false;updateDiscoveryControls();message('Dashboard could not load: '+e.message)}
 }
 async function loadLeads(){var q=el('search').value.trim(),path='/leads?limit='+size+'&offset='+offset+(q?'&search='+encodeURIComponent(q):'');leads=await json(path);render();el('page').textContent='Showing '+(leads.length?offset+1:0)+'–'+(offset+leads.length);el('prev').disabled=offset===0;el('next').disabled=leads.length<size}
 function render(){if(!leads.length){el('rows').innerHTML='<tr><td colspan="5" class="muted">No leads found.</td></tr>';return}
@@ -144,7 +193,28 @@ el('rows').innerHTML=leads.map(function(l,i){var w=url(l.website),contact=[l.ema
 Array.from(el('rows').querySelectorAll('a[data-i]')).forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();show(leads[Number(a.dataset.i)])})})}
 function show(l){selected=l;var m=l.metadata||{},w=url(l.website),e=m.sourceEvidence||m.sourceUrl||'No source URL recorded';el('detail').innerHTML='<div><b>Business</b><br>'+esc(l.name)+'</div><div><b>Address</b><br>'+esc(l.address||'Not recorded')+'</div><div><b>Website candidate</b><br>'+(w?'<a target="_blank" rel="noopener noreferrer" href="'+esc(w)+'">'+esc(w)+'</a>':'Not found in current source; absence is not confirmed')+'</div><div><b>Email candidate</b><br>'+esc(l.email||'Not found')+'</div><div><b>Phone candidate</b><br>'+esc(l.phone||'Not found')+'</div><div><b>Source</b><br>'+esc(l.source||'Unknown')+'</div><div><b>Evidence</b><br>'+(url(e)?'<a target="_blank" rel="noopener noreferrer" href="'+esc(url(e))+'">Open source</a>':esc(e))+'</div><div><b>Consent</b><br>'+esc(m.consentStatus||'not recorded')+'</div><div><b>Outreach eligibility</b><br>'+esc(m.outreachEligibility||'blocked')+'</div><div style="margin-top:10px"><b>CRM status</b><br><select id="crmStatus"><option value="new">New</option><option value="qualified">Qualified</option><option value="needs_review">Needs review</option></select> <button id="save">Save</button></div><p class="muted">CRM status does not verify contact ownership or consent and does not enable outreach.</p>';el('crmStatus').value=status(l);el('save').addEventListener('click',save)}
 async function save(){if(!selected)return;var next=el('crmStatus').value;try{var r=await fetch('/leads/'+encodeURIComponent(selected.id),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({metadata:{crmStatus:next}})});if(!r.ok)throw new Error('HTTP '+r.status);selected.metadata=Object.assign({},selected.metadata,{crmStatus:next});message('CRM status saved. Outreach remains blocked.');await load()}catch(e){message('Could not save CRM status: '+e.message)}}
-el('refresh').onclick=load;el('find').onclick=function(){offset=0;loadLeads().catch(function(e){message(e.message)})};el('clear').onclick=function(){el('search').value='';offset=0;loadLeads().catch(function(e){message(e.message)})};el('prev').onclick=function(){offset=Math.max(0,offset-size);loadLeads().catch(function(e){message(e.message)})};el('next').onclick=function(){offset+=size;loadLeads().catch(function(e){message(e.message)})};el('search').onkeydown=function(e){if(e.key==='Enter'){offset=0;loadLeads().catch(function(x){message(x.message)})}};load();
+el('refresh').onclick=load;
+el('find').onclick=function(){offset=0;loadLeads().catch(function(e){message(e.message)})};
+el('clear').onclick=function(){el('search').value='';offset=0;loadLeads().catch(function(e){message(e.message)})};
+el('prev').onclick=function(){offset=Math.max(0,offset-size);loadLeads().catch(function(e){message(e.message)})};
+el('next').onclick=function(){offset+=size;loadLeads().catch(function(e){message(e.message)})};
+['country','city','categories','promptTemplate','opportunity','limit','customPrompt'].forEach(function(id){el(id).addEventListener('input',updateDiscoveryControls);el(id).addEventListener('change',updateDiscoveryControls)});
+el('prepare').onclick=function(){var payload=buildRequest();el('requestPreview').hidden=false;el('requestPreview').textContent=JSON.stringify(payload,null,2);updateDiscoveryControls();message('Request prepared locally. No provider search has been started.')};
+el('run').onclick=async function(){
+ var payload=buildRequest();
+ if(!gateReady||payload.limit>maxSafeLeads){message('Discovery remains blocked by the zero-cost or quota gate.');return}
+ el('run').disabled=true;el('runResult').hidden=false;el('runResult').textContent='Starting the local V4 n8n workflow…';
+ try{
+  var response=await fetch('/discovery/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  var result=await response.json();
+  if(!response.ok) throw new Error(result.error||('HTTP '+response.status));
+  el('runResult').textContent=JSON.stringify(result.report??result,null,2);
+  message('The local n8n workflow returned a report. Check its execution in n8n for node-level evidence.');
+  await load();
+ }catch(e){el('runResult').textContent='Run not confirmed: '+e.message;message('Discovery did not complete successfully. '+e.message)}
+ finally{updateDiscoveryControls()}
+};
+load();
 })();
 </script></body></html>`;
 
