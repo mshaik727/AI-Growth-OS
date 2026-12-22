@@ -41,8 +41,8 @@ function runTests(): void {
     assert(Array.isArray(renamed.metadata.discoverySources) && renamed.metadata.discoverySources.length === 2,
       'both discovery observations must be retained');
     const firstEvidence = db.getLeadFieldEvidence(first.id);
-    assert(firstEvidence.length === 1 && (firstEvidence[0] as any).fieldName === 'address', 'only the supplied address candidate should receive evidence');
-    assert((firstEvidence[0] as any).verificationStatus === 'discovered', 'an address from a provider record must remain unverified');
+    assert(firstEvidence.length === 2 && firstEvidence.every((item: any) => item.fieldName === 'address'), 'both provider observations should create address evidence only');
+    assert(firstEvidence.every((item: any) => item.verificationStatus === 'discovered'), 'addresses from provider records must remain unverified');
 
     const evidenceLead = db.addLead({
       name: 'Evidence Dental',
