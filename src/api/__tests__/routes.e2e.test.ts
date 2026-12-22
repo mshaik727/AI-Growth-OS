@@ -405,6 +405,12 @@ async function runTests(): Promise<TestResult> {
       payload: {}
     });
     if (emptyPatch.statusCode !== 400) throw new Error(`empty patch should return 400, got ${emptyPatch.statusCode}`);
+
+    const sourceMutation = await app.inject({
+      method: 'PUT', url: `/leads/${created.id}`,
+      payload: { source: 'manual' }
+    });
+    if (sourceMutation.statusCode !== 400) throw new Error(`source mutation should return 400, got ${sourceMutation.statusCode}`);
   });
 
   await test('PUT /leads/:id updates category and refreshes full-text search', async () => {
