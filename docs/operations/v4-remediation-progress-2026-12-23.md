@@ -422,3 +422,16 @@ Implemented on `feature/ai-growth-os-v4-workflow`:
 - Added a route regression case for a partial-verification report to ensure the API and run history do not misrepresent it as fully completed.
 
 **Verification boundary:** source and regression test are committed but not executed. This check validates the final report status only; it does not replace n8n execution evidence or independent CRM read-after-write validation.
+
+
+## CRM field-level evidence foundation (2026-12-23)
+
+- Added migration-safe `lead_field_evidence` table with one row per discovered website, email, phone, address, coordinate and social-profile value.
+- Each row records provider, optional source URL, observation time, evidence scope (`field_level`, `record_level`, or `unattributed`) and verification status.
+- New observations are always stored as `discovered`; provider metadata cannot self-assert `verified`.
+- Field-specific source URLs take precedence. A generic provider record URL is explicitly labelled `record_level`, not field-level proof.
+- Repeat CRM discoveries append distinct source observations while identical evidence rows are de-duplicated.
+- Added read-only `GET /leads/:id/evidence` endpoint with bounded result limit and explicit warning that discovery evidence is not independent verification or permission to contact.
+- Added database and API regression tests for candidate evidence, source scope, repeated discoveries, and the no-automatic-verification rule.
+- Outreach remains blocked; no consent/ownership/deliverability workflow was added or approved.
+- **Verification boundary:** code and test changes committed; automated tests, TypeScript build, SQLite runtime, dashboard/browser rendering and Windows validation have not been run in this environment.
