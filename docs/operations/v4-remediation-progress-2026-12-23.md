@@ -523,3 +523,12 @@ Implemented on `feature/ai-growth-os-v4-workflow`:
 - The OpenRouter comprehensive suite then exposed two test callbacks referencing an undefined `db` variable while the isolated database handle is named `testDb`.
 - Corrected both quota assertions to read the isolated test database. Production model/provider gates are unchanged; this is a test-fixture scope correction.
 - Next CI run must confirm the OpenRouter suite and continue through the remaining tests, typecheck and build.
+
+
+### CI-discovered route fixture and browser-test environment corrections (2026-12-23)
+- The route suite exposed tests that accidentally used the explicitly permissive test-only policy app when they intended to assert default-deny behavior. Those requests now use the separate production-style fail-closed app, preventing unintended mock AI calls.
+- Seeded deterministic model quota rows only in the isolated route-test database so the quota display test matches its injected test policy; production model rows remain disabled.
+- Updated the OSM test to assert the current public Nominatim block reason.
+- Removed a dependency on an untracked `test-crawl.html` file by making the Playwright crawler test use an inline deterministic HTML fixture.
+- CI now runs on Ubuntu 24.04 and installs Chromium plus OS dependencies before running browser-backed crawler/DNS tests. The README now documents `npx playwright install chromium` for local Windows setup.
+- The latest CI run still needs to confirm these corrections; the previous run had 58 route tests pass and 8 fail, including these fixture/environment issues. No typecheck/build result was reached in that run.
