@@ -264,3 +264,9 @@ These are static checks only. No n8n import, runtime execution, backend integrat
 - V4 workflow remains 26 nodes, inactive; latest static node-code compilation and connection checks will be re-run after all edits.
 - No TypeScript build, typecheck, automated test suite, n8n import, runtime execution, or live provider/model request has been performed in this session.
 - No provider/model has been approved. No branch has been merged. V2 and V3 remain untouched.
+
+
+### Historical documentation safeguards
+- Added explicit historical/superseded warnings to the December 15 documentation status, documentation validation report, and final verification report so their old test totals and readiness labels cannot be mistaken for current V4 release evidence.
+- Added current-status warnings to OpenRouter integration, AI orchestration, system architecture, and testing documents. Historical fixed quota figures and earlier test PASS labels are not current account entitlements or fresh V4 test results.
+- Refreshed the documentation index and added a root README with beginner-friendly local setup and safety steps.
