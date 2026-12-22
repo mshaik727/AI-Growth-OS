@@ -454,3 +454,9 @@ Implemented on `feature/ai-growth-os-v4-workflow`:
 - Even after a verification or consent event is recorded, `outreachEnabled` remains false and `automationEligible` remains false. No communication is sent.
 - Regression tests cover exact contact-value matching, required evidence references, secret redaction, opt-out retention, append-only protection, and invalidation after contact changes.
 - **Verification boundary:** changes and tests are committed; automated tests, TypeScript build, SQLite runtime and Windows validation have not been executed.
+
+
+### Follow-up policy correctness review
+- Tightened the verification lookup to fetch the latest check for the exact current contact value, without a bounded scan that could miss older history.
+- Corrected suppression scope: an opt-out, complaint or do-not-contact event suppresses the selected channel regardless of the descriptive purpose text recorded with that event. Consent grants/withdrawals remain purpose-specific (or explicit wildcard `*`).
+- Updated the regression fixture so the opt-out's description intentionally differs from the campaign purpose; the campaign must still be suppressed.
