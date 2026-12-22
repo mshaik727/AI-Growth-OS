@@ -80,17 +80,16 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
 
   app.get('/leads', async (request, reply) => {
     const { category, search, limit = 50, offset = 0 } = request.query as any;
+    const safeLimit = Math.min(500, Math.max(1, parseInt(String(limit), 10) || 50));
+    const safeOffset = Math.max(0, parseInt(String(offset), 10) || 0);
 
-    if (search) {
-      const results = db.searchLeads(search, parseInt(limit), parseInt(offset));
-      return results;
-    }
+    if (search) return db.searchLeads(String(search), safeLimit, safeOffset);
+    if (category) return db.getLeadsByCategory(String(category), safeLimit);
+    return db.getAllLeads(safeLimit, safeOffset);
+  });
 
-    if (category) {
-      return db.getLeadsByCategory(category, parseInt(limit));
-    }
-
-    return db.getLeadsByCategory('general', parseInt(limit));
+  app.get('/dashboard/stats', async (request, reply) => {
+    return db.getLeadStats();
   });
 
   app.get('/leads/:id', async (request, reply) => {
