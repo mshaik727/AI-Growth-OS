@@ -464,3 +464,7 @@ Implemented on `feature/ai-growth-os-v4-workflow`:
 
 - A verification record with a future check timestamp cannot authorize an evaluation that occurs before that timestamp. The CRM readout also marks future-dated checks as not currently applicable.
 - Added regression coverage for future-dated verification and append-only protection of the outreach policy audit.
+
+
+- The CRM lead-detail panel now displays the immutable outreach policy evaluation history and the exact reasons each attempted eligibility evaluation remained blocked.
+- Added regression coverage confirming a consent withdrawal recorded after a matching grant blocks that channel/purpose.
