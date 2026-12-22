@@ -165,7 +165,20 @@ function url(v){try{var u=new URL(String(v));return u.protocol==='http:'||u.prot
 function status(l){return String((l.metadata&&l.metadata.crmStatus)||(l.metadata&&l.metadata.lifecycleStage)||'new')}
 function message(v){el('message').textContent=v||''}
 async function json(path){var r=await fetch(path);if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}
-async function load(){
+async function loadHistory(){
+  var host=el('runHistory');
+  try{
+   var data=await json('/discovery/runs?limit=10');
+   if(!data.runs||!data.runs.length){host.textContent='No discovery runs have been recorded yet.';return}
+   host.innerHTML=data.runs.map(function(run){
+    var report=run.report||{},discovery=report.discovery||{},counts=report.leadCounts||{},summary=discovery.providerExecutionSummary||{};
+    var providers=Number(summary.total||0)+' providers · '+Number(summary.succeeded||0)+' succeeded · '+Number(summary.noResults||0)+' no results · '+Number(summary.failed||0)+' failed · '+Number(summary.unavailable||0)+' unavailable · '+Number(summary.blocked||0)+' blocked';
+    var saved=Number(counts.savedAndReadBackVerified??discovery.accepted??0);
+    return '<div style="border:1px solid #e6eaf1;border-radius:8px;padding:9px;margin-top:7px"><div><b>'+esc(run.status)+'</b> · '+esc(run.createdAt||'')+'</div><div class="muted">Run '+esc(run.id)+'</div><div>'+esc(run.request?.city||'')+', '+esc(run.request?.country||'')+' · CRM saved/read-back verified: '+saved+'</div><div class="muted">'+esc(providers)+'</div>'+(run.error?'<div class="muted">Reason: '+esc(run.error)+'</div>':'')+'</div>';
+   }).join('');
+  }catch(error){host.textContent='Run history unavailable: '+error.message}
+ }
+ async function load(){
  try{
   var values=await Promise.all([json('/dashboard/stats'),json('/providers/quotas')]);
   var s=values[0],p=values[1],g=p.zeroCostGate||{};
@@ -190,6 +203,7 @@ async function load(){
   el('providers').innerHTML=(p.providerAvailability||[]).map(function(x){var allowed=x.enabledByZeroCostAllowlist&&x.locallyAvailable;return '<div class="provider"><span>'+esc(x.name)+'</span><span class="pill '+(allowed?'ok':'blocked')+'">'+(allowed?'Allowlisted':'Blocked')+'</span></div>'}).join('')||'<span class="muted">No providers registered.</span>';
   updateDiscoveryControls();
   await loadLeads();
+   await loadHistory();
  }catch(e){el('system').textContent='Backend unavailable';el('system').className='pill blocked';gateReady=false;updateDiscoveryControls();message('Dashboard could not load: '+e.message)}
 }
 async function loadLeads(){var q=el('search').value.trim(),path='/leads?limit='+size+'&offset='+offset+(q?'&search='+encodeURIComponent(q):'');leads=await json(path);render();el('page').textContent='Showing '+(leads.length?offset+1:0)+'–'+(offset+leads.length);el('prev').disabled=offset===0;el('next').disabled=leads.length<size}
@@ -611,6 +625,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
             : 'The local n8n discovery request failed. No success is being reported.',
           type: 'n8n_webhook_unavailable',
           n8nStatus: n8nResponse.status,
+          runId,
         });
       }
       const report = await n8nResponse.json();
