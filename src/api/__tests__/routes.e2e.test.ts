@@ -246,6 +246,30 @@ async function runTests(): Promise<TestResult> {
     if (body.id === undefined) throw new Error('id should be defined');
   });
 
+  await test('GET /leads?workflowRunId returns only leads persisted by that workflow run', async () => {
+    const workflowRunId = 'workflow-run-route-test';
+    const create = await app.inject({
+      method: 'POST',
+      url: '/leads',
+      payload: {
+        name: 'Workflow Run Fixture Lead',
+        category: 'business',
+        source: 'manual',
+        metadata: { workflowRunId }
+      }
+    });
+    if (create.statusCode !== 200) throw new Error(`lead create failed: ${create.body}`);
+    const response = await app.inject({
+      method: 'GET',
+      url: `/leads?workflowRunId=${encodeURIComponent(workflowRunId)}`
+    });
+    if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}`);
+    const rows = JSON.parse(response.body);
+    if (!Array.isArray(rows) || rows.length !== 1 || rows[0].name !== 'Workflow Run Fixture Lead') {
+      throw new Error('workflow-run lookup did not return the persisted fixture lead');
+    }
+  });
+
   await test('GET /leads returns leads array', async () => {
     const response = await app.inject({
       method: 'GET',
