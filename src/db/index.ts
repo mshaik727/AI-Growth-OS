@@ -106,6 +106,27 @@ export class LeadDatabase {
       CREATE INDEX IF NOT EXISTS idx_quota_reservations_timestamp ON quota_reservations(timestamp);
       CREATE INDEX IF NOT EXISTS idx_quota_reservations_model ON quota_reservations(model_name);
     `);
+
+    // Migrate pre-existing CRM records too: historical metadata may contain
+    // caller-supplied outreach flags from before the persistence guard existed.
+    const legacyLeads = this.db.prepare('SELECT id, metadata FROM leads').all();
+    const updateLeadMetadata = this.db.prepare('UPDATE leads SET metadata = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?');
+    const migrateOutreachDefaults = this.db.transaction(() => {
+      for (const row of legacyLeads) {
+        let metadata: Record<string, unknown> = {};
+        try {
+          const parsed = row.metadata ? JSON.parse(row.metadata) : {};
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) metadata = parsed;
+        } catch {
+          metadata = { legacyMetadataParseError: true };
+        }
+        metadata.automationEligible = false;
+        metadata.outreachEligibility = 'blocked';
+        metadata.outreachEligibilityReason = 'Contact ownership, deliverability and permission have not been verified by an approved workflow.';
+        updateLeadMetadata.run(JSON.stringify(metadata), row.id);
+      }
+    });
+    migrateOutreachDefaults();
   }
 
   addLead(input: LeadInput): Lead {
