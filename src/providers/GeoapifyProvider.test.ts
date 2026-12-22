@@ -42,6 +42,9 @@ async function runTests(): Promise<void> {
 
     assert(calls.length === 2, 'one geocoding request and one Places request should be made');
     assert(calls[0].url.includes('/v1/geocode/search'), 'city should be resolved with Geoapify geocoding');
+    const geocodeHeaders = new Headers(calls[0].init?.headers);
+    assert(geocodeHeaders.get('x-api-key') === 'fixture-api-key', 'geocoding API key should use the documented header');
+    assert(!calls[0].url.includes('fixture-api-key'), 'geocoding API key must not appear in the URL');
     assert(calls[1].url.endsWith('/v2/places'), 'Places request should use the documented Places endpoint');
     assert(calls[1].init?.method === 'POST', 'Places request should use POST');
     const headers = new Headers(calls[1].init?.headers);
