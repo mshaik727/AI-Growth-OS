@@ -335,7 +335,7 @@ export class OpenRouterService {
     // Zero limits mean disabled; never substitute a guessed free-tier allowance.
     const isApprovedFree = modelInfo.is_free === 1;
     const dailyLimit = isApprovedFree ? Math.max(0, modelInfo.daily_limit) : 0;
-    const usedToday = isApprovedFree ? this.db.countReservationsTodayUTC(modelId) : 0;
+    const usedToday = isApprovedFree ? this.db.countReservationsTodayUTC() : 0;
     const remaining = Math.max(0, dailyLimit - usedToday);
     const resetsAt = new Date();
     resetsAt.setUTCHours(23, 59, 59, 999);
