@@ -794,7 +794,7 @@
   "active": false,
   "tags": [],
   "meta": {
-    "version": "4.0.4",
-    "description": "Node numbers follow the actual connected execution paths. The main successful path is numbered first; conditional safe-stop branches follow. Every node includes a plain-English note."
+    "version": "4.0.5",
+    "description": "V4.0.5: fail-closed zero-cost provider/model gates, live OpenRouter price verification, shared quota preflight, two model calls per lead, evidence-backed proposal drafts, exact CRM metadata read-back, non-retail filtering, and safe-stop branches. Node numbers follow actual connected execution paths; every node includes a plain-English note."
   }
 }
