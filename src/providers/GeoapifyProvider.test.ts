@@ -54,7 +54,14 @@ async function runTests(): Promise<void> {
   }) as typeof fetch;
 
   try {
+    const blockedProvider = new GeoapifyProvider('fixture-api-key');
+    assert(!blockedProvider.isAvailable(), 'Geoapify must remain unavailable even with a key until a verified quota is explicitly configured');
+
+    // Test-only fixture: configure a local adapter throttle to exercise request
+    // construction. This does not alter production policy or approve the provider.
     const provider = new GeoapifyProvider('fixture-api-key');
+    (provider as any).quota.dailyLimit = 100;
+    (provider as any).quota.remaining = 100;
     const results = await provider.search('dentists', {
       location: 'Bengaluru, India',
       category: 'dental clinics',
