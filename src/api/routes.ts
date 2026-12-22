@@ -616,35 +616,48 @@ async function processResearchTask(
       }
     }
 
-    // Step 3: Add leads to database
+    // Step 3: Persist only candidates that pass the shared CRM model validation.
+    // A single malformed provider record must not fail an otherwise useful task.
+    const persistedResults: DiscoveryResult[] = [];
+    let rejectedLeadCount = 0;
     for (const result of searchResult) {
-      const { source, legacySource } = normalizeLeadSource(
-        result.source ?? 'manual'
-      );
+      try {
+        const { source, legacySource } = normalizeLeadSource(
+          result.source ?? 'manual'
+        );
 
-      const leadInput: LeadInput = {
-        name: result.name,
-        email: result.email ?? undefined,
-        phone: result.phone ?? undefined,
-        website: result.website ?? undefined,
-        address: result.address ?? undefined,
-        latitude: result.latitude ?? undefined,
-        longitude: result.longitude ?? undefined,
-        category: result.category ?? task.category ?? 'business',
-        description: result.description ?? undefined,
-        source,
-        metadata: {
-          ...result.metadata,
-          ...(legacySource ? { _legacySource: legacySource } : {}),
-        } as Record<string, unknown>,
-      };
+        const leadInput: LeadInput = {
+          name: result.name,
+          email: result.email ?? undefined,
+          phone: result.phone ?? undefined,
+          website: result.website ?? undefined,
+          address: result.address ?? undefined,
+          latitude: result.latitude ?? undefined,
+          longitude: result.longitude ?? undefined,
+          category: result.category ?? task.category ?? 'business',
+          description: result.description ?? undefined,
+          source,
+          metadata: {
+            ...result.metadata,
+            ...(legacySource ? { _legacySource: legacySource } : {}),
+          } as Record<string, unknown>,
+        };
 
-      db.addLead(leadInput);
+        db.addLead(leadInput);
+        persistedResults.push(result);
+      } catch (error) {
+        rejectedLeadCount++;
+        const reason = error instanceof Error ? error.message : 'validation failed';
+        console.warn(`Research task ${id}: skipped invalid candidate from ${result.source}: ${reason}`);
+      }
     }
 
     // Step 4: Update task with completion status and results
     const finalResults = {
-      leads: searchResult,
+      leads: persistedResults,
+      discoveredCandidateCount: searchResult.length,
+      persistedLeadCount: persistedResults.length,
+      rejectedLeadCount,
       analysis: researchResult?.analysis ?? null,
       verification: researchResult?.verification ?? null,
       sources: researchResult?.sources ?? Array.from(new Set(searchResult.map((lead) => lead.source).filter(Boolean))),
