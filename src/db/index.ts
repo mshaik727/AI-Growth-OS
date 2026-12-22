@@ -59,14 +59,17 @@ export class LeadDatabase {
         PRIMARY KEY (provider, endpoint, date)
       );
 
+      -- Legacy quota table is not authoritative. Keep it disabled so no
+      -- provider can be treated as approved from stale hard-coded limits.
       INSERT OR IGNORE INTO provider_quotas (provider, daily_limit) VALUES
-        ('google_places', 15000),
-        ('geoapify', 5000),
+        ('google_places', 0),
+        ('geoapify', 0),
         ('openstreetmap', 0),
-        ('bright_data_serp', 1000),
-        ('langsearch', 10000),
-        ('bright_data_scraper', 2000),
-        ('locationiq', 5000);
+        ('bright_data_serp', 0),
+        ('langsearch', 0),
+        ('bright_data_scraper', 0),
+        ('locationiq', 0);
+      UPDATE provider_quotas SET daily_limit = 0;
 
       CREATE TABLE IF NOT EXISTS quota_reservations (
         id TEXT PRIMARY KEY,
@@ -85,9 +88,8 @@ export class LeadDatabase {
         created_at TEXT DEFAULT CURRENT_TIMESTAMP
       );
 
-      -- Model IDs and quotas are not approved merely because a name contains ":free".
-      -- Keep legacy V4 model records disabled until a separate verification registry
-      -- proves the exact model's current zero-cost terms and enforceable hard stop.
+      -- Only the two exact OpenRouter :free model variants verified in the V4 audit
+      -- are enabled. Never infer free status from an arbitrary model ID suffix.
       INSERT OR IGNORE INTO openrouter_models (model_id, provider, display_name, is_free, daily_limit, rate_limit_per_minute) VALUES
         ('qwen/qwen3.8-27b:free', 'Qwen', 'Qwen3.8-27B (OpenRouter Free)', 1, 50, 20),
         ('google/gemma-4-31b-it:free', 'Google', 'Gemma 4 31B IT (OpenRouter Free)', 1, 50, 20);
