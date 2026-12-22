@@ -22,6 +22,15 @@ export interface RouteDependencies {
   openRouterService?: OpenRouterService;
   crawler?: CrawlerService;
   extractor?: ContentExtractor;
+  // Explicit dependency injection for deterministic tests only. Production startup
+  // does not supply this and therefore remains default-deny.
+  zeroCostPolicy?: {
+    verified: boolean;
+    eligibleProviders: string[];
+    modelsVerified: boolean;
+    eligibleModels: string[];
+    reason?: string;
+  };
 }
 
 export function registerRoutes(app: FastifyInstance, config: any = {}, dependencies: RouteDependencies = {}) {
@@ -209,7 +218,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
   // Zero-cost is a hard policy, not a provider preference. No provider or model is
   // approved until its free terms, card requirement, billing exposure, quota, reset,
   // and hard-stop behavior have been verified and explicitly allowlisted.
-  const zeroCostPolicy = {
+  const zeroCostPolicy = dependencies.zeroCostPolicy ?? {
     verified: false,
     eligibleProviders: [] as string[],
     modelsVerified: false,
