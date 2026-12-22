@@ -224,6 +224,9 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
 
   app.get('/leads/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
+    if (typeof id !== 'string' || !id.trim() || id.length > 100) {
+      return reply.status(400).send({ error: 'Lead ID is invalid' });
+    }
     const lead = db.getLeadById(id);
 
     if (!lead) {
@@ -307,6 +310,9 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
 
   app.delete('/leads/:id', async (request, reply) => {
     const { id } = request.params as { id: string };
+    if (typeof id !== 'string' || !id.trim() || id.length > 100) {
+      return reply.status(400).send({ error: 'Lead ID is invalid' });
+    }
     const success = db.deleteLead(id);
 
     if (!success) {
@@ -333,18 +339,38 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
   });
 
   app.post('/research/tasks', async (request, reply) => {
+    if (!isPlainObject(request.body)) {
+      return reply.status(400).send({ error: 'Request body must be a JSON object' });
+    }
+    const data = request.body as Record<string, unknown>;
+    if (typeof data.query !== 'string' || !data.query.trim() || data.query.length > 200) {
+      return reply.status(400).send({ error: 'query must be a non-empty string of at most 200 characters' });
+    }
+    if (typeof data.location !== 'string' || !data.location.trim() || data.location.length > 200) {
+      return reply.status(400).send({ error: 'location must be a non-empty string of at most 200 characters' });
+    }
+    if (data.category !== undefined && (typeof data.category !== 'string' || !data.category.trim() || data.category.length > 120)) {
+      return reply.status(400).send({ error: 'category must be a non-empty string of at most 120 characters' });
+    }
+    const maxLeads = data.maxLeads === undefined ? 50 : data.maxLeads;
+    if (typeof maxLeads !== 'number' || !Number.isInteger(maxLeads) || maxLeads < 1 || maxLeads > 100) {
+      return reply.status(400).send({ error: 'maxLeads must be a whole number between 1 and 100' });
+    }
+    const unsupportedTaskField = Object.keys(data).find(key => !['query', 'location', 'category', 'maxLeads'].includes(key));
+    if (unsupportedTaskField) {
+      return reply.status(400).send({ error: `Unsupported research task field: ${unsupportedTaskField}` });
+    }
     if (zeroCostPolicy.verified !== true || zeroCostPolicy.eligibleProviders.length === 0 || zeroCostPolicy.modelsVerified !== true || zeroCostPolicy.eligibleModels.length !== RESEARCH_REQUIRED_MODELS.length || !RESEARCH_REQUIRED_MODELS.every((modelId, index) => zeroCostPolicy.eligibleModels[index] === modelId)) {
       return reply.status(503).send({ error: 'Blocked by zero-cost policy: discovery providers and AI models are not verified and allowlisted.', type: 'zero_cost_gate_blocked' });
     }
-    const data = request.body as any;
     const id = randomUUID();
 
     const success = db.createResearchTask({
       id,
       query: data.query,
       location: data.location,
-      category: data.category,
-      maxLeads: data.maxLeads || 50
+      category: data.category as string | undefined,
+      maxLeads
     });
 
     if (!success) {
@@ -401,19 +427,28 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
   });
 
   app.get('/providers/search', async (request, reply) => {
-    const { query, location, category, limit = 20 } = request.query as any;
-
-    if (!query) {
-      return reply.status(400).send({ error: 'Query parameter required' });
+    const query = request.query as Record<string, unknown>;
+    if (typeof query.query !== 'string' || !query.query.trim() || query.query.length > 200) {
+      return reply.status(400).send({ error: 'query must be a non-empty string of at most 200 characters' });
+    }
+    if (query.location !== undefined && (typeof query.location !== 'string' || !query.location.trim() || query.location.length > 200)) {
+      return reply.status(400).send({ error: 'location must be a non-empty string of at most 200 characters' });
+    }
+    if (query.category !== undefined && (typeof query.category !== 'string' || !query.category.trim() || query.category.length > 120)) {
+      return reply.status(400).send({ error: 'category must be a non-empty string of at most 120 characters' });
+    }
+    const limit = parseBoundedInteger(query.limit, 20, 1, 50);
+    if (limit === undefined) {
+      return reply.status(400).send({ error: 'limit must be a whole number between 1 and 50' });
     }
     if (zeroCostPolicy.verified !== true || zeroCostPolicy.eligibleProviders.length === 0) {
       return reply.status(503).send({ error: 'Blocked by zero-cost policy: no discovery provider is currently verified and allowlisted.', type: 'zero_cost_gate_blocked' });
     }
 
-    const outcome = await registry.searchAllDetailed(query, {
-      location,
-      category,
-      limit: parseInt(limit)
+    const outcome = await registry.searchAllDetailed(query.query, {
+      location: query.location as string | undefined,
+      category: query.category as string | undefined,
+      limit
     }, zeroCostPolicy.eligibleProviders);
 
     return {
