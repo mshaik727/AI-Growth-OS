@@ -1,0 +1,133 @@
+# AI Growth OS — Product Delivery Status
+
+**Branch:** `feature/ai-growth-os-v4-workflow`  
+**Assessment date:** 2026-12-23  
+**Release status:** NOT READY — implementation work is in progress; runtime validation and several product modules are outstanding.
+
+This is the product-level source of truth for what exists, what is missing, and what must pass before delivery. A source-code feature is not considered tested merely because it exists in Git.
+
+## Product promise
+
+AI Growth OS is intended to be one connected, zero-cost-first business growth platform:
+
+1. Discover relevant businesses in selected countries, cities and categories.
+2. Find website-development and SEO opportunities, including businesses with a website, without a website, or with website status unknown.
+3. Collect public contact and social-profile candidates with source evidence.
+4. Research and qualify leads with AI only when an exact model and account are verified as genuinely zero-cost.
+5. Save every lead, source, evidence item, report and status in one shared CRM.
+6. Let the owner review and control follow-up through separate CRM-connected communication modules.
+7. Show real progress, provider outcomes, node execution, lead counts and errors in one dashboard.
+
+General retail shops/stores are excluded from the intended lead target. Ambiguous categories should be reviewed rather than silently included or excluded.
+
+## Non-negotiable operating rules
+
+- No paid API, model, subscription, trial that requires a card, automatic upgrade, paid fallback, or surprise billing.
+- A key being present, a model name ending in `:free`, or a local counter is not proof of zero cost.
+- Unknown card requirements, account eligibility, terms, commercial-use permission, quota reset, exhaustion behavior or billing exposure means BLOCKED.
+- Stop before quota exhaustion. Never retry through a paid provider/model.
+- Never fabricate business facts, contacts, website absence, SEO results or evidence.
+- Public contact details and social links are candidates, not proof of ownership or permission to contact.
+- No outbound message, call, or campaign without applicable verification, permission/consent, opt-out/suppression handling and explicit human approval.
+- Keep V4 inactive until the owner approves a controlled test. Do not merge V2/V3 or other branches without explicit approval.
+
+## Current delivery matrix
+
+| Product area | Current evidence | Status |
+|---|---|---|
+| Backend foundation | Fastify / TypeScript / SQLite source exists | IMPLEMENTED, NOT RUNTIME-TESTED |
+| Lead storage | Lead CRUD and SQLite persistence exist | IMPLEMENTED, NOT RUNTIME-TESTED |
+| Basic CRM dashboard | Embedded HTML shows counts, lead list/detail and CRM status | IMPLEMENTED, PARTIAL |
+| Business discovery adapters | Nine adapters are registered in source | IMPLEMENTED, PROVIDER USE BLOCKED |
+| Zero-cost provider policy | Production allowlist empty; fail-closed routes | IMPLEMENTED, BLOCKED |
+| AI adapter | OpenRouter adapter exists; model DB defaults disabled | IMPLEMENTED, MODEL USE BLOCKED |
+| V4 n8n workflow | 26-node JSON; inactive | IMPLEMENTED, NOT IMPORT/RUNTIME-TESTED |
+| Website crawling | Bounded crawl and extraction routes; SSRF/DNS protections | IMPLEMENTED, NOT RUNTIME-TESTED |
+| AI qualification / independent review | V4 workflow nodes and backend orchestration source | IMPLEMENTED IN SOURCE, NOT TESTED |
+| SEO audit | Preliminary evidence-based workflow structure exists | PARTIAL, NOT TESTED |
+| Proposal drafting | Draft/review nodes exist; human review required | PARTIAL, NOT TESTED |
+| Shared evidence model | Some source metadata is retained; dedicated normalized evidence lifecycle missing | PARTIAL |
+| Contact verification | Public candidates may be stored; ownership/deliverability verification workflow missing | MISSING |
+| Consent and suppression | Outreach persistence is default-blocked; complete consent/opt-out model missing | PARTIAL / BLOCKED |
+| Cascading prompt builder | Full country → city → category → opportunity UI not delivered | MISSING |
+| Live job progress | Complete job lifecycle and per-provider/per-node progress UI not delivered | MISSING |
+| Run history / execution viewer | Complete run history and n8n execution viewer not delivered | MISSING |
+| Email automation | No complete CRM-connected send/reply workflow approved | MISSING / BLOCKED |
+| WhatsApp Business | No official, cost-verified CRM-connected integration | MISSING / BLOCKED |
+| Social automation | No complete official-API account integration | MISSING / BLOCKED |
+| Phone automation | No cost-verified phone provider/workflow | MISSING / BLOCKED |
+| Authentication / remote access | No auth layer; server intentionally loopback-only | BLOCKED |
+| Windows build and tests | Must be run in user's local environment | UNVERIFIED |
+
+## Target dashboard experience
+
+The final dashboard should include:
+
+- **Discovery prompt builder:** country, city, one or more categories, opportunity type (website, SEO, both), search depth, lead cap and exclusions.
+- **Prompt preview:** show the generated search instructions and providers that are actually eligible before launch.
+- **Live execution:** job ID, current stage, per-provider outcomes, n8n node execution state, retry/error messages and timestamps.
+- **Honest counters:** raw results, normalized, deduplicated, rejected, qualified, needs review, saved, active website verified, website absence verified, website unknown, public contact candidates and outreach eligible.
+- **Shared CRM:** filters, search, pagination, lead details, evidence, contact candidates, verification, notes, status history and export.
+- **Research workspace:** evidence-backed AI assessment, confidence, unsupported claims, SEO findings, unknown checks and next actions.
+- **Proposal review:** draft, evidence references, independent review, edit/approve controls; never auto-send.
+- **Communication centre:** connected accounts, eligible leads, consent state, campaign drafts, approval queue, message history, replies, opt-outs and errors.
+- **Settings:** provider/model verification evidence, local key configuration status (never reveal secrets), quotas, hard-stop settings and audit log.
+
+## Required product delivery sequence
+
+### Release Gate 0 — Safety and correctness
+- [ ] Resolve backend model-route consistency and other source review findings.
+- [ ] Run TypeScript production and test typechecks.
+- [ ] Run all automated tests on Windows.
+- [ ] Verify the server stays loopback-only and host/origin checks behave as expected.
+- [ ] Confirm all provider/model routes are blocked under the production default policy.
+- [ ] Confirm no test or startup path silently enables a paid-capable provider/model.
+
+### Release Gate 1 — Provider qualification
+For every proposed provider, create a dated evidence record for API endpoint, auth, no-card access, exact plan, commercial-use terms, quotas, rate limits, reset, overage/exhaustion behavior, hard-stop controls, attribution and data coverage. If any item is unknown, leave it blocked. Never infer the answer from marketing pages or code counters alone.
+
+### Release Gate 2 — CRM and evidence
+- [ ] Add normalized lead evidence records with source URL, provider, field, observed value, timestamp and verification result.
+- [ ] Add website status: verified active, verified no website after defined checks, or unknown/not checked.
+- [ ] Add contact-channel records with source, ownership, deliverability and verification state.
+- [ ] Add social profile candidate/ownership status.
+- [ ] Add consent/permission records, opt-out and suppression list, audit trail and safe state transitions.
+- [ ] Preserve the hard rule that lead discovery or CRM qualification cannot self-authorize outreach.
+
+### Release Gate 3 — Dashboard and execution
+- [ ] Deliver cascading country/city/category/opportunity selectors and prompt preview.
+- [ ] Add backend discovery-job contract and job persistence.
+- [ ] Add bounded category/provider fan-out, deduplication and per-provider outcomes.
+- [ ] Show actual n8n execution IDs and node states, not simulated progress.
+- [ ] Reconcile every displayed count against job/CRM records.
+- [ ] Add saved searches, filters, run history and useful exports.
+
+### Release Gate 4 — AI, SEO and proposals
+- [ ] Add provider-neutral model adapter interface.
+- [ ] Verify exact model ID, account eligibility, card/billing terms, price, quota and reset before allowlisting.
+- [ ] Keep exact allowlists and live pre-request quota checks.
+- [ ] Validate model outputs against strict JSON schemas.
+- [ ] Tie every factual SEO/proposal claim to collected evidence.
+- [ ] Mark unavailable checks unknown; never claim rankings, speed, backlinks or indexation without measurements.
+- [ ] Store drafts for human review only.
+
+### Release Gate 5 — Communication centre
+- [ ] Evaluate email first and only if a truly no-cost, no-card, no-billing-risk route exists.
+- [ ] Connect only official WhatsApp Business and social APIs after fee, permission and policy review.
+- [ ] Keep phone/call automation off unless a genuinely zero-cost supported route and compliance controls are established.
+- [ ] Require contact verification, permission/consent, suppression check, frequency cap and explicit human approval.
+- [ ] Record sent/delivered/failed/replied/opted-out states in the shared CRM.
+
+### Release Gate 6 — Controlled end-to-end release
+- [ ] Import V4 into the user's local n8n instance only after source tests pass.
+- [ ] Verify credentials locally without exposing them.
+- [ ] Run a tiny test with only independently approved zero-cost providers/models.
+- [ ] Confirm node execution highlights, exact request/response evidence, CRM read-back, counters and failure states.
+- [ ] Verify zero requests are sent to paid/unapproved services.
+- [ ] Obtain the owner's explicit approval before activation or any outbound communication.
+
+## Definition of complete product delivery
+
+AI Growth OS is complete only when the dashboard, backend, n8n, AI router, shared CRM, evidence model and communication centre work together in a tested end-to-end flow; the user can control it without editing code; every displayed result is grounded in persisted evidence; zero-cost safeguards are enforced technically; and all external actions require the appropriate permissions and human approval.
+
+Until then, label the product NOT READY and report each component's actual evidence status.
