@@ -504,6 +504,8 @@ async function runTests(): Promise<TestResult> {
     const initial = JSON.parse(createdLead.body);
     if (initial.metadata.automationEligible !== false || initial.metadata.outreachEligibility !== 'blocked')
       throw new Error('new leads must be blocked from outreach regardless of supplied metadata');
+    if (initial.metadata.consentStatus !== 'not_recorded')
+      throw new Error('caller-supplied consent labels must not be trusted as recorded consent');
 
     const updateResponse = await app.inject({
       method: 'PUT',
@@ -515,6 +517,8 @@ async function runTests(): Promise<TestResult> {
     const saved = JSON.parse(updatedLead.body);
     if (saved.metadata.automationEligible !== false || saved.metadata.outreachEligibility !== 'blocked')
       throw new Error('CRM updates must not self-authorize outreach');
+    if (saved.metadata.consentStatus !== 'not_recorded')
+      throw new Error('CRM metadata updates must not self-assert consent');
 
     const controlsResponse = await app.inject({ method: 'GET', url: `/leads/${created.id}/contact-controls` });
     if (controlsResponse.statusCode !== 200) throw new Error(`contact controls read endpoint should return 200, got ${controlsResponse.statusCode}`);
