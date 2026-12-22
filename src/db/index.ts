@@ -44,6 +44,18 @@ export class LeadDatabase {
         completed_at TEXT
       );
 
+
+      CREATE TABLE IF NOT EXISTS discovery_runs (
+        id TEXT PRIMARY KEY,
+        request_json TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('processing', 'completed', 'failed')),
+        report_json TEXT,
+        error_message TEXT,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        completed_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_discovery_runs_created_at ON discovery_runs(created_at DESC);
+
       CREATE TABLE IF NOT EXISTS provider_quotas (
         provider TEXT PRIMARY KEY,
         daily_limit INTEGER NOT NULL,
@@ -549,6 +561,64 @@ export class LeadDatabase {
       LIMIT ?
     `);
     return stmt.all(limit);
+  }
+
+  createDiscoveryRun(id: string, request: Record<string, unknown>): boolean {
+    try {
+      const info = this.db.prepare(`
+        INSERT INTO discovery_runs (id, request_json, status, created_at)
+        VALUES (?, ?, 'processing', CURRENT_TIMESTAMP)
+      `).run(id, JSON.stringify(request));
+      return info.changes > 0;
+    } catch (error) {
+      console.error('Error creating discovery run:', error);
+      return false;
+    }
+  }
+
+  updateDiscoveryRun(id: string, status: 'completed' | 'failed', report?: unknown, errorMessage?: string): boolean {
+    try {
+      const safeError = typeof errorMessage === 'string' ? errorMessage.slice(0, 500) : null;
+      const reportJson = report === undefined ? null : JSON.stringify(report);
+      const info = this.db.prepare(`
+        UPDATE discovery_runs
+        SET status = ?, report_json = ?, error_message = ?, completed_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `).run(status, reportJson, safeError, id);
+      return info.changes > 0;
+    } catch (error) {
+      console.error('Error updating discovery run:', error);
+      return false;
+    }
+  }
+
+  getDiscoveryRun(id: string): Record<string, unknown> | undefined {
+    const row = this.db.prepare('SELECT * FROM discovery_runs WHERE id = ?').get(id);
+    if (!row) return undefined;
+    return {
+      id: row.id,
+      request: JSON.parse(row.request_json),
+      status: row.status,
+      report: row.report_json ? JSON.parse(row.report_json) : null,
+      error: row.error_message,
+      createdAt: row.created_at,
+      completedAt: row.completed_at,
+    };
+  }
+
+  listDiscoveryRuns(limit = 20, offset = 0): Array<Record<string, unknown>> {
+    const safeLimit = Math.max(1, Math.min(100, Math.floor(limit)));
+    const safeOffset = Math.max(0, Math.floor(offset));
+    const rows = this.db.prepare('SELECT * FROM discovery_runs ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?').all(safeLimit, safeOffset);
+    return rows.map((row: any) => ({
+      id: row.id,
+      request: JSON.parse(row.request_json),
+      status: row.status,
+      report: row.report_json ? JSON.parse(row.report_json) : null,
+      error: row.error_message,
+      createdAt: row.created_at,
+      completedAt: row.completed_at,
+    }));
   }
 
   incrementProviderUsage(provider: string, endpoint: string, date?: string): void {
