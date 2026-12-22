@@ -8,6 +8,7 @@ import { getDatabase } from './db';
 const config = {
   PORT: process.env.PORT || 3000,
   HOST: process.env.HOST || '127.0.0.1',
+  CORS_ORIGINS: (process.env.CORS_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173,http://localhost:5678,http://127.0.0.1:5678').split(',').map(value => value.trim()).filter(Boolean),
 
   // Business discovery providers
   GOOGLE_PLACES_API_KEY: process.env.GOOGLE_PLACES_API_KEY || '',
@@ -25,6 +26,10 @@ const config = {
 };
 
 async function createServer() {
+  if (!['127.0.0.1', 'localhost', '::1'].includes(String(config.HOST))) {
+    throw new Error('AI Growth OS backend must remain bound to loopback. Remote binding is disabled until authentication and authorization are implemented.');
+  }
+
   const app = Fastify({
     logger: true,
     bodyLimit: 10 * 1024 * 1024
@@ -32,7 +37,7 @@ async function createServer() {
 
   try {
     await app.register(fastifyCors, {
-      origin: true,
+      origin: config.CORS_ORIGINS,
       methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
       credentials: true
     });
