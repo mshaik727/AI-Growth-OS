@@ -1,5 +1,9 @@
 # OpenRouter Integration Tests
 
+> **Historical test documentation — not current test evidence.** The test counts and pass statements below refer to an earlier source snapshot. The V4 branch has since changed model database defaults, policy gates and tests. The current test suite has not been executed against this branch in the user's Windows environment. Current status: UNVERIFIED; model generation remains blocked by default.
+
+
+
 ## Overview
 
 This document describes the test suite for OpenRouter integration, verifying the Zero-Paid-API enforcement, circuit breaker resilience, atomic quota management, and error handling implemented in `src/services/OpenRouterService.ts`.
