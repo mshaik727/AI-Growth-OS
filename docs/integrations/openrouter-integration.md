@@ -1,5 +1,9 @@
 # OpenRouter Integration
 
+> **Current status (V4 branch): IMPLEMENTED ADAPTER, BLOCKED FOR USE.** The backend model allowlist is empty and database model rows are disabled. This document describes the adapter design, not approval that OpenRouter or any model is genuinely free, no-card, account-eligible, commercially permitted, or protected from billing. Do not infer current quota or availability from this guide.
+
+
+
 ## Overview
 
 OpenRouter provides access to various AI models through a unified API. This integration enables AI Growth OS to route requests to appropriate models based on task requirements.
