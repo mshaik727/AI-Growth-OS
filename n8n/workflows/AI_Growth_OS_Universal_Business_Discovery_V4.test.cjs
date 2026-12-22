@@ -148,3 +148,13 @@ test('all protected backend HTTP nodes require the shared administrator header c
       'each protected node must explain the shared credential requirement');
   }
 });
+
+
+test('model nodes do not claim that Qwen or Gemma are verified free models', () => {
+  for (const name of ['14 — AI Research and Score with Qwen', '15 — Gemma Independent Assessment Check']) {
+    const node = nodes.get(name);
+    assert.ok(node);
+    assert.match(node.notes || '', /NOT approved as zero-cost/);
+    assert.doesNotMatch(node.notes || '', /verified (?:Qwen|Gemma) free model/i);
+  }
+});
