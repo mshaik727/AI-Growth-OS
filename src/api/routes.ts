@@ -232,6 +232,8 @@ export interface RouteDependencies {
     eligibleProviders: string[];
     modelsVerified: boolean;
     eligibleModels: string[];
+    // True only after exact account-level model quotas and hard-stop controls are independently documented.
+    quotaVerified: boolean;
     reason?: string;
   };
 }
@@ -431,8 +433,8 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     if (unsupportedTaskField) {
       return reply.status(400).send({ error: `Unsupported research task field: ${unsupportedTaskField}` });
     }
-    if (zeroCostPolicy.verified !== true || zeroCostPolicy.eligibleProviders.length === 0 || zeroCostPolicy.modelsVerified !== true || zeroCostPolicy.eligibleModels.length !== RESEARCH_REQUIRED_MODELS.length || !RESEARCH_REQUIRED_MODELS.every((modelId, index) => zeroCostPolicy.eligibleModels[index] === modelId)) {
-      return reply.status(503).send({ error: 'Blocked by zero-cost policy: discovery providers and AI models are not verified and allowlisted.', type: 'zero_cost_gate_blocked' });
+    if (zeroCostPolicy.verified !== true || zeroCostPolicy.eligibleProviders.length === 0 || zeroCostPolicy.modelsVerified !== true || zeroCostPolicy.quotaVerified !== true || zeroCostPolicy.eligibleModels.length !== RESEARCH_REQUIRED_MODELS.length || !RESEARCH_REQUIRED_MODELS.every((modelId, index) => zeroCostPolicy.eligibleModels[index] === modelId)) {
+      return reply.status(503).send({ error: 'Blocked by zero-cost policy: discovery providers, AI models and account-level model quotas are not all verified and allowlisted.', type: 'zero_cost_gate_blocked' });
     }
     const id = randomUUID();
 
@@ -466,6 +468,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     eligibleProviders: [] as string[],
     modelsVerified: false,
     eligibleModels: [] as string[],
+    quotaVerified: false,
     reason: 'Blocked pending documented zero-cost verification of exact model pricing, account eligibility, card requirements, quota, reset behavior, and hard-stop protections. No model is approved.',
     rules: {
       cardRequired: false,
@@ -519,9 +522,9 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     const modelsMatchWorkflow = zeroCostPolicy.eligibleModels.length === RESEARCH_REQUIRED_MODELS.length &&
       RESEARCH_REQUIRED_MODELS.every((modelId, index) => zeroCostPolicy.eligibleModels[index] === modelId);
     if (zeroCostPolicy.verified !== true || zeroCostPolicy.eligibleProviders.length === 0 ||
-        zeroCostPolicy.modelsVerified !== true || !modelsMatchWorkflow) {
+        zeroCostPolicy.modelsVerified !== true || zeroCostPolicy.quotaVerified !== true || !modelsMatchWorkflow) {
       return reply.status(503).send({
-        error: 'Blocked by zero-cost policy: approved providers and the exact V4 model pair are required before a discovery run.',
+        error: 'Blocked by zero-cost policy: approved providers, the exact V4 model pair and independently verified account-level model quotas are required before a discovery run.',
         type: 'zero_cost_gate_blocked',
       });
     }
@@ -608,7 +611,8 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
         quotaAuthority: 'local_throttle_not_provider_confirmed_quota',
       })),
       modelQuotas,
-      modelQuotaAuthority: 'local_shared_openrouter_free_model_reservations',
+      modelQuotaAuthority: 'local_shared_openrouter_reservations_not_provider_confirmed_account_quota',
+      modelAccountQuotaVerified: zeroCostPolicy.quotaVerified === true,
       zeroCostGate: zeroCostPolicy,
     };
   });
@@ -706,8 +710,8 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
   });
 
   app.post('/openrouter/generate', async (request, reply) => {
-    if (zeroCostPolicy.modelsVerified !== true || zeroCostPolicy.eligibleModels.length === 0) {
-      return reply.status(503).send({ error: 'Blocked by zero-cost policy: no AI model is currently verified and allowlisted as genuinely free.', type: 'zero_cost_gate_blocked' });
+    if (zeroCostPolicy.modelsVerified !== true || zeroCostPolicy.quotaVerified !== true || zeroCostPolicy.eligibleModels.length === 0) {
+      return reply.status(503).send({ error: 'Blocked by zero-cost policy: model access, account-level free quotas and hard-stop protections are not all independently verified.', type: 'zero_cost_gate_blocked' });
     }
     const data = request.body as {
       model: string;
