@@ -157,13 +157,26 @@ async function runTests(): Promise<void> {
 
       const result = (service as any).parseVerificationResponse(jsonResponse);
 
-      assert(result.status === 'verified', 'status should be parsed');
+      assert(result.status === 'needs_revision', 'verification with findings must not be labelled verified');
       assert(result.issues.length === 1, 'issues should be parsed');
       assert(result.unsupportedClaims.length === 1, 'unsupportedClaims should be parsed');
       assert(result.weakEvidence.length === 1, 'weakEvidence should be parsed');
       assert(result.contradictions.length === 1, 'contradictions should be parsed');
       assert(result.qualityProblems.length === 1, 'qualityProblems should be parsed');
       assert(result.areasNeedingResearch.length === 1, 'areasNeedingResearch should be parsed');
+    }),
+
+    test('parseVerificationResponse rejects unknown status and bounds issue arrays', async () => {
+      const mockOpenRouter = new MockOpenRouterService();
+      const service = new ResearchOrchestrationService(mockOpenRouter as any, null as any);
+      const result = (service as any).parseVerificationResponse(JSON.stringify({
+        status: 'approved',
+        issues: Array.from({ length: 70 }, (_, i) => 'Issue ' + i),
+        unsupportedClaims: [42, 'unsupported claim'],
+      }));
+      assert(result.status === 'failed', 'unknown status must become failed');
+      assert(result.issues.length === 50, 'issue list must be capped at 50');
+      assert(result.unsupportedClaims.length === 1, 'non-string findings must be discarded');
     }),
 
     test('parseVerificationResponse handles missing JSON gracefully', async () => {
@@ -262,8 +275,30 @@ async function runTests(): Promise<void> {
 
       assert(result.taskId === input.taskId, 'taskId should match input');
       assert(result.analysis.includes('ANALYSIS SUMMARY') || result.analysis.includes('test analysis'), 'analysis should have content');
-      assert(result.verification.status === 'verified', 'verification status should be verified');
+      assert(result.verification.status === 'verified', 'clean evidence-free fixture response should preserve the mock verification status');
       assert(result.leads.length === 1, 'leads should be preserved');
+    }),
+
+    test('orchestrateResearch does not call verifier when no leads were collected', async () => {
+      const mockOpenRouter = new MockOpenRouterService();
+      const qwenResponse: OpenRouterResponse = {
+        id: 'qwen-empty-evidence',
+        object: 'chat.completion',
+        created: Date.now(),
+        model: 'qwen/qwen3.8-27b:free',
+        choices: [{ index: 0, message: { role: 'assistant', content: 'No evidence summary' }, finish_reason: 'stop' }]
+      };
+      mockOpenRouter.queueResponse(qwenResponse);
+      const service = new ResearchOrchestrationService(mockOpenRouter as any, null as any);
+      const result = await service.orchestrateResearch({
+        taskId: 'empty-evidence-task',
+        query: 'test',
+        location: 'test',
+        leads: [],
+        maxLeads: 10
+      });
+      assert(result.verification.status === 'needs_revision', 'empty evidence must require revision');
+      assert(mockOpenRouter.getCallCount() === 1, 'verifier model must not be called without evidence');
     }),
 
     test('orchestrateResearch handles Gemma verification failure', async () => {
