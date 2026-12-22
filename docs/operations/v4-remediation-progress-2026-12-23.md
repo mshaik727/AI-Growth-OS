@@ -221,3 +221,23 @@ Implemented:
 - Added a regression test that supplies test API keys and confirms all four remain unavailable with zero remaining quota.
 
 The provider gate remains default-closed. No provider was allowlisted. The regression test has not been executed; all runtime verification remains pending.
+
+
+## V4 workflow model/report consistency correction (2026-12-23)
+
+The V4 workflow's AI nodes are currently hardwired to the Qwen and Gemma OpenRouter model IDs. The previous zero-cost gate accepted any non-empty model allowlist, which could permit a future different allowlist while the workflow continued calling its hard-coded IDs. The final execution report also repeated historical fixed quota figures even though no production model is currently approved.
+
+Implemented:
+- Node 05 now requires the backend's exact ordered model allowlist to match the two model IDs used by the workflow's AI nodes. A mismatch stops the run with a clear reason.
+- Node 24 now reports the allowlisted model IDs and actual quota snapshot from Node 05 rather than hard-coded historical daily/minute figures.
+- Node 24 reports zero outreach-eligible leads until a dedicated verified consent/ownership workflow exists.
+- The workflow remains inactive and the backend model gate remains closed.
+
+Static verification after this edit:
+- V4 JSON parses.
+- 26 nodes remain.
+- 15 Code nodes pass JavaScript syntax compilation.
+- No dangling workflow connections were found.
+- V4 remains `active=false`.
+
+These are static checks only. No n8n import, runtime execution, backend integration, or model request was performed.
