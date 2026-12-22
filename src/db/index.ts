@@ -679,27 +679,31 @@ export class LeadDatabase {
     if (contactChannel === 'email' || contactChannel === 'phone') {
       const latestCheck = this.db.prepare(`
         SELECT status, contact_value AS contactValue, expires_at AS expiresAt
-        FROM lead_contact_checks WHERE lead_id = ? AND channel = ?
-        ORDER BY checked_at DESC, rowid DESC LIMIT 100
-      `).all(input.leadId, contactChannel).find((item: any) => item.contactValue === contactValue);
+        FROM lead_contact_checks
+        WHERE lead_id = ? AND channel = ? AND contact_value = ?
+        ORDER BY checked_at DESC, rowid DESC LIMIT 1
+      `).get(input.leadId, contactChannel, contactValue);
       if (!latestCheck || latestCheck.status !== 'verified' ||
           (latestCheck.expiresAt && Date.parse(latestCheck.expiresAt) <= evaluatedMs)) {
         reasons.push('current_contact_not_verified_or_verification_expired');
       }
     }
 
-    const events = this.db.prepare(`
+    const channelEvents = this.db.prepare(`
       SELECT channel, event_type AS eventType, purpose, occurred_at AS occurredAt
       FROM lead_permission_events WHERE lead_id = ? ORDER BY occurred_at ASC, rowid ASC
     `).all(input.leadId).filter((event: any) =>
       (event.channel === input.channel || event.channel === 'all') &&
-      (event.purpose === input.purpose || event.purpose === '*') &&
       Date.parse(event.occurredAt) <= evaluatedMs
     );
-    const permanentSuppression = events.find((event: any) =>
+    // Opt-outs, complaints and do-not-contact instructions suppress the
+    // channel regardless of the purpose text captured on the event.
+    const permanentSuppression = channelEvents.find((event: any) =>
       ['opt_out', 'complaint', 'do_not_contact'].includes(event.eventType));
     if (permanentSuppression) reasons.push('permanent_suppression:' + permanentSuppression.eventType);
 
+    const events = channelEvents.filter((event: any) =>
+      event.purpose === input.purpose || event.purpose === '*');
     const grants = events.filter((event: any) => event.eventType === 'consent_granted');
     const latestGrant = grants.length ? grants[grants.length - 1] : undefined;
     const latestWithdrawal = events.filter((event: any) => event.eventType === 'consent_withdrawn').slice(-1)[0];
