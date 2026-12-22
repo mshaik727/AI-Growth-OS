@@ -119,7 +119,7 @@ const dashboardHtml = String.raw`<!doctype html>
 <div class="row" style="justify-content:space-between"><h2>Discovery control centre</h2><span id="capacity" class="pill blocked">Search locked</span></div>
 <div id="discoveryGate" class="notice">Checking zero-cost provider and model approvals…</div>
 <div class="control-grid">
-<label class="field">Country<select id="country"><option>India</option><option>United States</option><option>United Kingdom</option><option>Canada</option><option>Australia</option><option>United Arab Emirates</option><option>Singapore</option><option>Other</option></select></label>
+<label class="field">Country<input id="country" list="countrySuggestions" value="India" placeholder="Enter any country"></label>
 <label class="field">City<input id="city" list="citySuggestions" value="Bengaluru" placeholder="Enter city"></label>
 <label class="field">Search prompt<select id="promptTemplate"><option value="website_and_seo">Website development + SEO opportunities</option><option value="website_development">Website development opportunities</option><option value="seo_improvement">SEO improvement opportunities</option><option value="custom">Custom prompt</option></select></label>
 <label class="field">Business categories<input id="categories" list="categorySuggestions" value="dentists" placeholder="dentists, law firms, real estate agencies"><span class="field-note">Separate categories with commas; up to 10. Retail shops are excluded.</span></label>
@@ -127,7 +127,7 @@ const dashboardHtml = String.raw`<!doctype html>
 <label class="field">Lead limit<select id="limit"><option value="1">1 lead (safe test)</option><option value="5" selected>5 leads</option><option value="8">8 leads</option><option value="10">10 leads</option><option value="20">20 leads</option><option value="50">50 leads</option><option value="100">100 leads</option></select></label>
 <label class="field" style="grid-column:1/-1">Custom prompt<input id="customPrompt" disabled placeholder="Describe the businesses you want to discover"></label>
 </div>
-<datalist id="citySuggestions"><option value="Bengaluru"><option value="Mumbai"><option value="Delhi"><option value="Hyderabad"><option value="Chennai"><option value="Pune"><option value="Kolkata"></datalist>
+<datalist id="countrySuggestions"><option value="India"><option value="United States"><option value="United Kingdom"><option value="Canada"><option value="Australia"><option value="United Arab Emirates"><option value="Singapore"><option value="Germany"><option value="France"><option value="South Africa"></datalist><datalist id="citySuggestions"><option value="Bengaluru"><option value="Mumbai"><option value="Delhi"><option value="Hyderabad"><option value="Chennai"><option value="Pune"><option value="Kolkata"></datalist>
 <datalist id="categorySuggestions"><option value="dentists"><option value="dental clinics"><option value="law firms"><option value="real estate agencies"><option value="accounting firms"><option value="hotels"><option value="fitness centres"><option value="education institutes"><option value="manufacturers"><option value="logistics companies"></datalist>
 <div class="field"><span>Prompt preview</span><div id="promptPreview" class="prompt-preview">Select a location and business categories to preview your search.</div></div>
 <div class="control-actions"><button class="secondary" id="prepare">Prepare request</button><button id="run" disabled>Start discovery — safely locked</button></div>
