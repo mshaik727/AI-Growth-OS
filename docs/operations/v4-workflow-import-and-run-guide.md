@@ -191,3 +191,6 @@ A successful crawl only proves that a candidate URL responded. It does not prove
 ### Local credentials
 The backend loads `.env` automatically using Node 24's built-in environment-file loader. Keep the real file in the project root on your computer only. Git ignores `.env*` except the committed `.env.example`. Do not paste real keys into chat or commit them.
 For the first controlled V4 milestone, only prepare `GEOAPIFY_API_KEY` (from a Geoapify Free project) and `OPENROUTER_API_KEY`. Other search providers remain blocked until their no-charge plan and hard-stop behavior are verified. NVIDIA, direct Gemini and FreeLLMAPI adapters are not wired to this V4 backend yet.
+
+
+OpenRouter provider-level fallback is explicitly disabled on every completion (`provider.allow_fallbacks=false`). If the selected free endpoint is unavailable, the request fails rather than retrying through another provider.
