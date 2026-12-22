@@ -9,7 +9,7 @@ export class LangSearchProvider implements DiscoveryProvider {
     // Local request throttle only; LangSearch enforces its own token allowance.
     dailyLimit: 0,
     usedToday: 0,
-    remaining: 500,
+    remaining: 0,
     resetsAt: new Date(new Date().setUTCHours(24, 0, 0, 0))
   };
 
@@ -107,6 +107,6 @@ export class LangSearchProvider implements DiscoveryProvider {
   }
 
   isAvailable(): boolean {
-    return this.quota.remaining > 0;
+    return Boolean(this.apiKey) && this.quota.dailyLimit > 0 && this.quota.remaining > 0;
   }
 }
