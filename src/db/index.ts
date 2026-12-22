@@ -150,6 +150,93 @@ export class LeadDatabase {
     };
     const dbRow = LeadModel.toDbRow(safeInput);
 
+    // Conservatively merge repeat discoveries into the shared CRM. Matching is
+    // based on a provider-native identifier, exact normalized name+address, or
+    // exact normalized name+coordinates. Name-only matching is never allowed.
+    const incomingMetadata = JSON.parse(String(dbRow.metadata)) as Record<string, unknown>;
+    const incomingProvider = String(incomingMetadata.providerSource ?? dbRow.source).toLowerCase();
+    const incomingProviderId = incomingMetadata.providerRecordId ?? incomingMetadata.placeId ??
+      incomingMetadata.place_id ?? incomingMetadata.osm_id ?? incomingMetadata.feature_id;
+    const normalizeIdentity = (value: unknown): string =>
+      String(value ?? '').trim().toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const incomingName = normalizeIdentity(dbRow.name);
+    const incomingAddress = normalizeIdentity(dbRow.address);
+    const candidateRows = this.db.prepare(
+      'SELECT * FROM leads WHERE deleted_at IS NULL AND LOWER(name) = LOWER(?)'
+    ).all(dbRow.name);
+
+    let duplicate: LeadDbRow | undefined;
+    for (const candidate of candidateRows as LeadDbRow[]) {
+      let existingMetadata: Record<string, unknown> = {};
+      try {
+        const parsed = candidate.metadata ? JSON.parse(String(candidate.metadata)) : {};
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) existingMetadata = parsed;
+      } catch {
+        existingMetadata = {};
+      }
+      const existingProvider = String(existingMetadata.providerSource ?? candidate.source).toLowerCase();
+      const existingProviderId = existingMetadata.providerRecordId ?? existingMetadata.placeId ??
+        existingMetadata.place_id ?? existingMetadata.osm_id ?? existingMetadata.feature_id;
+      const sameProviderRecord = incomingProviderId !== undefined && incomingProviderId !== null &&
+        existingProviderId !== undefined && existingProviderId !== null &&
+        incomingProvider === existingProvider && String(incomingProviderId) === String(existingProviderId);
+      const sameNameAddress = Boolean(incomingAddress) &&
+        incomingName === normalizeIdentity(candidate.name) &&
+        incomingAddress === normalizeIdentity(candidate.address);
+      const sameNameCoordinates = !incomingAddress &&
+        incomingName === normalizeIdentity(candidate.name) &&
+        typeof dbRow.latitude === 'number' && typeof dbRow.longitude === 'number' &&
+        typeof candidate.latitude === 'number' && typeof candidate.longitude === 'number' &&
+        dbRow.latitude.toFixed(5) === candidate.latitude.toFixed(5) &&
+        dbRow.longitude.toFixed(5) === candidate.longitude.toFixed(5);
+      if (sameProviderRecord || sameNameAddress || sameNameCoordinates) {
+        duplicate = candidate;
+        break;
+      }
+    }
+
+    if (duplicate) {
+      let existingMetadata: Record<string, unknown> = {};
+      try {
+        const parsed = duplicate.metadata ? JSON.parse(String(duplicate.metadata)) : {};
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) existingMetadata = parsed;
+      } catch {
+        existingMetadata = {};
+      }
+      const discoverySources = Array.isArray(existingMetadata.discoverySources)
+        ? existingMetadata.discoverySources.filter(item => item && typeof item === 'object').slice(0, 49)
+        : [];
+      const sourceRecord = {
+        provider: incomingProvider,
+        providerRecordId: incomingProviderId === undefined ? null : String(incomingProviderId),
+        sourceUrl: typeof incomingMetadata.sourceUrl === 'string' ? incomingMetadata.sourceUrl :
+          (typeof incomingMetadata.sourceEvidence === 'string' ? incomingMetadata.sourceEvidence : null),
+        observedAt: new Date().toISOString(),
+      };
+      const sourceKey = sourceRecord.provider + '|' + String(sourceRecord.providerRecordId ?? '') + '|' + String(sourceRecord.sourceUrl ?? '');
+      const alreadyRecorded = discoverySources.some(item => {
+        const value = item as Record<string, unknown>;
+        return String(value.provider ?? '') + '|' + String(value.providerRecordId ?? '') + '|' + String(value.sourceUrl ?? '') === sourceKey;
+      });
+      if (!alreadyRecorded) discoverySources.push(sourceRecord);
+      const mergedMetadata = { ...existingMetadata, discoverySources };
+      const updates: Record<string, unknown> = { metadata: mergedMetadata };
+      for (const field of ['email', 'phone', 'website', 'address', 'latitude', 'longitude', 'description'] as const) {
+        const existingValue = duplicate[field];
+        const incomingValue = dbRow[field];
+        if ((existingValue === null || existingValue === undefined || existingValue === '') &&
+            incomingValue !== null && incomingValue !== undefined && incomingValue !== '') {
+          updates[field] = incomingValue;
+        }
+      }
+      if (!this.updateLead(duplicate.id, updates)) {
+        throw new Error('Failed to merge repeat discovery into the existing CRM lead');
+      }
+      const merged = this.getLeadById(duplicate.id);
+      if (!merged) throw new Error('Merged CRM lead could not be read back');
+      return merged;
+    }
+
     const stmt = this.db.prepare(`
       INSERT INTO leads (id, name, email, phone, website, address, latitude, longitude, category, description, source, metadata, created_at, updated_at, deleted_at)
       VALUES (@id, @name, @email, @phone, @website, @address, @latitude, @longitude, @category, @description, @source, @metadata, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL)
