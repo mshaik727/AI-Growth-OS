@@ -92,6 +92,7 @@ All non-Geoapify discovery providers remain unavailable by default (local limit 
 - Research task route requires both verified provider and model allowlists.
 - Model generation route requires exact verified model allowlist membership.
 - CRM API now returns all leads by default, supports pagination, exposes dashboard stats, and merges CRM metadata updates instead of discarding them.
+- Backend automatically loads the local `.env` file using Node 24's built-in environment loader. Added `npm run dev`, `npm run build`, and `npm start` scripts.
 - A lightweight local CRM dashboard is served at `/dashboard`. It displays lead counts, provider readiness, lead search/list, source evidence, contact candidates, and CRM status editing.
 - Dashboard discovery controls are intentionally disabled while the provider gate is closed.
 - CRM status does not grant consent or enable outreach.
@@ -129,6 +130,11 @@ All non-Geoapify discovery providers remain unavailable by default (local limit 
 ## Commit references
 The remediation is committed on `feature/ai-growth-os-v4-workflow`. Key latest commits include:
 - Geoapify attribution and UTC quota reset: `b3f2578bc49a7d336dc07b92d4eecc4fc5e2c661`
+- Geoapify Place Details contact/social enrichment: `38b30d722457bcf5b8cc0900ed9490ed3d2fa0e2`
+- Geoapify Place Details offline test: `9a80d2aabbc306de28774f1e2f98e8d2e5b20ecc`
+- Automatic .env loading: `626c849f7bb45719cd4513999116bea7258c6740`
+- Backend build/dev/start scripts: `c902753e9c052b332e2f3a08f198608c7aeaab06`
+- V4 import guide .env/start instructions: `be80d0362ae10ee4e999ff9f93be99577e590766`
 - V4 final report attribution: `6d392b02c25dda27f458c7ff1e8bcba271dcda35`
 - CRM dashboard route and attribution: `5eab3f66dd42ce2d34a9a5a8fa668a14f0cff09e`
 - Exact model allowlist/card requirement correction: `89506a155b56ed1b5ac89997f960444a03dd4c13`
