@@ -6,7 +6,7 @@ export class OpenStreetMapProvider implements DiscoveryProvider {
   private apiKey: string;
   private baseUrl = 'https://nominatim.openstreetmap.org/search';
   private quota: ProviderQuotaInfo = {
-    dailyLimit: 1000,
+    dailyLimit: 0,
     usedToday: 0,
     remaining: 1000,
     resetsAt: new Date(new Date().setHours(24, 0, 0, 0))
@@ -18,7 +18,7 @@ export class OpenStreetMapProvider implements DiscoveryProvider {
   }
 
   async search(query: string, options: SearchOptions = {}): Promise<DiscoveryResult[]> {
-    if (!this.isAvailable()) throw new Error('OpenStreetMap quota exceeded');
+    throw new Error('Public Nominatim discovery is disabled: its usage policy prohibits systematic POI downloads and imposes strict shared service limits.');
 
     const url = new URL(this.baseUrl);
     const location = String(options.location || '').trim();
@@ -100,5 +100,5 @@ export class OpenStreetMapProvider implements DiscoveryProvider {
     // Quota persisted via database.
   }
 
-  isAvailable(): boolean { return this.quota.remaining > 0; }
+  isAvailable(): boolean { return false; }
 }
