@@ -516,6 +516,24 @@ async function runTests(): Promise<TestResult> {
     if (response.statusCode !== 400) throw new Error(`status should be 400, got ${response.statusCode}`);
   });
 
+  await test('POST /crawl rejects oversized URL batches before invoking crawler', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/crawl',
+      payload: { urls: Array.from({ length: 11 }, (_, index) => `https://example.test/${index}`) }
+    });
+    if (response.statusCode !== 400) throw new Error(`oversized crawl batch should be rejected, got ${response.statusCode}`);
+  });
+
+  await test('POST /extract rejects HTML larger than 1 MB', async () => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/extract',
+      payload: { html: 'x'.repeat(1024 * 1024 + 1) }
+    });
+    if (response.statusCode !== 413) throw new Error(`oversized extraction should be rejected, got ${response.statusCode}`);
+  });
+
   // Extract endpoint
   await test('POST /extract extracts content from HTML', async () => {
     const response = await app.inject({
