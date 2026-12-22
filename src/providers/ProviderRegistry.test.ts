@@ -1,4 +1,13 @@
 import { DiscoveryProvider, DiscoveryResult, ProviderRegistry, SearchOptions } from './index';
+import { GooglePlacesProvider } from './GooglePlacesProvider';
+import { GeoapifyProvider } from './GeoapifyProvider';
+import { OpenStreetMapProvider } from './OpenStreetMapProvider';
+import { BrightDataSerpProvider } from './BrightDataSerpProvider';
+import { BrightDataWebScraperProvider } from './BrightDataWebScraperProvider';
+import { LangSearchProvider } from './LangSearchProvider';
+import { LocationIqProvider } from './LocationIqProvider';
+import { TavilyProvider } from './TavilyProvider';
+import { SerpApiProvider } from './SerpApiProvider';
 
 function assert(condition: boolean, message: string): void {
   if (!condition) throw new Error(`Assertion failed: ${message}`);
@@ -22,6 +31,23 @@ function provider(name: string, options: {
 }
 
 async function runTests(): Promise<void> {
+  const productionProviders = [
+    new GooglePlacesProvider('test-key'),
+    new GeoapifyProvider('test-key'),
+    new OpenStreetMapProvider(),
+    new BrightDataSerpProvider('test-key'),
+    new BrightDataWebScraperProvider('test-key'),
+    new LangSearchProvider('test-key'),
+    new LocationIqProvider('test-key'),
+    new TavilyProvider('test-key'),
+    new SerpApiProvider('test-key'),
+  ];
+  for (const item of productionProviders) {
+    assert(!item.isAvailable(), `${item.name} must remain disabled even when a key is present`);
+    assert(item.getQuotaInfo().dailyLimit === 0, `${item.name} must not advertise an unverified local quota`);
+    assert(item.getQuotaInfo().remaining === 0, `${item.name} must report zero remaining while disabled`);
+  }
+
   const registry = new ProviderRegistry();
   const fixture: DiscoveryResult = {
     id: 'fixture-1',
