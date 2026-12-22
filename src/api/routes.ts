@@ -237,6 +237,15 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     const data = request.body as Record<string, any>;
 
     try {
+      const safeMetadata = {
+        ...(data.metadata ?? {}),
+        automationEligible: false,
+        outreachEligibility: 'blocked',
+        outreachEligibilityReason: 'Contact ownership, deliverability and permission have not been verified by an approved workflow.',
+      };
+      if (Buffer.byteLength(JSON.stringify(safeMetadata), 'utf8') > MAX_LEAD_METADATA_BYTES) {
+        return reply.status(400).send({ error: 'Stored lead metadata would exceed the 64 KB limit' });
+      }
       const leadInput: LeadInput = {
         name: data.name,
         email: data.email,
@@ -267,6 +276,20 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     if (validationError) return reply.status(400).send({ error: validationError });
     const data = request.body as Record<string, any>;
     try {
+      const existingLead = db.getLeadById(id);
+      if (!existingLead) return reply.status(404).send({ error: 'Lead not found' });
+      if (data.metadata !== undefined) {
+        const safeMergedMetadata = {
+          ...existingLead.metadata,
+          ...data.metadata,
+          automationEligible: false,
+          outreachEligibility: 'blocked',
+          outreachEligibilityReason: 'Contact ownership, deliverability and permission have not been verified by an approved workflow.',
+        };
+        if (Buffer.byteLength(JSON.stringify(safeMergedMetadata), 'utf8') > MAX_LEAD_METADATA_BYTES) {
+          return reply.status(400).send({ error: 'Updated lead metadata would exceed the 64 KB limit' });
+        }
+      }
       const success = db.updateLead(id, data);
       if (!success) {
         const existing = db.getLeadById(id);
