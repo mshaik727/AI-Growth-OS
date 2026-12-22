@@ -4,12 +4,14 @@ import { getDatabase } from '../db';
 export class SerpApiProvider implements DiscoveryProvider {
   name = 'serpapi';
   private apiKey: string;
-  private baseUrl = 'https://serpapi.com';
+  private baseUrl = 'https://serpapi.com/search';
   private quota: ProviderQuotaInfo = {
-    dailyLimit: 250,
+    // Free plan is monthly; no monthly account-wide hard-stop is implemented yet.
+    // Keep unavailable rather than substituting a fake daily quota.
+    dailyLimit: 0,
     usedToday: 0,
-    remaining: 250,
-    resetsAt: new Date(new Date().setHours(24, 0, 0, 0))
+    remaining: 0,
+    resetsAt: new Date(new Date().setUTCHours(24, 0, 0, 0))
   };
 
   constructor(apiKey?: string) {
@@ -18,87 +20,75 @@ export class SerpApiProvider implements DiscoveryProvider {
   }
 
   async search(query: string, options: SearchOptions = {}): Promise<DiscoveryResult[]> {
-    if (!this.apiKey) {
-      throw new Error(`SerpApi API key not configured`);
-    }
+    if (!this.apiKey) throw new Error('SerpApi API key not configured');
+    if (!this.isAvailable()) throw new Error('SerpApi blocked: monthly free-tier hard-stop is not implemented');
 
-    if (!this.isAvailable()) {
-      throw new Error(`SerpApi quota exceeded`);
-    }
-
-    const url = new URL(`${this.baseUrl}/search`);
-    url.searchParams.set('engine', 'google_places');
-    url.searchParams.set('q', query);
+    const url = new URL(this.baseUrl);
+    const location = String(options.location || '').trim();
+    const category = String(options.category || '').trim();
+    url.searchParams.set('engine', 'google_maps');
+    url.searchParams.set('type', 'search');
+    url.searchParams.set('q', [category, query, location].filter(Boolean).join(' '));
     url.searchParams.set('api_key', this.apiKey);
+    url.searchParams.set('hl', options.language || 'en');
+    url.searchParams.set('start', '0');
 
-    if (options.location) {
-      url.searchParams.set('location', options.location);
-    }
-
-    if (options.category) {
-      url.searchParams.set('q', `${options.category} ${query}`);
-    }
-
-    const response = await fetch(url.toString());
-
-    if (!response.ok) {
-      throw new Error(`SerpApi error: ${response.statusText}`);
-    }
-
-    const data = (await response.json()) as any;
+    const response = await fetch(url.toString(), { signal: AbortSignal.timeout(30000) });
+    if (!response.ok) throw new Error(`SerpApi Google Maps search failed with HTTP ${response.status}`);
+    const data = await response.json() as any;
     this.incrementUsage();
-
-    return this.parseResults(data.places || data.local_results || [], options);
+    return this.parseResults(Array.isArray(data?.local_results) ? data.local_results : [], options);
   }
 
   private parseResults(results: any[], options: SearchOptions): DiscoveryResult[] {
-    return (results || []).slice(0, options.limit || 10).map((item, index) => ({
-      id: `serpapi-${item.place_id || index}`,
-      name: item.name || item.title || '',
-      email: item.email,
-      phone: item.phone,
-      website: item.website,
-      address: item.formatted_address || item.address,
-      latitude: item.geo_coordinates?.latitude || item.latitude,
-      longitude: item.geo_coordinates?.longitude || item.longitude,
-      category: options.category || item.type || item.category,
-      description: item.description || item.snippet,
-      source: this.name,
-      metadata: {
-        place_id: item.place_id,
-        rating: item.rating,
-        reviews: item.reviews_count,
-        price: item.price,
-        hours: item.hours,
-        rich_fields: item.rich_fields
-      }
-    }));
+    return results.slice(0, options.limit || 10).map((item, index) => {
+      const latitude = Number(item.gps_coordinates?.latitude);
+      const longitude = Number(item.gps_coordinates?.longitude);
+      const website = typeof item.website === 'string' && /^https?:\/\//i.test(item.website) ? item.website : undefined;
+      return {
+        id: `serpapi-${item.place_id || item.data_id || index}`,
+        name: String(item.title || '').trim(),
+        phone: item.phone,
+        website,
+        address: item.address,
+        latitude: Number.isFinite(latitude) ? latitude : undefined,
+        longitude: Number.isFinite(longitude) ? longitude : undefined,
+        category: options.category || item.type || item.types?.[0] || 'business',
+        description: item.description,
+        source: this.name,
+        metadata: {
+          placeId: item.place_id,
+          dataId: item.data_id,
+          dataCid: item.data_cid,
+          types: item.types || [],
+          rating: item.rating,
+          reviews: item.reviews,
+          websiteStatus: website ? 'candidate_url_unverified' : 'unknown_not_checked',
+          contactEvidence: {
+            phone: item.phone ? 'provider_record_candidate' : 'not_found',
+            email: 'not_provided_by_google_maps_results',
+          },
+          sourceUrl: item.link,
+        },
+      };
+    }).filter(result => Boolean(result.name));
   }
 
-  getQuotaInfo(): ProviderQuotaInfo {
-    return { ...this.quota };
-  }
+  getQuotaInfo(): ProviderQuotaInfo { return { ...this.quota }; }
 
   incrementUsage(): void {
     this.quota.usedToday++;
-    this.quota.remaining--;
-    this.saveQuota();
-    getDatabase().incrementProviderUsage(this.name, 'search');
+    getDatabase().incrementProviderUsage(this.name, 'search_attempt');
   }
 
   private loadQuota(): void {
     const today = new Date().toISOString().split('T')[0];
-    const usage = getDatabase().getProviderUsage(this.name, today);
-    this.quota.usedToday = usage;
-    this.quota.remaining = this.quota.dailyLimit - usage;
-    this.quota.resetsAt = new Date(new Date().setHours(24, 0, 0, 0));
-  }
-
-  private saveQuota(): void {
-    // Quota persisted via database
+    this.quota.usedToday = getDatabase().getProviderUsage(this.name, today);
+    this.quota.remaining = 0;
+    this.quota.resetsAt = new Date(new Date().setUTCHours(24, 0, 0, 0));
   }
 
   isAvailable(): boolean {
-    return this.quota.remaining > 0;
+    return Boolean(this.apiKey) && this.quota.dailyLimit > 0 && this.quota.remaining > 0;
   }
 }
