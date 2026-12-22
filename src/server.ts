@@ -4,15 +4,24 @@ import fastifyCors from '@fastify/cors';
 import { registerRoutes } from './api/routes';
 import { getDatabase } from './db';
 
+// Keep the API bound to loopback by default. n8n and the backend run locally.
 const config = {
   PORT: process.env.PORT || 3000,
-  HOST: process.env.HOST || 'localhost',
+  HOST: process.env.HOST || '127.0.0.1',
+
+  // Business discovery providers
   GOOGLE_PLACES_API_KEY: process.env.GOOGLE_PLACES_API_KEY || '',
   GEOAPIFY_API_KEY: process.env.GEOAPIFY_API_KEY || '',
   BRIGHT_DATA_SERP_API_KEY: process.env.BRIGHT_DATA_SERP_API_KEY || '',
   LANGSEARCH_API_KEY: process.env.LANGSEARCH_API_KEY || '',
   BRIGHT_DATA_WEB_SCRAPER_API_KEY: process.env.BRIGHT_DATA_WEB_SCRAPER_API_KEY || '',
   LOCATIONIQ_API_KEY: process.env.LOCATIONIQ_API_KEY || '',
+  TAVILY_API_KEY: process.env.TAVILY_API_KEY || '',
+  SERPAPI_API_KEY: process.env.SERPAPI_API_KEY || '',
+
+  // Current LLM adapter. This does not approve a model as zero-cost.
+  OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY || '',
+  OPENROUTER_BASE_URL: process.env.OPENROUTER_BASE_URL || 'https://openrouter.ai/api/v1',
 };
 
 async function createServer() {
