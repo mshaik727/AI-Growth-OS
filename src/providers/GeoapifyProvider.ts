@@ -106,9 +106,12 @@ export class GeoapifyProvider implements DiscoveryProvider {
     geocodeUrl.searchParams.set('text', location);
     geocodeUrl.searchParams.set('format', 'json');
     geocodeUrl.searchParams.set('limit', '1');
+    // Geoapify Forward Geocoding documents API-key query authentication.
+    // This URL is never returned to clients or written to application logs.
+    geocodeUrl.searchParams.set('apiKey', this.apiKey);
     const geocodeResponse = await fetch(geocodeUrl.toString(), {
       method: 'GET',
-      headers: { 'Accept': 'application/json', 'x-api-key': this.apiKey },
+      headers: { 'Accept': 'application/json' },
       signal: AbortSignal.timeout(20000),
     });
     if (!geocodeResponse.ok) {
