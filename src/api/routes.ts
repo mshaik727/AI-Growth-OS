@@ -197,7 +197,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     }
 
     try {
-      await processResearchTask(id, db, registry, openRouterService, extractor);
+      await processResearchTask(id, db, registry, openRouterService, extractor, zeroCostPolicy.eligibleProviders);
     } catch (error) {
       console.error('Research task processing error:', error);
     }
@@ -226,9 +226,9 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
   app.get('/providers/quotas', async (request, reply) => {
     const providerQuotas = registry.getQuotaInfo();
     return {
-      ...(providerQuotas && typeof providerQuotas === 'object' && !Array.isArray(providerQuotas)
-        ? providerQuotas
-        : { quotas: providerQuotas }),
+      quotas: providerQuotas,
+      quotaAuthority: 'local_adapter_counters_only_not_provider_confirmed_quota',
+      providerAvailability: registry.getProviders().map(provider => ({ name: provider.name, locallyAvailable: provider.isAvailable() })),
       zeroCostGate: zeroCostPolicy,
     };
   });
@@ -243,13 +243,17 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
       return reply.status(503).send({ error: 'Blocked by zero-cost policy: no discovery provider is currently verified and allowlisted.', type: 'zero_cost_gate_blocked' });
     }
 
-    const results = await registry.searchAll(query, {
+    const outcome = await registry.searchAllDetailed(query, {
       location,
       category,
       limit: parseInt(limit)
-    });
+    }, zeroCostPolicy.eligibleProviders);
 
-    return results;
+    return {
+      results: outcome.results,
+      providers: outcome.providers,
+      quotaAuthority: 'local_adapter_counters_only_not_provider_confirmed_quota',
+    };
   });
 
   app.post('/crawl', async (request, reply) => {
@@ -305,6 +309,9 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     if (!data.messages || !Array.isArray(data.messages)) {
       return reply.status(400).send({ error: 'messages array required' });
     }
+    if (!zeroCostPolicy.eligibleModels.includes(data.model)) {
+      return reply.status(403).send({ error: 'Requested model is not on the exact verified zero-cost allowlist.', type: 'model_not_allowlisted' });
+    }
 
     try {
       const response = await openRouterService.generate({
@@ -330,7 +337,8 @@ async function processResearchTask(
   db: LeadDatabase,
   registry: ProviderRegistry,
   openRouterService: OpenRouterService,
-  extractor: ContentExtractor
+  extractor: ContentExtractor,
+  allowedProviderNames: string[]
 ) {
   db.updateResearchTaskStatus(id, 'processing');
 
@@ -347,7 +355,7 @@ async function processResearchTask(
       location: task.location,
       category: task.category ?? undefined,
       limit: task.max_leads
-    });
+    }, allowedProviderNames);
 
     // Step 2: Create orchestration service and run AI analysis
     const orchestrator = new ResearchOrchestrationService(openRouterService, db);
