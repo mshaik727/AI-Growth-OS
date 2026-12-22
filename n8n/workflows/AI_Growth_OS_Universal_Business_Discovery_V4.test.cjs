@@ -87,6 +87,7 @@ test('zero-cost gate requires an allowlisted provider that is locally available'
       verified: true,
       eligibleProviders: ['google-places'],
       modelsVerified: true,
+      quotaVerified: true,
       eligibleModels: modelIds,
     },
     modelQuotas: modelIds.map(modelId => ({ modelId, remaining: 100, remainingThisMinute: 20 })),
@@ -100,8 +101,32 @@ test('zero-cost gate requires an allowlisted provider that is locally available'
   assert.equal(blocked.zeroCostGateVerified, false, 'unavailable allowlisted provider must block search');
 
   response.providerAvailability[0].locallyAvailable = true;
-  const allowed = new Function('$', '$input', node.parameters.jsCode)(selector, input)[0].json;
-  assert.equal(allowed.zeroCostGateVerified, true, 'verified, allowlisted and locally available provider plus quota must pass preflight');
+  const allowed = new Function('
+});
+
+test('final report includes per-provider outcomes', () => {
+  const node = nodes.get('24 — Final Execution Report');
+  assert.ok(node);
+  assert.match(node.parameters.jsCode, /providerExecutionSummary/);
+  assert.match(node.parameters.jsCode, /providerOutcomes/);
+  assert.doesNotThrow(() => new Function('$', '$input', '$json', '$node', node.parameters.jsCode));
+});
+, '$input', node.parameters.jsCode)(selector, input)[0].json;
+  assert.equal(allowed.zeroCostGateVerified, true, 'verified provider, model, account quota and sufficient local quota must pass preflight');
+
+  response.zeroCostGate.quotaVerified = false;
+  const accountQuotaBlocked = new Function('
+});
+
+test('final report includes per-provider outcomes', () => {
+  const node = nodes.get('24 — Final Execution Report');
+  assert.ok(node);
+  assert.match(node.parameters.jsCode, /providerExecutionSummary/);
+  assert.match(node.parameters.jsCode, /providerOutcomes/);
+  assert.doesNotThrow(() => new Function('$', '$input', '$json', '$node', node.parameters.jsCode));
+});
+, '$input', node.parameters.jsCode)(selector, input)[0].json;
+  assert.equal(accountQuotaBlocked.zeroCostGateVerified, false, 'local counters must not substitute for verified account-level quotas');
 });
 
 test('final report includes per-provider outcomes', () => {
