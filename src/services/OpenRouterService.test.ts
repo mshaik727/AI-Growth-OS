@@ -24,9 +24,11 @@ async function runTests(): Promise<void> {
   console.log('OpenRouterService Tests');
   console.log('=======================');
 
-  test('validateFreeModel rejects legacy :free model IDs until explicitly verified', () => {
+  test('validateFreeModel accepts only the exact verified :free model IDs', () => {
     const service = new OpenRouterService('test-key');
-    assert(service.validateFreeModel('qwen/qwen3.8-27b:free') === false, 'legacy model is not approved just because it ends with :free');
+    assert(service.validateFreeModel('qwen/qwen3.8-27b:free') === true, 'verified Qwen free variant should be allowed');
+  assert(service.validateFreeModel('google/gemma-4-31b-it:free') === true, 'verified Gemma free variant should be allowed');
+  assert(service.validateFreeModel('openai/gpt-4o') === false, 'paid model IDs must remain blocked');
   });
 
   test('validateFreeModel returns false for models not ending with :free', () => {
