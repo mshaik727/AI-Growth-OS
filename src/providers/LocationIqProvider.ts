@@ -39,8 +39,7 @@ export class LocationIqProvider implements DiscoveryProvider {
 
     const response = await fetch(url.toString());
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`LocationIQ API error: ${response.status} ${response.statusText} - ${errorText}`);
+      throw new Error(`LocationIQ API request failed with HTTP ${response.status}`);
     }
 
     const data = await response.json() as any;
@@ -60,7 +59,7 @@ export class LocationIqProvider implements DiscoveryProvider {
         name,
         email: item.email || item.extratags?.email,
         phone: item.phone || item.phones || item.extratags?.phone,
-        website: item.website || item.extratags?.website || item.place_url,
+        website: item.website || item.extratags?.website,
         address: String(item.display_name || '').trim() || undefined,
         latitude: Number.isFinite(latitude) && latitude >= -90 && latitude <= 90 ? latitude : undefined,
         longitude: Number.isFinite(longitude) && longitude >= -180 && longitude <= 180 ? longitude : undefined,
@@ -75,7 +74,15 @@ export class LocationIqProvider implements DiscoveryProvider {
           lon: item.lon,
           namedetails: item.namedetails,
           extratags: item.extratags,
-          boundingbox: item.boundingbox
+          boundingbox: item.boundingbox,
+          sourceUrl: item.osm_type && item.osm_id
+            ? `https://www.openstreetmap.org/${encodeURIComponent(String(item.osm_type))}/${encodeURIComponent(String(item.osm_id))}`
+            : undefined,
+          websiteStatus: item.website || item.extratags?.website ? 'candidate_url_unverified' : 'unknown_not_checked',
+          contactEvidence: {
+            email: item.email || item.extratags?.email ? 'provider_record_candidate' : 'not_found',
+            phone: item.phone || item.phones || item.extratags?.phone ? 'provider_record_candidate' : 'not_found',
+          }
         }
       };
     });
