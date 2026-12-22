@@ -155,3 +155,11 @@ Regression cases were added for malformed email, unsafe URL schemes, oversized m
 - Regression tests added for these behaviours and for all nine providers remaining unavailable even when a test API key is supplied.
 
 **Status remains IMPLEMENTED / NOT TESTED.** No local TypeScript typecheck, build, test suite, live provider test or n8n runtime test has run. No provider/model is approved, and V4 is inactive.
+### Persistence and AI evidence-quality safeguards (2026-12-23)
+- CRM persistence now independently validates field types/lengths, email syntax, HTTP/HTTPS website URLs, coordinates and metadata size; update operations receive equivalent database-boundary checks.
+- Research task processing skips malformed individual provider candidates and reports discovered, persisted and rejected counts separately.
+- AI research/verifier prompts identify all leads and contact details as unverified candidates, include source provenance, and prohibit treating public contact candidates as consent.
+- Verification status parsing is constrained; unresolved findings prevent a `verified` status, and empty discovery results are not passed to the verifier model.
+- Added regression coverage and included LeadModel persistence tests in the standard test command.
+
+**Evidence status:** IMPLEMENTED in source and regression tests added; NOT TESTED. No local TypeScript compilation, build, automated test execution, live provider call or n8n runtime test has been completed. Provider/model allowlists remain empty and V4 remains inactive.
