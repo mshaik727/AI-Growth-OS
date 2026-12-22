@@ -308,7 +308,7 @@ async function runTests(): Promise<TestResult> {
     if (!response.body.includes('authForm') || !response.body.includes('adminTokenInput')) {
       throw new Error('dashboard must present the local administrator sign-in form');
     }
-    const scripts = Array.from(response.body.matchAll(/<script>([\\s\\S]*?)<\\/script>/g));
+    const scripts = Array.from(response.body.matchAll(/<script>([\s\S]*?)<\/script>/g));
     if (scripts.length !== 1) throw new Error('dashboard should contain exactly one inline application script');
     new Function(scripts[0][1]);
   });
