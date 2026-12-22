@@ -328,6 +328,23 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     return lead;
   });
 
+  app.get('/leads/:id/evidence', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    if (typeof id !== 'string' || !id.trim() || id.length > 100) {
+      return reply.status(400).send({ error: 'Lead ID is invalid' });
+    }
+    const lead = db.getLeadById(id);
+    if (!lead) return reply.status(404).send({ error: 'Lead not found' });
+    const query = request.query as Record<string, unknown>;
+    const limit = parseBoundedInteger(query.limit, 200, 1, 500);
+    if (limit === undefined) return reply.status(400).send({ error: 'limit must be a whole number between 1 and 500' });
+    return {
+      leadId: id,
+      evidence: db.getLeadFieldEvidence(id, limit),
+      note: 'Discovered evidence is not independent verification, ownership confirmation, deliverability validation, or permission to contact.',
+    };
+  });
+
   app.post('/leads', async (request, reply) => {
     const validationError = validateLeadPayload(request.body, false);
     if (validationError) return reply.status(400).send({ error: validationError });
