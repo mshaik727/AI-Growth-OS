@@ -221,6 +221,23 @@ async function runTests(): Promise<TestResult> {
     }
   });
 
+  // Production-style route registration must remain default-deny.
+  const failClosedApp = fastify({ logger: false });
+  registerRoutes(failClosedApp, config, {
+    registry: mockRegistry,
+    openRouterService: mockOpenRouter,
+    crawler: mockCrawler
+  });
+  for (const request of [
+    { method: 'POST' as const, url: '/research/tasks', payload: { query: 'dentists', location: 'Bengaluru' } },
+    { method: 'GET' as const, url: '/providers/search?query=dentists' },
+    { method: 'POST' as const, url: '/openrouter/generate', payload: { model: 'qwen/qwen3.8-27b:free', messages: [{ role: 'user', content: 'test' }] } }
+  ]) {
+    const response = await failClosedApp.inject(request);
+    if (response.statusCode !== 503) throw new Error(`default zero-cost gate should block ${request.url}, got ${response.statusCode}`);
+  }
+  await failClosedApp.close();
+
   // Health check
   await test('GET /health returns status ok', async () => {
     const response = await app.inject({
