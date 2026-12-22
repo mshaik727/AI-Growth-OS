@@ -19,7 +19,21 @@ function clean(file: string): void {
   }
 }
 
+function testDatabaseCreatesMissingParentDirectory(): void {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-growth-os-missing-db-parent-'));
+  const nestedFile = path.join(root, 'data', 'nested', 'leads.db');
+  let db: LeadDatabase | undefined;
+  try {
+    db = new LeadDatabase(nestedFile);
+    assert(fs.existsSync(path.dirname(nestedFile)), 'SQLite parent directory should be created automatically');
+  } finally {
+    db?.close();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
 function runTests(): void {
+  testDatabaseCreatesMissingParentDirectory();
   const { db, file } = makeDb();
   try {
     const first = db.addLead({
