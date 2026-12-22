@@ -331,10 +331,11 @@ export class OpenRouterService {
       };
     }
 
-    // For free models, quota is shared across all free models
-    const isFree = modelInfo.is_free === 1;
-    const usedToday = isFree ? this.db.countReservationsTodayUTC() : 0;
-    const dailyLimit = isFree ? 50 : modelInfo.daily_limit;
+    // Use only the exact model-specific verified limits stored in the registry.
+    // Zero limits mean disabled; never substitute a guessed free-tier allowance.
+    const isApprovedFree = modelInfo.is_free === 1;
+    const dailyLimit = isApprovedFree ? Math.max(0, modelInfo.daily_limit) : 0;
+    const usedToday = isApprovedFree ? this.db.countReservationsTodayUTC(modelId) : 0;
     const remaining = Math.max(0, dailyLimit - usedToday);
     const resetsAt = new Date();
     resetsAt.setUTCHours(23, 59, 59, 999);
