@@ -70,7 +70,7 @@ export class BrightDataSerpProvider implements DiscoveryProvider {
       const latitude = Number(item.coordinates?.latitude);
       const longitude = Number(item.coordinates?.longitude);
       const title = String(item.title || '').trim();
-      const email = typeof item.email === 'string' && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(item.email) ? item.email : undefined;
+      const email = typeof item.email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item.email) ? item.email : undefined;
       const phone = typeof item.phone === 'string' && item.phone.length <= 80 ? item.phone : undefined;
       return {
         id: `bright-data-serp-${item.position || index}`,
