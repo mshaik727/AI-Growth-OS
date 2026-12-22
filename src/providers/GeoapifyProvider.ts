@@ -73,7 +73,7 @@ export class GeoapifyProvider implements DiscoveryProvider {
   private baseUrl = 'https://api.geoapify.com';
   private quota: ProviderQuotaInfo = {
     // This is a local safety throttle, not a representation of Geoapify credits.
-    dailyLimit: 300,
+    dailyLimit: 100,
     usedToday: 0,
     remaining: 1000,
     resetsAt: new Date(new Date().setUTCHours(24, 0, 0, 0))
@@ -94,10 +94,10 @@ export class GeoapifyProvider implements DiscoveryProvider {
     const category = CATEGORY_MAP[categoryInput] ||
       ( /^[a-z0-9_]+(?:\.[a-z0-9_]+)*$/i.test(categoryInput) ? categoryInput : 'office' );
 
-    // Reserve one local search slot before any outbound call. At limit=100,
-    // the documented maximum is 1 geocoding credit + 5 Places credits.
-    // A 300-search local cap therefore budgets at most 1,800 of the 3,000
-    // free daily credits, leaving a safety margin. Failed attempts count too.
+    // Reserve one local search slot before any outbound call. Each search can
+    // cost up to 1 geocoding + 5 Places credits; we enrich at most 8 results
+    // with 1-credit Place Details calls. A 100-search local cap therefore
+    // budgets at most 1,400 of 3,000 free daily credits. Failed attempts count.
     this.incrementUsage();
 
     // Geoapify Places requires a spatial filter or bias. Resolve the requested
@@ -149,10 +149,48 @@ export class GeoapifyProvider implements DiscoveryProvider {
     }
 
     const data = await placesResponse.json() as any;
-    return this.parseResults(Array.isArray(data?.features) ? data.features : [], options);
+    const features = Array.isArray(data?.features) ? data.features : [];
+    const detailsByPlaceId = new Map<string, { status: string; properties: any | null }>();
+    // Fetch details for at most eight candidates per search. Place Details
+    // returns public contact fields when present in OpenStreetMap source data.
+    for (const feature of features.slice(0, 8)) {
+      const placeId = String(feature?.properties?.place_id || '');
+      if (!placeId) continue;
+      const details = await this.fetchPlaceDetails(placeId);
+      detailsByPlaceId.set(placeId, details);
+      if (details.status === 'quota_limited' || details.status === 'unavailable' || details.status === 'request_failed') break;
+    }
+    return this.parseResults(features, options, detailsByPlaceId);
   }
 
-  private parseResults(features: any[], options: SearchOptions): DiscoveryResult[] {
+  private async fetchPlaceDetails(placeId: string): Promise<{ status: string; properties: any | null }> {
+    const url = new URL('/v2/place-details', this.baseUrl);
+    url.searchParams.set('id', placeId);
+    url.searchParams.set('features', 'details');
+    // Geoapify Place Details documents apiKey query authentication. This
+    // outbound URL is never returned to clients or written to app logs.
+    url.searchParams.set('apiKey', this.apiKey);
+    try {
+      const response = await fetch(url.toString(), {
+        method: 'GET',
+        headers: { 'Accept': 'application/json' },
+        signal: AbortSignal.timeout(10000),
+        redirect: 'error',
+      });
+      if (!response.ok) return { status: response.status === 429 ? 'quota_limited' : 'unavailable', properties: null };
+      const data = await response.json() as any;
+      const detailsFeature = Array.isArray(data?.features)
+        ? data.features.find((item: any) => item?.properties?.feature_type === 'details')
+        : undefined;
+      return detailsFeature?.properties
+        ? { status: 'retrieved', properties: detailsFeature.properties }
+        : { status: 'no_details_record', properties: null };
+    } catch {
+      return { status: 'request_failed', properties: null };
+    }
+  }
+
+  private parseResults(features: any[], options: SearchOptions, detailsByPlaceId: Map<string, { status: string; properties: any | null }>): DiscoveryResult[] {
     return features.map((feature, index) => {
       const props = feature?.properties ?? {};
       const raw = props.datasource?.raw ?? props.raw ?? {};
@@ -161,15 +199,32 @@ export class GeoapifyProvider implements DiscoveryProvider {
       const name = String(props.name || props.address_line1 || raw.name || '').trim();
       const latitude = validCoordinate(coordinates[1] ?? props.lat, -90, 90);
       const longitude = validCoordinate(coordinates[0] ?? props.lon, -180, 180);
-      const email = String(props.email || props.contact?.email || raw.email || raw['contact:email'] || '').trim();
-      const phone = String(props.phone || props.contact?.phone || raw.phone || raw['contact:phone'] || '').trim();
-      const website = safeHttpUrl(props.website || props.url || raw.website || raw['contact:website']);
+      const detailsResult = detailsByPlaceId.get(String(props.place_id || ''));
+      const details = detailsResult?.properties || {};
+      const contact = details.contact || props.contact || {};
+      const ownerDetails = details.owner_details || {};
+      const email = String(contact.email || props.email || raw.email || raw['contact:email'] || '').trim();
+      const phone = String(contact.phone || props.phone || raw.phone || raw['contact:phone'] || '').trim();
+      const website = safeHttpUrl(ownerDetails.website || details.website || contact.website || props.website || props.url || raw.website || raw['contact:website']);
       const address = String(props.formatted || [props.address_line1, props.address_line2, props.city, props.state, props.country].filter(Boolean).join(', ') || '').trim();
       const osmType = String(raw.osm_type || props.datasource?.raw?.osm_type || '');
       const osmId = String(raw.osm_id || props.datasource?.raw?.osm_id || '');
       const sourceUrl = ['node', 'way', 'relation'].includes(osmType) && /^\\d+$/.test(osmId)
         ? `https://www.openstreetmap.org/${osmType}/${osmId}`
         : undefined;
+      const socialFields: Record<string, unknown> = {
+        facebook: contact.facebook || raw['contact:facebook'] || raw.facebook,
+        instagram: contact.instagram || raw['contact:instagram'] || raw.instagram,
+        linkedin: contact.linkedin || raw['contact:linkedin'],
+        twitter: contact.twitter || raw['contact:twitter'] || raw.twitter,
+        youtube: contact.youtube || raw['contact:youtube'],
+        tiktok: contact.tiktok || raw['contact:tiktok'],
+        whatsapp: contact.whatsapp || raw['contact:whatsapp'],
+        telegram: contact.telegram || raw['contact:telegram'],
+      };
+      const socialProfiles = Object.entries(socialFields)
+        .map(([platform, value]) => ({ platform, url: safeHttpUrl(value), status: 'unverified_candidate', source: 'geoapify_place_details_or_osm_tags' }))
+        .filter((item: any) => Boolean(item.url));
 
       return {
         id: `geoapify-${String(props.place_id || props.datasource?.raw?.osm_id || index)}`,
@@ -187,6 +242,10 @@ export class GeoapifyProvider implements DiscoveryProvider {
           placeId: props.place_id,
           sourceUrl,
           sourceEvidence: sourceUrl ? 'openstreetmap_object_link_from_geoapify_record' : 'geoapify_place_record_only',
+          detailsApiStatus: detailsResult?.status || 'not_requested',
+          contactSource: detailsResult?.status === 'retrieved' ? 'geoapify_place_details' : 'geoapify_places_or_osm_tags',
+          contactVerificationStatus: 'unverified_candidate',
+          socialProfiles,
           categories,
           datasource: props.datasource?.sourcename || props.datasource?.name,
           attribution: 'Geoapify and OpenStreetMap attribution required by the free plan',
