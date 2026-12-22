@@ -39,9 +39,9 @@ export interface ProviderQuotaInfo {
 function sanitizeProviderError(error: unknown): string {
   const raw = error instanceof Error ? error.message : 'Unknown provider error';
   return raw
-    .replace(/(\\bBearer\\s+)[A-Za-z0-9._~+\\/-]+=*/gi, '$1[REDACTED]')
-    .replace(/([?&](?:key|api_key|apikey|token|access_token|authorization)=)[^&\\s]+/gi, '$1[REDACTED]')
-    .replace(/((?:api[_ -]?key|access[_ -]?token|authorization)\\s*[:=]\\s*)[^\\s,;]+/gi, '$1[REDACTED]')
+    .replace(/(\bBearer\s+)[A-Za-z0-9._~+\/-]+=*/gi, '$1[REDACTED]')
+    .replace(/([?&](?:key|api_key|apikey|token|access_token|authorization)=)[^&\s]+/gi, '$1[REDACTED]')
+    .replace(/((?:api[_ -]?key|access[_ -]?token|authorization)\s*[:=]\s*)[^\s,;]+/gi, '$1[REDACTED]')
     .slice(0, 300);
 }
 
