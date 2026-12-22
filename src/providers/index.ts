@@ -36,6 +36,15 @@ export interface ProviderQuotaInfo {
   resetsAt: Date;
 }
 
+function sanitizeProviderError(error: unknown): string {
+  const raw = error instanceof Error ? error.message : 'Unknown provider error';
+  return raw
+    .replace(/(\\bBearer\\s+)[A-Za-z0-9._~+\\/-]+=*/gi, '$1[REDACTED]')
+    .replace(/([?&](?:key|api_key|apikey|token|access_token|authorization)=)[^&\\s]+/gi, '$1[REDACTED]')
+    .replace(/((?:api[_ -]?key|access[_ -]?token|authorization)\\s*[:=]\\s*)[^\\s,;]+/gi, '$1[REDACTED]')
+    .slice(0, 300);
+}
+
 export class ProviderRegistry {
   private providers: DiscoveryProvider[] = [];
   private config: Record<string, any> = {};
@@ -89,7 +98,7 @@ export class ProviderRegistry {
         results.push(...safeResults);
         providerStatuses.push({ name: provider.name, status: safeResults.length ? 'succeeded' : 'no_results', resultCount: safeResults.length });
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Unknown provider error';
+        const message = sanitizeProviderError(error);
         console.error(`Error searching ${provider.name}:`, message);
         providerStatuses.push({ name: provider.name, status: 'failed', resultCount: 0, error: message });
       }
