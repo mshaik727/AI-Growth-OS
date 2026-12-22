@@ -194,6 +194,20 @@ export class LeadDatabase {
     return rows.map((row: LeadDbRow) => LeadModel.fromDbRow(row));
   }
 
+  getLeadsByWorkflowRunId(workflowRunId: string, limit: number = 100): Lead[] {
+    if (!workflowRunId?.trim()) return [];
+    const stmt = this.db.prepare(`
+      SELECT * FROM leads
+      WHERE deleted_at IS NULL
+        AND json_valid(metadata)
+        AND json_extract(metadata, '$.workflowRunId') = ?
+      ORDER BY created_at DESC, id ASC
+      LIMIT ?
+    `);
+    const rows = stmt.all(workflowRunId, Math.max(1, Math.min(limit, 500))) as LeadDbRow[];
+    return rows.map((row) => LeadModel.fromDbRow(row));
+  }
+
   getLeadById(id: string): Lead | undefined {
     const stmt = this.db.prepare('SELECT * FROM leads WHERE id = ?');
     const row = stmt.get(id);
