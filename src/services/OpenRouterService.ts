@@ -119,6 +119,44 @@ export class OpenRouterService {
     };
   }
 
+  private async verifyCurrentModelPricing(modelId: string): Promise<void> {
+    if (!this.apiKey) throw new Error('OpenRouter API key not configured');
+
+    // OpenRouter documents GET /models as the current model catalogue, including
+    // pricing. Re-check immediately before every completion: if the exact model
+    // is missing, pricing is missing/non-zero, or the catalogue cannot be read,
+    // fail closed before reserving a completion slot or sending a prompt.
+    let response: Response;
+    try {
+      response = await fetch(`${this.baseUrl}/models`, {
+        method: 'GET',
+        headers: { 'Authorization': `Bearer ${this.apiKey}`, 'Accept': 'application/json' },
+        signal: AbortSignal.timeout(10000),
+      });
+    } catch {
+      throw new Error('Could not verify current OpenRouter model pricing; generation blocked to protect the zero-cost rule');
+    }
+    if (!response.ok) {
+      throw new Error(`Could not verify current OpenRouter model pricing (HTTP ${response.status}); generation blocked`);
+    }
+
+    let payload: any;
+    try {
+      payload = await response.json();
+    } catch {
+      throw new Error('OpenRouter model catalogue response was invalid; generation blocked');
+    }
+    const model = Array.isArray(payload?.data) ? payload.data.find((item: any) => item?.id === modelId) : undefined;
+    if (!model || !model.pricing) {
+      throw new Error(`Exact model ${modelId} or its pricing was not present in the current catalogue; generation blocked`);
+    }
+    const promptPrice = Number(model.pricing.prompt);
+    const completionPrice = Number(model.pricing.completion);
+    if (!Number.isFinite(promptPrice) || !Number.isFinite(completionPrice) || promptPrice !== 0 || completionPrice !== 0) {
+      throw new Error(`Exact model ${modelId} is not currently confirmed at $0 input and output pricing; generation blocked`);
+    }
+  }
+
   private async dispatchRequest(request: OpenRouterRequest): Promise<OpenRouterResponse> {
     if (!this.apiKey) {
       throw new Error('OpenRouter API key not configured');
@@ -292,7 +330,11 @@ export class OpenRouterService {
       inHalfOpenMode = true;
     }
 
-    // 4. Reserve quota (only executed if all circuit breaker checks pass)
+    // 4. Re-check live provider catalogue pricing before reserving or sending prompts.
+    // If pricing changes or the catalogue is unreachable, fail closed with no completion request.
+    await this.verifyCurrentModelPricing(request.model);
+
+    // 5. Reserve quota (only executed if all checks pass)
     const quotaReserved = await this.reserveQuota(request.model);
     if (!quotaReserved) {
       if (inHalfOpenMode && this.halfOpenGate) {
