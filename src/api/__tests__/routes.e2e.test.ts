@@ -236,12 +236,23 @@ async function runTests(): Promise<TestResult> {
   });
   for (const request of [
     { method: 'POST' as const, url: '/research/tasks', payload: { query: 'dentists', location: 'Bengaluru' } },
-    { method: 'GET' as const, url: '/providers/search?query=dentists' },
-    { method: 'POST' as const, url: '/openrouter/generate', payload: { model: 'qwen/qwen3.8-27b:free', messages: [{ role: 'user', content: 'test' }] } }
+    { method: 'GET' as const, url: '/providers/search?query=dentists' }
   ]) {
     const response = await failClosedApp.inject(request);
-    if (response.statusCode !== 503) throw new Error(`default zero-cost gate should block ${request.url}, got ${response.statusCode}`);
+    if (response.statusCode !== 503) throw new Error(`unverified discovery provider should be blocked at ${request.url}, got ${response.statusCode}`);
   }
+  const paidModelResponse = await failClosedApp.inject({
+    method: 'POST',
+    url: '/openrouter/generate',
+    payload: { model: 'openai/gpt-4o', messages: [{ role: 'user', content: 'test' }] }
+  });
+  if (paidModelResponse.statusCode !== 403) throw new Error(`paid model ID should be rejected, got ${paidModelResponse.statusCode}`);
+  const freeModelResponse = await failClosedApp.inject({
+    method: 'POST',
+    url: '/openrouter/generate',
+    payload: { model: 'qwen/qwen3.8-27b:free', messages: [{ role: 'user', content: 'test' }] }
+  });
+  if (freeModelResponse.statusCode !== 200) throw new Error(`exact allowlisted free model should be accepted, got ${freeModelResponse.statusCode}`);
   await failClosedApp.close();
 
   // Health check and local dashboard
