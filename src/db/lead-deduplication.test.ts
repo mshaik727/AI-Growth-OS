@@ -156,6 +156,10 @@ function runTests(): void {
       leadId: evidenceLead.id, channel: 'email', contactValue: 'hello@evidence.example', status: 'verified',
       method: 'email_challenge', checkedBy: 'test-reviewer'
     }), 'verified status must require an evidence URL');
+    assert(!db.recordPermissionEvent({
+      leadId: evidenceLead.id, channel: 'email', eventType: 'consent_granted',
+      purpose: 'Requested website proposal', recordedBy: 'test-reviewer'
+    }), 'consent grants must require a supporting evidence URL');
     assert(db.recordContactCheck({
       leadId: evidenceLead.id, channel: 'email', contactValue: 'hello@evidence.example', status: 'verified',
       method: 'email_challenge', evidenceUrl: 'https://evidence.example/verify?token=fixture-secret',
