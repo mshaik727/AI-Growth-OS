@@ -180,6 +180,10 @@ function runTests(): void {
     assert(controls.permissionEvents.length === 2, 'consent and opt-out events must both be retained');
     assert(controls.permissionEvents.some((event: any) => event.eventType === 'opt_out'), 'opt-out event must remain visible');
     assert(controls.outreachEnabled === false, 'recorded checks and consent must not enable outreach automatically');
+    assert((controls.checks[0] as any).currentlyApplies === true, 'verification should apply only while the checked contact value remains current');
+    assert(db.updateLead(evidenceLead.id, { email: 'new-contact@evidence.example' }), 'contact candidate should be updateable');
+    const afterContactChange = db.getLeadContactControls(evidenceLead.id) as any;
+    assert(afterContactChange.checks[0].currentlyApplies === false, 'a verification must stop applying when the contact value changes');
     let appendOnlyProtected = false;
     try { (db as any).db.prepare('DELETE FROM lead_permission_events WHERE lead_id = ?').run(evidenceLead.id); }
     catch { appendOnlyProtected = true; }
