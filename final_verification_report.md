@@ -1,5 +1,9 @@
 # f5d3 Independent Verification Report — Phase 3.1 Final
 
+> **HISTORICAL REPORT — SUPERSEDED; NOT CURRENT RELEASE APPROVAL.** This report describes a 2026-12-15 documentation-only phase and historical test results. Its “READY FOR INDEPENDENT REVIEW” status, test counts, and model/free-tier descriptions do not establish current V4 readiness. The current V4 branch has since changed source code and default-deny policies. As of 2026-12-23, no provider/model is approved, V4 is inactive, and current build/typecheck/tests/n8n execution are UNVERIFIED. See [current product delivery status](docs/product/AI-Growth-OS-product-delivery-status.md) and [current V4 safety guide](docs/operations/v4-workflow-import-and-run-guide.md).
+
+
+
 **Date:** 2026-12-15  
 **Status:** ✅ READY FOR INDEPENDENT REVIEW
 
