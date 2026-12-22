@@ -183,7 +183,8 @@ async function runTests(): Promise<TestResult> {
   const mockRegistry = {
     register: (_provider: unknown) => undefined,
     searchAll: async (_query: string, _options: unknown) => [researchLead],
-    getQuotaInfo: () => []
+    getQuotaInfo: () => [],
+    getAllProviders: () => []
   } as unknown as ProviderRegistry;
   class MockOpenRouterService extends OpenRouterService {
     readonly requests: Array<{ model: string; messages: OpenRouterMessage[] }> = [];
