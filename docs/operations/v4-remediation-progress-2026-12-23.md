@@ -163,3 +163,19 @@ A follow-up source reinspection found that the branch content did not match an e
 - `src/api/__tests__/routes.e2e.test.ts` now expects all model generation to be blocked under the production default policy.
 
 These are source edits only. They have NOT been run locally. Typecheck, test suite, build, DB migration execution, backend startup, n8n import/runtime and end-to-end checks remain UNVERIFIED until executed in a real environment. The previous instructions about two model IDs being allowlisted are superseded by this section.
+
+## Additional security hardening — bounded crawl and extraction requests
+
+Implemented after the default-deny model correction:
+
+- POST /crawl now rejects empty or non-array URL inputs, rejects batches larger than 10, rejects non-string/overlong URLs, and deduplicates accepted URLs.
+- Crawl options are clamped at the API boundary: at most 5 pages, depth 1, 15-second timeout, 1 MB response size, batch size 3 and bounded delay. Caller-supplied browser options and allowLocalHost are not forwarded.
+- POST /extract now validates input types and rejects HTML larger than 1 MB with HTTP 413.
+- Added route regression tests for >10 URL batches and >1 MB extraction input.
+- DNS proxy binds to 127.0.0.1; main backend refuses non-loopback HOST values and checks Host/Origin allowlists. These controls were inspected in source, but their network behavior has not yet been integration-tested.
+
+Still not claimed complete:
+- No local TypeScript typecheck, build or test execution has been run from this GitHub-only session.
+- Request-level local API authentication is not implemented. The service must remain loopback-only; do not expose it on LAN or the public internet.
+- Full browser CSRF review and end-to-end crawler SSRF/redirect/DNS-rebinding tests remain pending.
+- Crawl limits reduce abuse and resource exhaustion but do not replace the required runtime security tests.
