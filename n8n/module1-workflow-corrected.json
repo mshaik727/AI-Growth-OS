@@ -55,7 +55,8 @@
               "neverError": false,
               "responseFormat": "json"
             }
-          }
+          },
+          "timeout": 120000
         }
       },
       "id": "a1b2c3d4-3333-4333-8333-333333333333",
@@ -77,7 +78,8 @@
               "neverError": false,
               "responseFormat": "json"
             }
-          }
+          },
+          "timeout": 15000
         }
       },
       "id": "a1b2c3d4-4444-4444-8444-444444444444",
@@ -92,7 +94,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const task = $input.first()?.json ?? {};\nlet results = null;\nif (typeof task.results_json === 'string' && task.results_json.trim()) {\n  try { results = JSON.parse(task.results_json); }\n  catch (error) { throw new Error('Research task returned invalid results_json: ' + error.message); }\n} else if (task.results && typeof task.results === 'object') {\n  results = task.results;\n}\nconst leads = Array.isArray(results?.leads) ? results.leads : [];\nconst status = task.status ?? 'unknown';\nreturn [{ json: {\n  success: status === 'completed',\n  taskId: task.id ?? null,\n  status,\n  query: task.query ?? null,\n  location: task.location ?? null,\n  requestedMaxLeads: task.max_leads ?? null,\n  discoveredLeadCount: leads.length,\n  leads,\n  analysis: results?.analysis ?? null,\n  verification: results?.verification ?? null,\n  sources: Array.isArray(results?.sources) ? results.sources : [],\n  researchStatus: results?.researchStatus ?? null,\n  error: status === 'failed' ? 'Research task failed. Inspect backend logs and provider status.' : null,\n  createdAt: task.created_at ?? null,\n  completedAt: task.completed_at ?? null\n} }];"
+        "jsCode": "const task = $input.first()?.json ?? {};\nconst parseResults = (value) => {\n  if (value && typeof value === 'object' && !Array.isArray(value)) return value;\n  if (typeof value === 'string' && value.trim()) {\n    try { return JSON.parse(value); }\n    catch (error) { throw new Error('Task results_json is invalid JSON: ' + error.message); }\n  }\n  return {};\n};\nconst results = parseResults(task.results_json ?? task.results);\nconst leads = Array.isArray(results.leads) ? results.leads : [];\nconst status = String(task.status ?? 'unknown').toLowerCase();\nconst completed = status === 'completed';\nconst failed = status === 'failed';\nconst taskId = task.id ?? null;\nif (!taskId) throw new Error('Task status response did not include a task ID.');\nif (!completed && !failed) {\n  throw new Error('Research task ' + taskId + ' returned status \"' + status + '\". The backend POST is expected to finish processing before responding; this is not a completed result.');\n}\nreturn [{ json: {\n  success: completed,\n  taskId,\n  status,\n  query: task.query ?? null,\n  location: task.location ?? null,\n  category: task.category ?? null,\n  requestedMaxLeads: task.max_leads ?? null,\n  discoveredLeadCount: leads.length,\n  leads,\n  analysis: results.analysis ?? null,\n  verification: results.verification ?? null,\n  sources: Array.isArray(results.sources) ? results.sources : [],\n  researchStatus: results.researchStatus ?? null,\n  persistence: {\n    status: 'not_independently_verifiable_per_task',\n    explanation: 'The current API exposes task results but does not expose the IDs/count of database rows inserted for this specific task.'\n  },\n  error: failed ? 'Research task failed. Check backend logs and provider status.' : null,\n  createdAt: task.created_at ?? null,\n  completedAt: task.completed_at ?? null\n} }];\n"
       },
       "id": "a1b2c3d4-5555-4555-8555-555555555555",
       "name": "Format Final Lead Results",
