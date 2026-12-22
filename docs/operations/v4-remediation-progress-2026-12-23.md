@@ -305,3 +305,12 @@ Implemented on the V4 branch:
 Important verification boundary:
 - Changes are confirmed in Git source only. TypeScript typecheck, build and automated tests have not been executed in a real checkout. Do not label these changes TESTED until the Windows commands pass.
 - Provider/model zero-cost gates remain closed; V4 remains inactive; no branches are merged.
+
+## Provider result semantics correction — LocationIQ (2026-12-23)
+
+- LocationIQ's `place_url` is no longer copied into the lead's `website` field. A provider/place record URL is not proof of the business's own website.
+- The adapter now preserves an OpenStreetMap object URL as source evidence when an OSM object ID is available.
+- Website and contact values are explicitly marked as unverified provider candidates.
+- Raw provider error response bodies are no longer echoed in LocationIQ error messages.
+- LocationIQ remains disabled as a discovery provider and is reserved for a future, separately verified address/geocoding enrichment role.
+- Source change is implemented but not tested; the zero-cost allowlist remains empty.
