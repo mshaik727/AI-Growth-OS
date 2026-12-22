@@ -89,3 +89,18 @@ Use a focused query for better provider results (for example, `professional serv
 - **NOT TESTED:** n8n import, node parameter compatibility, backend live responses, model calls, provider API access, SQLite read-back, social-link accuracy and quota lockout.
 - **BLOCKED:** NVIDIA, Gemini and FreeLLMAPI direct integrations pending exact provider credentials/model configuration (redacted), backend adapter implementation and tests.
 - **NOT PRODUCTION APPROVED:** zero-cost billing lockout and full end-to-end tests remain mandatory.
+
+
+## Automated SEO report (V3 enhancement)
+Every discovered business with a website receives a preliminary, evidence-based SEO report stored in `lead.metadata.seoReport`. The report includes crawl status, page title, meta description, H1/H2 counts, image alt-text coverage, canonical URL, viewport meta tag, and internal/external link counts when available from crawler HTML/response. Checks are marked pass, review, unknown, not checked, not measured, or not applicable. It also carries AI-generated SEO summary, technical issues, on-page/content recommendations and priority actions when the model returns valid structured JSON.
+
+Businesses without a verified website receive a `website_development_opportunity` report instead. This is not represented as an SEO audit and does not claim that the business definitely has no website.
+
+### SEO report limitations
+- Preliminary crawl-based audit, not a complete technical SEO audit.
+- Page speed, Core Web Vitals, Google indexation, rankings, backlinks and full mobile usability are explicitly not measured unless a future verified integration supplies evidence.
+- The report is stored in flexible lead metadata; dashboard report viewer/export and a dedicated report API are still required.
+- AI-generated recommendations require schema validation and human review.
+
+### New workflow node
+- **Build and Attach SEO Audit Report:** combines observed crawl evidence with the AI assessment, creates either a preliminary SEO audit or a website-development opportunity report, and attaches it before database persistence.
