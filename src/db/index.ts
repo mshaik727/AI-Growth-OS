@@ -562,7 +562,7 @@ export class LeadDatabase {
     if (!Number.isFinite(Date.parse(checkedAt))) return false;
     if (input.expiresAt && !Number.isFinite(Date.parse(input.expiresAt))) return false;
     const evidenceUrl = this.sanitizeEvidenceUrl(input.evidenceUrl);
-    if (input.evidenceUrl && !evidenceUrl) return false;
+    if ((input.evidenceUrl && !evidenceUrl) || (input.status === 'verified' && !evidenceUrl)) return false;
     try {
       this.db.prepare(`
         INSERT INTO lead_contact_checks
@@ -588,7 +588,7 @@ export class LeadDatabase {
     const occurredAt = input.occurredAt ?? new Date().toISOString();
     if (!Number.isFinite(Date.parse(occurredAt))) return false;
     const evidenceUrl = this.sanitizeEvidenceUrl(input.evidenceUrl);
-    if (input.evidenceUrl && !evidenceUrl) return false;
+    if ((input.evidenceUrl && !evidenceUrl) || (input.eventType === 'consent_granted' && !evidenceUrl)) return false;
     try {
       this.db.prepare(`
         INSERT INTO lead_permission_events
