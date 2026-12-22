@@ -255,6 +255,27 @@ async function runTests(): Promise<TestResult> {
     const response = await failClosedApp.inject(request);
     if (response.statusCode !== 503) throw new Error(`unverified discovery provider should be blocked at ${request.url}, got ${response.statusCode}`);
   }
+  const mismatchedModelApp = fastify({ logger: false });
+  registerRoutes(mismatchedModelApp, config, {
+    registry: mockRegistry,
+    openRouterService: mockOpenRouter,
+    crawler: mockCrawler,
+    zeroCostPolicy: {
+      verified: true,
+      eligibleProviders: ['mock-search'],
+      modelsVerified: true,
+      eligibleModels: ['some-other-provider/model:free'],
+      reason: 'Fixture intentionally mismatches the orchestration service model IDs.'
+    }
+  });
+  const mismatchedResearchResponse = await mismatchedModelApp.inject({
+    method: 'POST', url: '/research/tasks',
+    payload: { query: 'dentists', location: 'Bengaluru', maxLeads: 1 }
+  });
+  if (mismatchedResearchResponse.statusCode !== 503)
+    throw new Error(`research tasks must reject a model allowlist that does not match the orchestration model IDs, got ${mismatchedResearchResponse.statusCode}`);
+  await mismatchedModelApp.close();
+
   const paidModelResponse = await failClosedApp.inject({
     method: 'POST',
     url: '/openrouter/generate',
