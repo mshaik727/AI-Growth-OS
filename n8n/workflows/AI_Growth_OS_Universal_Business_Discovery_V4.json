@@ -746,11 +746,7 @@
   },
   "pinData": {},
   "active": false,
-  "tags": [
-    {
-      "name": "V4 — inactive / backend gate required"
-    }
-  ],
+  "tags": [],
   "meta": {
     "version": "4.0.0",
     "description": "Multi-category country/city discovery with fail-closed zero-cost provider gate, evidence-aware website status, AI review, preliminary SEO report and unsent proposal drafts."
