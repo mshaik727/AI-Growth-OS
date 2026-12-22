@@ -252,7 +252,8 @@ async function runTests(): Promise<TestResult> {
   });
   for (const request of [
     { method: 'POST' as const, url: '/research/tasks', payload: { query: 'dentists', location: 'Bengaluru' } },
-    { method: 'GET' as const, url: '/providers/search?query=dentists' }
+    { method: 'GET' as const, url: '/providers/search?query=dentists' },
+    { method: 'POST' as const, url: '/discovery/run', payload: { country: 'India', city: 'Bengaluru', categories: ['dentists'], limit: 1 } }
   ]) {
     const response = await failClosedApp.inject(request);
     if (response.statusCode !== 503) throw new Error(`unverified discovery provider should be blocked at ${request.url}, got ${response.statusCode}`);
