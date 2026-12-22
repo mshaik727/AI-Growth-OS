@@ -255,6 +255,7 @@ export class LeadDatabase {
     if (updates.latitude !== undefined) { fields.push('latitude = ?'); values.push(updates.latitude); }
     if (updates.longitude !== undefined) { fields.push('longitude = ?'); values.push(updates.longitude); }
     if (updates.name !== undefined) { fields.push('name = ?'); values.push(updates.name); }
+    if (updates.category !== undefined) { fields.push('category = ?'); values.push(updates.category); }
     if (updates.description !== undefined) { fields.push('description = ?'); values.push(updates.description); }
     if (updates.metadata !== undefined) {
       const current = this.db.prepare('SELECT metadata FROM leads WHERE id = ? AND deleted_at IS NULL').get(id);
@@ -290,6 +291,16 @@ export class LeadDatabase {
     try {
       const info = stmt.run(...values);
       if (info.changes > 0) {
+        // Keep the FTS index in sync whenever searchable lead fields change.
+        const updated = this.db.prepare(
+          'SELECT id, name, address, description FROM leads WHERE id = ? AND deleted_at IS NULL'
+        ).get(id);
+        if (updated) {
+          this.db.prepare('DELETE FROM leads_fts WHERE lead_id = ?').run(id);
+          this.db.prepare(
+            'INSERT INTO leads_fts(name, address, description, lead_id) VALUES (?, ?, ?, ?)'
+          ).run(updated.name, updated.address ?? '', updated.description ?? '', updated.id);
+        }
         return true;
       }
       return false;
