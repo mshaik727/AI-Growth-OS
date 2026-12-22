@@ -188,10 +188,12 @@ INSTRUCTIONS:
     const leadDetails = leads.map((lead, i) => {
       return `${i + 1}. ${lead.name}` +
         (lead.category ? ` [${lead.category}]` : '') +
-        (lead.email ? ` - ${lead.email}` : '') +
-        (lead.phone ? ` - ${lead.phone}` : '') +
-        (lead.website ? ` - ${lead.website}` : '') +
-        (lead.address ? ` - ${lead.address}` : '');
+        (lead.email ? ` - email candidate: ${lead.email}` : '') +
+        (lead.phone ? ` - phone candidate: ${lead.phone}` : '') +
+        (lead.website ? ` - website candidate: ${lead.website}` : '') +
+        (lead.address ? ` - address candidate: ${lead.address}` : '') +
+        (lead.source ? ` - provider: ${lead.source}` : '') +
+        (typeof lead.metadata?.sourceUrl === 'string' ? ` - source evidence: ${lead.metadata.sourceUrl}` : '');
     }).join('\n');
 
     return `INDEPENDENT VERIFICATION TASK
@@ -199,7 +201,7 @@ INSTRUCTIONS:
 ORIGINAL ANALYSIS:
 ${analysis}
 
-EVIDENCE (Collects Leads):
+EVIDENCE (UNVERIFIED BUSINESS CANDIDATES):
 ${leadDetails}
 
 RESEARCH QUERY: ${query}
