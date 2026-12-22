@@ -46,7 +46,7 @@ async function load(){
   el('total').textContent=s.total||0;el('qualified').textContent=s.qualified||0;el('review').textContent=s.needsReview||0;el('websites').textContent=s.withWebsite||0;
   var ready=g.verified===true&&g.modelsVerified===true&&(g.eligibleProviders||[]).length>0&&(g.eligibleModels||[]).length>0;
   el('system').textContent=ready?'Ready for gated tests':'Discovery safely paused';el('system').className='pill '+(ready?'ok':'blocked');
-  el('gate').textContent=ready?'Backend reports verified provider and model allowlists. Start with a small supervised test.':'Zero-cost provider gate is closed. '+(g.reason||'No search provider has been approved yet.');
+  var mq=(p.modelQuotas||[])[0];var quotaText=mq?' Free AI quota remaining: '+mq.remaining+'/'+mq.dailyLimit+' today; '+mq.remainingThisMinute+'/'+mq.rateLimitPerMinute+' this minute.':'';el('gate').textContent=(ready?'Backend reports verified provider and model allowlists. Start with a small supervised test.':'Zero-cost provider gate is closed. '+(g.reason||'No search provider has been approved yet.'))+quotaText;
   el('providers').innerHTML=(p.providerAvailability||[]).map(function(x){var allowed=x.enabledByZeroCostAllowlist&&x.locallyAvailable;return '<div class="provider"><span>'+esc(x.name)+'</span><span class="pill '+(allowed?'ok':'blocked')+'">'+(allowed?'Allowlisted':'Blocked')+'</span></div>'}).join('')||'<span class="muted">No providers registered.</span>';
   await loadLeads();
  }catch(e){el('system').textContent='Backend unavailable';el('system').className='pill blocked';message('Dashboard could not load: '+e.message)}
