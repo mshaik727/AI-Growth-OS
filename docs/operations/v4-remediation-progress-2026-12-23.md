@@ -126,4 +126,10 @@ The remediation is committed on `feature/ai-growth-os-v4-workflow`. Key latest c
 - V4 final report attribution: `6d392b02c25dda27f458c7ff1e8bcba271dcda35`
 - CRM dashboard route and attribution: `5eab3f66dd42ce2d34a9a5a8fa668a14f0cff09e`
 - Exact model allowlist/card requirement correction: `89506a155b56ed1b5ac89997f960444a03dd4c13`
-- Route safety tests for model/provider allowlists: `c486ddc7e65b3f754a626db6aa0620737903512c`.
+- Live OpenRouter price preflight: `ebb9d3c2316dbcd33324cfa729a195ddc57e3de0`
+- OpenRouter host pinning: `28cddca6da50e74d3bec161e6d9f10b974228feb`
+- Live price preflight tests: `50bf946b65eb06323a916bd152bbfcc7f0e2a5c4`
+- Custom-host rejection test: `2deb81704b1bb28da2548cf39fcfb257f7fee375`
+- Route safety tests for model/provider allowlists: `c486ddc7e65b3f754a626db6aa0620737903512c`
+- Loopback Host/Origin protections: `59e4c16005b7d5957ea0fdf42df6f8bf1e44ab30`
+- Updated V4 run guide: `4136af43683cdd33710e07ec7fcbd85cb1b39282`.
