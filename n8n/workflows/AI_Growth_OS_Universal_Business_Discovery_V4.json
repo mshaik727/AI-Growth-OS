@@ -445,7 +445,7 @@
       "id": "v4-zero-cost-gate-code",
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const response=$input.first()?.json??{};\nconst gate=response.zeroCostGate??response.data?.zeroCostGate??null;\nconst verified=gate?.verified===true&&Array.isArray(gate.eligibleProviders)&&gate.eligibleProviders.length>0;\nreturn [{json:{zeroCostGateVerified:verified,eligibleProviders:verified?gate.eligibleProviders:[],blockedReason:verified?null:'Backend has not supplied a verified zeroCostGate with eligibleProviders. Provider keys/local counters do not prove free access.',quotaResponseShape:Object.keys(response)}}];"
+        "jsCode": "const response=$input.first()?.json??{};\nconst gate=response.zeroCostGate??response.data?.zeroCostGate??null;\nconst providersVerified=gate?.verified===true&&Array.isArray(gate.eligibleProviders)&&gate.eligibleProviders.length>0;\nconst modelsVerified=gate?.modelsVerified===true&&Array.isArray(gate.eligibleModels)&&gate.eligibleModels.length>0;\nconst verified=providersVerified&&modelsVerified;\nreturn [{json:{zeroCostGateVerified:verified,eligibleProviders:providersVerified?gate.eligibleProviders:[],eligibleModels:modelsVerified?gate.eligibleModels:[],blockedReason:verified?null:'Blocked: backend must independently verify every enabled provider and AI model as genuinely zero-cost, with no card requirement, no paid fallback, a known quota, and a hard stop before exhaustion.',quotaResponseShape:Object.keys(response)}}];"
       },
       "notes": "WHAT THIS NODE DOES (plain English)\nConfirms the backend has verified free-use conditions before any provider search.\n\nExecution sequence: 5 of 26.",
       "notesInFlow": true
