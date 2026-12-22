@@ -29,7 +29,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
   const registry = dependencies.registry || new ProviderRegistry();
   const crawler = dependencies.crawler || new CrawlerService();
   const extractor = dependencies.extractor || new ContentExtractor();
-  const openRouterService = dependencies.openRouterService || new OpenRouterService(config.OPENROUTER_API_KEY);
+  const openRouterService = dependencies.openRouterService || new OpenRouterService(config.OPENROUTER_API_KEY, config.OPENROUTER_BASE_URL);
 
   // Production defaults are registered only when a registry is not injected.
   // Tests can provide a deterministic registry without constructing live providers.
