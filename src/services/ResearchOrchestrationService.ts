@@ -244,7 +244,7 @@ Respond with a structured JSON:
         const qualityProblems = asStringList(parsed.qualityProblems);
         const areasNeedingResearch = asStringList(parsed.areasNeedingResearch);
         const hasFindings = issues.length + unsupportedClaims.length + weakEvidence.length +
-          contradictions.length + qualityProblems.length > 0;
+          contradictions.length + qualityProblems.length + areasNeedingResearch.length > 0;
         return {
           status: status === 'verified' && hasFindings ? 'needs_revision' : status,
           issues,
