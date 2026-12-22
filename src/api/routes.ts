@@ -630,8 +630,10 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
         });
       }
       const report = await n8nResponse.json();
-      const saved = db.updateDiscoveryRun(runId, 'completed', report);
-      return { success: true, runId, historySaved: saved, workflow: 'AI_Growth_OS_Universal_Business_Discovery_V4', report };
+      const runCompleted = report && report.status === 'completed';
+      const reportError = runCompleted ? undefined : 'n8n workflow returned non-success status: ' + String(report?.status || 'missing_status');
+      const saved = db.updateDiscoveryRun(runId, runCompleted ? 'completed' : 'failed', report, reportError);
+      return { success: runCompleted, status: runCompleted ? 'completed' : 'failed', runId, historySaved: saved, workflow: 'AI_Growth_OS_Universal_Business_Discovery_V4', report };
     } catch (error) {
       const message = error instanceof Error && error.name === 'TimeoutError'
         ? 'The local n8n discovery run timed out.'
