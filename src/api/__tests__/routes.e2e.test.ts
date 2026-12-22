@@ -306,6 +306,36 @@ async function runTests(): Promise<TestResult> {
     if (body.id === undefined) throw new Error('id should be defined');
   });
 
+  await test('CRM persistence refuses self-asserted outreach eligibility', async () => {
+    const createResponse = await app.inject({
+      method: 'POST',
+      url: '/leads',
+      payload: {
+        name: 'Unverified Outreach Candidate',
+        email: 'candidate@example.test',
+        source: 'test',
+        metadata: { consentStatus: 'verified', outreachEligibility: 'approved', automationEligible: true }
+      }
+    });
+    if (createResponse.statusCode !== 200) throw new Error(`lead create failed: ${createResponse.statusCode}`);
+    const created = JSON.parse(createResponse.body);
+    const createdLead = await app.inject({ method: 'GET', url: `/leads/${created.id}` });
+    const initial = JSON.parse(createdLead.body);
+    if (initial.metadata.automationEligible !== false || initial.metadata.outreachEligibility !== 'blocked')
+      throw new Error('new leads must be blocked from outreach regardless of supplied metadata');
+
+    const updateResponse = await app.inject({
+      method: 'PUT',
+      url: `/leads/${created.id}`,
+      payload: { metadata: { consentStatus: 'verified', outreachEligibility: 'approved', automationEligible: true } }
+    });
+    if (updateResponse.statusCode !== 200) throw new Error(`lead update failed: ${updateResponse.statusCode}`);
+    const updatedLead = await app.inject({ method: 'GET', url: `/leads/${created.id}` });
+    const saved = JSON.parse(updatedLead.body);
+    if (saved.metadata.automationEligible !== false || saved.metadata.outreachEligibility !== 'blocked')
+      throw new Error('CRM updates must not self-authorize outreach');
+  });
+
   await test('GET /leads returns leads array', async () => {
     const response = await app.inject({
       method: 'GET',
