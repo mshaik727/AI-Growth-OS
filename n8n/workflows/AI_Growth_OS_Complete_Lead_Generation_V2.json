@@ -1,0 +1,451 @@
+{
+  "name": "AI Growth OS — Complete Lead Discovery, Enrichment & Verified Persistence (V2)",
+  "nodes": [
+    {
+      "name": "Receive Discovery Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-growth-os-v2/discover",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "webhookId": "ai-growth-os-v2-discover"
+    },
+    {
+      "name": "Validate Request + Create Run ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const input = $input.first()?.json ?? {};\nconst body = input.body ?? input;\nconst query = String(body.query ?? body.industry ?? '').trim();\nconst location = String(body.location ?? '').trim();\nconst category = String(body.category ?? body.industry ?? '').trim();\nconst limit = Math.min(100, Math.max(1, Number(body.limit ?? 20) || 20));\nif (!query || !location) throw new Error('Request rejected: query and location are required.');\nreturn [{json:{query,location,category,limit,workflowRunId:'n8n-'+$execution.id,requestedAt:new Date().toISOString(),zeroCostOnly:true}}];"
+      }
+    },
+    {
+      "name": "Check Backend Health",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "http://127.0.0.1:3000/health",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "name": "Check Provider Availability",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "http://127.0.0.1:3000/providers/quotas",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "name": "Discover Businesses via Provider Registry",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "http://127.0.0.1:3000/providers/search",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "={{ $('Validate Request + Create Run ID').first().json.query }}"
+            },
+            {
+              "name": "location",
+              "value": "={{ $('Validate Request + Create Run ID').first().json.location }}"
+            },
+            {
+              "name": "category",
+              "value": "={{ $('Validate Request + Create Run ID').first().json.category }}"
+            },
+            {
+              "name": "limit",
+              "value": "={{ $('Validate Request + Create Run ID').first().json.limit }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 120000
+        }
+      }
+    },
+    {
+      "name": "Normalize + Validate Named Businesses",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const req = $('Validate Request + Create Run ID').first().json;\nconst incoming = $input.all().map(x=>x.json);\nlet rows = incoming.length===1 ? incoming[0] : incoming;\nif (!Array.isArray(rows)) rows = rows?.results ?? rows?.data ?? rows?.leads ?? rows?.items ?? [];\nconst generic = new Set(['','business','clinic','dental clinic','dentist','dental clinics','restaurant','store','shop','company','office','service','unknown']);\nconst norm = v => String(v??'').trim().toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();\nconst clean = v => typeof v==='string' ? v.trim() : '';\nconst seen=new Set(), leads=[], rejected=[];\nfor (const r of rows) {\n const name=clean(r.name), source=clean(r.source);\n if (!name || generic.has(norm(name)) || !source) { rejected.push({name,source,reason:!name?'missing_name':(!source?'missing_source':'generic_or_category_placeholder')}); continue; }\n const address=clean(r.address), website=clean(r.website);\n const lat=Number(r.latitude), lon=Number(r.longitude);\n const key=[norm(name),norm(address),norm(website)].join('|');\n if(seen.has(key)){rejected.push({name,source,reason:'duplicate'});continue;}\n seen.add(key);\n const metadata={...(r.metadata||{}),providerRecordId:r.id??undefined,workflowRunId:req.workflowRunId,sourceEvidence:r.metadata?.sourceUrl??r.metadata?.source_url??undefined,identityStatus:'named_provider_candidate'};\n leads.push({name,email:clean(r.email)||undefined,phone:clean(r.phone)||undefined,website:website||undefined,address:address||undefined,latitude:Number.isFinite(lat)&&lat>=-90&&lat<=90?lat:undefined,longitude:Number.isFinite(lon)&&lon>=-180&&lon<=180?lon:undefined,category:clean(r.category)||req.category||'business',description:clean(r.description)||undefined,source,metadata});\n if(leads.length>=req.limit) break;\n}\nreturn [{json:{workflowRunId:req.workflowRunId,request:req,rawCount:rows.length,leads,rejected,rejectedCount:rejected.length,acceptedCount:leads.length}}];"
+      }
+    },
+    {
+      "name": "Any Eligible Businesses?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "has-leads",
+              "leftValue": "={{ $json.acceptedCount }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Prepare Website Crawl Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        -160
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const b=$input.first().json; const urls=[...new Set(b.leads.map(x=>x.website).filter(u=>/^https?:\\/\\//i.test(String(u||''))))]; return [{json:{urls,workflowRunId:b.workflowRunId}}];"
+      }
+    },
+    {
+      "name": "Crawl Public Business Websites",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        -160
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:3000/crawl",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {urls:$json.urls,options:{timeout:30000,batchSize:5,delay:1000}} }}",
+        "options": {
+          "timeout": 180000
+        }
+      }
+    },
+    {
+      "name": "Attach Crawl Evidence + Extract Public Contacts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        -160
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const batch=$('Normalize + Validate Named Businesses').first().json;\nconst raw=$input.all().map(x=>x.json);\nlet crawls=raw.length===1?raw[0]:raw;\nif(!Array.isArray(crawls)) crawls=crawls?.data??crawls?.results??[];\nconst byUrl=new Map(crawls.map(c=>[String(c.url||'').replace(/\\/$/,''),c]));\nconst leads=batch.leads.map(l=>{\n const c=l.website?byUrl.get(String(l.website).replace(/\\/$/,'')):undefined;\n const text=String(c?.textContent??'');\n const emails=[...new Set((text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi)||[]).map(x=>x.toLowerCase()))];\n const phones=[...new Set(text.match(/(?:\\+?\\d[\\d\\s().-]{7,}\\d)/g)||[])];\n return {...l,email:l.email??emails[0],phone:l.phone??phones[0],description:l.description??c?.metadata?.description??undefined,metadata:{...l.metadata,websiteCrawlStatus:c?.success?'success':(l.website?'failed_or_missing':'not_applicable'),websiteTitle:c?.title??undefined,websiteCrawlError:c?.error??undefined,publicEmailsFound:emails.length,publicPhonesFound:phones.length}};\n});\nreturn leads.map(lead=>({json:lead}));"
+      }
+    },
+    {
+      "name": "Persist Lead to SQLite API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2200,
+        -160
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:3000/leads",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {name:$json.name,email:$json.email,phone:$json.phone,website:$json.website,address:$json.address,latitude:$json.latitude,longitude:$json.longitude,category:$json.category,description:$json.description,source:$json.source,metadata:$json.metadata} }}",
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "name": "Capture Saved Lead ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        -160
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const x=$input.first().json;\nconst lead=x.lead??x;\nconst id=x.id??lead.id;\nif(!id) throw new Error('Persistence response did not return a lead ID; refusing to claim saved.');\nreturn [{json:{id,submitted:{name:lead.name,email:lead.email??null,phone:lead.phone??null,website:lead.website??null,address:lead.address??null,source:lead.source??null,category:lead.category??null},persistResponse:x}}];"
+      }
+    },
+    {
+      "name": "Read Back Exact Saved Lead",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        -160
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'http://127.0.0.1:3000/leads/' + encodeURIComponent($json.id) }}",
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "name": "Verify Saved Fields",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        -160
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const saved=$('Capture Saved Lead ID').item.json;\nconst actual=$input.first().json;\nconst fields=['name','email','phone','website','address','source','category'];\nconst mismatches=[];\nfor(const f of fields){const expected=saved.submitted[f]??null;const got=actual[f]??null;if(String(expected??'')!==String(got??''))mismatches.push({field:f,expected,actual:got});}\nreturn [{json:{leadId:saved.id,status:mismatches.length?'mismatch':'verified',exactReadAfterWrite:mismatches.length===0,mismatches,lead:actual}}];"
+      }
+    },
+    {
+      "name": "Final Execution Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3080,
+        -160
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const req=$('Validate Request + Create Run ID').first().json;\nconst normalized=$('Normalize + Validate Named Businesses').first().json;\nconst verified=$input.all().map(x=>x.json);\nconst failed=verified.filter(x=>x.status!=='verified');\nreturn [{json:{status:failed.length?'completed_with_verification_failures':'completed',workflowRunId:req.workflowRunId,request:{query:req.query,location:req.location,limit:req.limit},discovery:{raw:normalized.rawCount,accepted:normalized.acceptedCount,rejected:normalized.rejectedCount},persistence:{attempted:verified.length,verified:verified.filter(x=>x.status==='verified').length,failed:failed.length,exactReadAfterWrite:failed.length===0},aiQualification:{status:'not_configured_in_workflow',reason:'The repository exposes /openrouter/generate, not a verified FreeLLMAPI-only endpoint. This workflow does not call a potentially paid service.'},providerNote:'Discovery calls the existing ProviderRegistry. In this repository OpenStreetMap is always registered; the six keyed integrations run only when their keys are configured. Free-tier eligibility and live provider availability are not asserted.',rejectedSamples:normalized.rejected.slice(0,30),verificationFailures:failed.map(x=>({leadId:x.leadId,mismatches:x.mismatches})),finishedAt:new Date().toISOString()}}];"
+      }
+    },
+    {
+      "name": "Safe Stop — No Named Businesses",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        160
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const x=$input.first().json;return [{json:{status:'no_eligible_named_businesses',workflowRunId:x.workflowRunId,discovered:x.rawCount,accepted:0,rejected:x.rejectedCount,persisted:0,message:'No named business passed validation; no placeholder records were saved.',rejectedSamples:x.rejected.slice(0,30)}}];"
+      }
+    }
+  ],
+  "connections": {
+    "Receive Discovery Request": {
+      "main": [
+        [
+          {
+            "node": "Validate Request + Create Run ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Request + Create Run ID": {
+      "main": [
+        [
+          {
+            "node": "Check Backend Health",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Backend Health": {
+      "main": [
+        [
+          {
+            "node": "Check Provider Availability",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Provider Availability": {
+      "main": [
+        [
+          {
+            "node": "Discover Businesses via Provider Registry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Discover Businesses via Provider Registry": {
+      "main": [
+        [
+          {
+            "node": "Normalize + Validate Named Businesses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize + Validate Named Businesses": {
+      "main": [
+        [
+          {
+            "node": "Any Eligible Businesses?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Eligible Businesses?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Website Crawl Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Safe Stop — No Named Businesses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Website Crawl Request": {
+      "main": [
+        [
+          {
+            "node": "Crawl Public Business Websites",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Crawl Public Business Websites": {
+      "main": [
+        [
+          {
+            "node": "Attach Crawl Evidence + Extract Public Contacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attach Crawl Evidence + Extract Public Contacts": {
+      "main": [
+        [
+          {
+            "node": "Persist Lead to SQLite API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Persist Lead to SQLite API": {
+      "main": [
+        [
+          {
+            "node": "Capture Saved Lead ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Capture Saved Lead ID": {
+      "main": [
+        [
+          {
+            "node": "Read Back Exact Saved Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Back Exact Saved Lead": {
+      "main": [
+        [
+          {
+            "node": "Verify Saved Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Saved Fields": {
+      "main": [
+        [
+          {
+            "node": "Final Execution Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true
+  },
+  "pinData": {},
+  "active": false,
+  "tags": []
+}
