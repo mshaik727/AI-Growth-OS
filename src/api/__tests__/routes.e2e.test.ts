@@ -573,7 +573,7 @@ async function runTests(): Promise<TestResult> {
   await test('Dashboard exposes discovery controls and prompt preview without bypassing the gate', async () => {
     const response = await app.inject({ method: 'GET', url: '/dashboard' });
     if (response.statusCode !== 200) throw new Error(`dashboard should return 200, got ${response.statusCode}`);
-    for (const control of ['id="country"', 'id="city"', 'id="categories"', 'id="promptTemplate"', 'id="opportunity"', 'id="limit"', 'id="promptPreview"', "fetch('/discovery/run'"]) {
+    for (const control of ['id="country"', 'id="city"', 'id="categories"', 'id="promptTemplate"', 'id="opportunity"', 'id="limit"', 'id="promptPreview"', 'id="runHistory"', "fetch('/discovery/run'"]) {
       if (!response.body.includes(control)) throw new Error(`dashboard control missing: ${control}`);
     }
   });
