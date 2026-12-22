@@ -97,13 +97,34 @@ function runTests(): void {
       address: '9 Evidence Street, Bengaluru',
       metadata: {
         providerSource: 'bright-data-web-scraper',
-        sourceUrl: 'https://directory.example/business/evidence-dental',
-        fieldEvidence: { email: { sourceUrl: 'https://evidence.example/contact' } },
+        sourceUrl: 'https://directory.example/business/evidence-dental?api_key=fixture-secret&region=blr',
+        fieldEvidence: { email: { sourceUrl: 'https://evidence.example/contact?token=fixture-secret&view=public' } },
         socialProfiles: ['https://www.linkedin.com/company/evidence-dental'],
       },
     });
     assert(evidenceRepeat.id === evidenceLead.id, 'repeat evidence should attach to the same CRM lead');
     assert(db.getLeadFieldEvidence(evidenceLead.id).length === 5, 'identical repeated evidence should not create duplicate rows');
+
+    const newEvidenceObservation = db.addLead({
+      name: 'Evidence Dental',
+      category: 'dentist',
+      source: 'bright-data-web-scraper',
+      email: 'hello@evidence.example',
+      phone: '+91 80000 00000',
+      website: 'https://evidence.example',
+      address: '9 Evidence Street, Bengaluru',
+      metadata: {
+        providerSource: 'bright-data-web-scraper',
+        sourceUrl: 'https://directory.example/business/evidence-dental/second-source',
+        fieldEvidence: { email: { sourceUrl: 'https://evidence.example/contact/second-source' } },
+        socialProfiles: ['https://www.linkedin.com/company/evidence-dental'],
+      },
+    });
+    assert(newEvidenceObservation.id === evidenceLead.id, 'new source observation should attach to the existing CRM lead');
+    const allEvidence = db.getLeadFieldEvidence(evidenceLead.id);
+    assert(allEvidence.length === 10, 'a genuinely new source URL should append a distinct set of evidence observations');
+    assert(allEvidence.some((item: any) => item.sourceUrl === 'https://directory.example/business/evidence-dental/second-source'),
+      'the distinct source observation URL should be retained');
 
     const otherProvider = db.addLead({
       name: 'Another North Star',
