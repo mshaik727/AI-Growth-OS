@@ -218,7 +218,7 @@
       ],
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "const x=$input.first().json;\nconst lead=x.lead??x;\nconst id=x.id??lead.id;\nif(!id) throw new Error('Persistence response did not return a lead ID; refusing to claim saved.');\nreturn [{json:{id,submitted:{name:lead.name,email:lead.email??null,phone:lead.phone??null,website:lead.website??null,address:lead.address??null,source:lead.source??null,category:lead.category??null},persistResponse:x}}];"
+        "jsCode": "const x=$json;\nconst lead=x.lead??x;\nconst id=x.id??lead.id;\nif(!id) throw new Error('Persistence response did not return a lead ID; refusing to claim saved.');\nreturn {json:{id,submitted:{name:lead.name,email:lead.email??null,phone:lead.phone??null,website:lead.website??null,address:lead.address??null,source:lead.source??null,category:lead.category??null},persistResponse:x}};"
       }
     },
     {
@@ -247,7 +247,7 @@
       ],
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "const saved=$('Capture Saved Lead ID').item.json;\nconst actual=$input.first().json;\nconst fields=['name','email','phone','website','address','source','category'];\nconst mismatches=[];\nfor(const f of fields){const expected=saved.submitted[f]??null;const got=actual[f]??null;if(String(expected??'')!==String(got??''))mismatches.push({field:f,expected,actual:got});}\nreturn [{json:{leadId:saved.id,status:mismatches.length?'mismatch':'verified',exactReadAfterWrite:mismatches.length===0,mismatches,lead:actual}}];"
+        "jsCode": "const saved=$('Capture Saved Lead ID').item.json;\nconst actual=$json;\nconst fields=['name','email','phone','website','address','source','category'];\nconst mismatches=[];\nfor(const f of fields){const expected=saved.submitted[f]??null;const got=actual[f]??null;if(String(expected??'')!==String(got??''))mismatches.push({field:f,expected,actual:got});}\nreturn {json:{leadId:saved.id,status:mismatches.length?'mismatch':'verified',exactReadAfterWrite:mismatches.length===0,mismatches,lead:actual}};"
       }
     },
     {
