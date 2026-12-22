@@ -23,7 +23,7 @@ This is not yet the complete target product. The full cascading discovery prompt
 - Unknown terms, card requirements, commercial/API permission, quotas, reset behavior or billing exposure means BLOCKED.
 - Do not change the backend policy flags, provider/model allowlists, database model rows or V4 gate manually.
 - Do not send emails, WhatsApp messages, social DMs or calls from this workflow.
-- Keep the backend bound to loopback. Authentication is not implemented; do not expose it to a LAN or the public internet.
+- Keep the backend bound to loopback. All API routes except the read-only health check and dashboard shell require the local administrator bearer token. Do not expose the backend to a LAN or the public internet.
 - Keep real credentials only in the local backend `.env` file. Never commit it or paste keys into chat.
 
 ## Local setup (Windows / PowerShell)
@@ -37,7 +37,7 @@ Prerequisite: use the project's supported Node.js runtime and npm. This source u
    npm ci
    ```
 
-3. Copy `.env.example` to `.env` if you need local credentials. Leave all values blank unless you have independently verified the provider's exact free/no-card/billing terms. Adding a key does not open any gate.
+3. Copy `.env.example` to `.env`. Generate and set `AI_GROWTH_OS_ADMIN_TOKEN` using the [local administrator setup guide](docs/operations/v4-admin-auth-setup.md). Leave provider values blank unless you have independently verified the exact free/no-card/billing terms. Adding a key does not open any gate.
 4. Run validation:
 
    ```powershell
@@ -52,7 +52,7 @@ Prerequisite: use the project's supported Node.js runtime and npm. This source u
    npm run dev
    ```
 
-6. Open the basic dashboard at [http://127.0.0.1:3000/dashboard](http://127.0.0.1:3000/dashboard).
+6. Open the dashboard at [http://127.0.0.1:3000/dashboard](http://127.0.0.1:3000/dashboard) and sign in using the local administrator token. The token stays in browser memory only.
 
 If a command fails, stop and retain the full error output. Do not import or activate V4 until the current branch passes typecheck, tests and build. The current branch has not yet been validated in the user's Windows environment.
 
