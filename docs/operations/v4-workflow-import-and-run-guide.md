@@ -181,3 +181,7 @@ The backend must remain bound to loopback. It rejects remote bind hosts, foreign
 
 ### Free-model batch sizing
 V4 uses two inference calls per lead (Qwen assessment + Gemma independent review). Qwen also drafts the proposal, which Gemma reviews in the same second call; a separate proposal-generation call is no longer used. The default request limit is eight leads. Node 05 reads the shared OpenRouter daily and per-minute quota snapshot and blocks requests above current capacity before any discovery begins. Do not increase the limit to bypass the quota gate.
+
+
+### Website evidence and ownership
+A successful crawl only proves that a candidate URL responded. It does not prove that the URL is the business's official website or that the business owns it. V4 labels it `active_candidate_url` and keeps `websiteOwnershipStatus=unverified`. SEO reports are preliminary reviews of candidate URLs. An empty website field is never treated as proof that no website exists.
