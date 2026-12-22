@@ -639,6 +639,7 @@ async function runTests(): Promise<TestResult> {
     });
     const originalFetch = global.fetch;
     let forwarded: any = null;
+    let reportStatus = 'completed';
     global.fetch = async (input: any, init?: any) => {
       if (String(input) !== 'http://127.0.0.1:5678/webhook/ai-growth-os-v4/discover')
         throw new Error('Unexpected outbound URL in discovery proxy test');
@@ -646,7 +647,7 @@ async function runTests(): Promise<TestResult> {
       return {
         ok: true,
         status: 200,
-        json: async () => ({ status: 'completed', workflowRunId: forwarded.workflowRunId, discovery: { raw: 4, accepted: 2 }, providerOutcomes: [{ name: 'mock-search', status: 'succeeded', resultCount: 4 }] })
+        json: async () => ({ status: reportStatus, workflowRunId: forwarded.workflowRunId, discovery: { raw: 4, accepted: 2 }, crmHandoff: { status: reportStatus === 'completed' ? 'saved_and_read_back_verified' : 'saved_with_verification_failures' }, providerOutcomes: [{ name: 'mock-search', status: 'succeeded', resultCount: 4 }] })
       } as Response;
     };
     try {
@@ -676,6 +677,15 @@ async function runTests(): Promise<TestResult> {
         throw new Error('provider outcomes and reconciled counts should be persisted in run detail');
       if (forwarded.location !== 'Bengaluru, India' || forwarded.limit !== 5)
         throw new Error('proxy did not forward the validated search request');
+      reportStatus = 'completed_with_verification_failures';
+      const partialResponse = await proxyApp.inject({ method: 'POST', url: '/discovery/run', payload: { country: 'India', city: 'Bengaluru', categories: ['dentists'], opportunityTypes: ['website_and_seo'], limit: 5 } });
+      const partial = JSON.parse(partialResponse.body);
+      if (partialResponse.statusCode !== 200 || partial.success !== false || partial.status !== 'failed')
+        throw new Error('non-success n8n report must not be represented as a completed discovery run');
+      const partialHistory = await proxyApp.inject({ method: 'GET', url: '/discovery/runs/' + partial.runId });
+      const partialRun = JSON.parse(partialHistory.body);
+      if (partialRun.status !== 'failed' || partialRun.report?.status !== 'completed_with_verification_failures')
+        throw new Error('partial verification report and failed run status must both be preserved');
     } finally {
       global.fetch = originalFetch;
       await proxyApp.close();
