@@ -31,7 +31,10 @@
    - Removed unsupported claims that specific model IDs, request quotas, no-card access, or zero billing were guaranteed.
    - Explicitly documented that NVIDIA, Gemini and FreeLLMAPI adapters are not yet integrated in this V4 backend.
    - Clarified that an API key does not approve a provider or open the zero-cost gate.
-4. `.gitignore`
+4. `src/db/index.ts`
+   - Disabled the legacy Qwen/Gemma model rows: they are no longer seeded as verified-free models and their assumed local quotas are zeroed on database initialization.
+   - This also disables previously-created local rows for those exact legacy IDs. It does not verify or approve any replacement model.
+5. `.gitignore`
    - Changed environment-file exclusion to ignore `.env*` while explicitly keeping `.env.example` tracked.
 
 ## Findings still blocking productive operation
@@ -40,7 +43,7 @@
 The backend zero-cost policy is hard-coded closed with empty provider and model allowlists. This is intentional. Supplying API keys alone cannot open it. Each exact provider and model still needs evidence for API/free-tier eligibility, card requirements, billing exposure, commercial terms, quotas/reset behavior and enforceable stop-before-charge behavior. No provider or model has been verified by this audit.
 
 ### 2. LLM provider support is incomplete — MISSING
-The current route supports the existing OpenRouter adapter only. The Qwen and Gemma model IDs in V4 are legacy/unverified and must not be assumed to exist or be free. NVIDIA, Google Gemini and FreeLLMAPI adapters, model discovery and quota enforcement are not implemented here.
+The current route supports the existing OpenRouter adapter only. The Qwen and Gemma model IDs in V4 are legacy/unverified and must not be assumed to exist or be free. Their legacy database records are now disabled (`is_free=0`, local limits zero) until exact model verification and a controlled allowlist exist. NVIDIA, Google Gemini and FreeLLMAPI adapters, model discovery and quota enforcement are not implemented here.
 
 ### 3. Provider quota counters are not provider billing safeguards — BLOCKED
 The provider adapters maintain local counters/default limits. These are not authoritative provider quotas and cannot prove that a paid request will not occur. A proper provider-specific hard-stop policy is still required before enabling any provider.
@@ -82,3 +85,4 @@ The backend is now loopback-bound by default. The inspected routes include lead 
 - OpenRouter base URL wiring: `6c24d364719794f8a48668272b2b55afb1cd6cb6`
 - Corrected environment template: `452f7163ec197b414c099b4d47b7b31108633331`
 - Environment ignore hardening: `cd158e2dad2df72959bb66049185e655a7996345`
+- Disable unverified legacy model records: `c9c407ece5bb36a2467d45343728b49d725bbec4`
