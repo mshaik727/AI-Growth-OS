@@ -45,6 +45,13 @@ async function runTests(): Promise<TestResult> {
     fs.unlinkSync(testDbPath);
   }
   const testDb = setTestDatabase(testDbPath);
+  // Synthetic test-only model approvals and quotas. Production DB initialization
+  // deliberately seeds these legacy IDs as disabled (is_free=0, limits=0).
+  (testDb as any).db.prepare(`
+    UPDATE openrouter_models
+    SET is_free = 1, daily_limit = 50, rate_limit_per_minute = 20
+    WHERE model_id IN ('qwen/qwen3.8-27b:free', 'google/gemma-4-31b-it:free')
+  `).run();
 
   console.log('\n--- Typed Error Verification ---');
 
@@ -134,7 +141,7 @@ async function runTests(): Promise<TestResult> {
     if (info.remaining !== 49) throw new Error(`remaining should be 49, got ${info.remaining}`);
   });
 
-  await test('shared quota across qwen and gemma models', async () => {
+  await test('quota usage is isolated per model', async () => {
     await clearAllQuotas();
     const db = getDatabase();
 
@@ -147,8 +154,8 @@ async function runTests(): Promise<TestResult> {
     if (totalReservations !== 10) throw new Error(`should have 10 total reservations, got ${totalReservations}`);
 
     const gemmaQuota = new OpenRouterService('test-key').getQuotaInfo('google/gemma-4-31b-it:free');
-    if (gemmaQuota.usedToday !== 10) throw new Error(`gemma should see 10 used reservations, got ${gemmaQuota.usedToday}`);
-    if (gemmaQuota.remaining !== 40) throw new Error(`gemma should have 40 remaining, got ${gemmaQuota.remaining}`);
+    if (gemmaQuota.usedToday !== 0) throw new Error(`gemma quota should remain unused, got ${gemmaQuota.usedToday}`);
+    if (gemmaQuota.remaining !== 50) throw new Error(`gemma should have its independent 50 test slots, got ${gemmaQuota.remaining}`);
   });
 
   await test('rolling 60-second window limit of 20 is enforced', async () => {
@@ -211,9 +218,9 @@ async function runTests(): Promise<TestResult> {
     const blockedByDaily = db.reserveQuotaSlotAtomic('qwen/qwen3.8-27b:free');
     if (blockedByDaily) throw new Error('51st reservation should be blocked by daily limit');
 
-    // Gemma should also be blocked (shared quota)
-    const gemmaBlockedResult = db.reserveQuotaSlotAtomic('google/gemma-4-31b-it:free');
-    if (gemmaBlockedResult) throw new Error('51st gemma reservation should also be blocked by shared quota');
+    // Gemma has its own independent test quota and should still have capacity.
+    const gemmaAllowedResult = db.reserveQuotaSlotAtomic('google/gemma-4-31b-it:free');
+    if (!gemmaAllowedResult) throw new Error('Gemma reservation should succeed on its independent model quota');
   });
 
   await test('atomic quota reservation with transaction rollback on error', async () => {
@@ -385,10 +392,10 @@ async function runTests(): Promise<TestResult> {
 
     // Create a new database instance
     const newTestDb = setTestDatabase(testDbPath);
-    newTestDb.reserveQuotaSlotAtomic('qwen/qwen3.8-27b:free');
-
+    const reservationAfterReset = newTestDb.reserveQuotaSlotAtomic('qwen/qwen3.8-27b:free');
+    if (reservationAfterReset) throw new Error('fresh production-style database must keep unverified models blocked');
     const countAfter = newTestDb.countReservationsTodayUTC();
-    if (countAfter !== 1) throw new Error(`should have 1 reservation after create, got ${countAfter}`);
+    if (countAfter !== 0) throw new Error(`should have 0 reservations after reset, got ${countAfter}`);
 
     newTestDb.close();
   });
