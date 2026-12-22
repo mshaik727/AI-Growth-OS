@@ -6,7 +6,7 @@ export class BrightDataSerpProvider implements DiscoveryProvider {
   private apiKey: string;
   private baseUrl = 'https://brightdata.com/api';
   private quota: ProviderQuotaInfo = {
-    dailyLimit: 500,
+    dailyLimit: 0,
     usedToday: 0,
     remaining: 500,
     resetsAt: new Date(new Date().setHours(24, 0, 0, 0))
