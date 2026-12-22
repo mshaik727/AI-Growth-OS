@@ -242,7 +242,7 @@
         "genericAuthType": "httpHeaderAuth"
       },
       "id": "a2e2c1a7-4a75-4d91-bc80-010100000001",
-      "notes": "WHAT THIS NODE DOES (plain English)\nUses the verified Qwen free model to score website/SEO opportunities and create a first proposal draft in the same AI call. It must use only the supplied evidence.\n\nExecution sequence: 14 of 26.\\n\\nSECURITY SETUP REQUIRED BEFORE USE\\nSelect the shared n8n Header Auth credential named AI Growth OS Local Admin. Its header name must be Authorization and its value must be Bearer followed by the local AI_GROWTH_OS_ADMIN_TOKEN. Never paste the token into workflow fields or export the credential.",
+      "notes": "WHAT THIS NODE DOES (plain English)\nUses the configured Qwen model candidate to score website/SEO opportunities and create a first proposal draft in the same AI call. This model is NOT approved as zero-cost. The backend gate must remain closed unless the exact account entitlement, no-card terms, quotas, reset rules and hard-stop controls are independently verified. Use only supplied evidence.\n\nExecution sequence: 14 of 26.\\n\\nSECURITY SETUP REQUIRED BEFORE USE\\nSelect the shared n8n Header Auth credential named AI Growth OS Local Admin. Its header name must be Authorization and its value must be Bearer followed by the local AI_GROWTH_OS_ADMIN_TOKEN. Never paste the token into workflow fields or export the credential.",
       "notesInFlow": true
     },
     {
@@ -266,7 +266,7 @@
         "genericAuthType": "httpHeaderAuth"
       },
       "id": "a2e2c1a7-4a75-4d91-bc80-010100000002",
-      "notes": "WHAT THIS NODE DOES (plain English)\nUses the verified Gemma free model to independently check Qwen's assessment and proposal for unsupported claims. It does not send anything.\n\nExecution sequence: 15 of 26.\\n\\nSECURITY SETUP REQUIRED BEFORE USE\\nSelect the shared n8n Header Auth credential named AI Growth OS Local Admin. Its header name must be Authorization and its value must be Bearer followed by the local AI_GROWTH_OS_ADMIN_TOKEN. Never paste the token into workflow fields or export the credential.",
+      "notes": "WHAT THIS NODE DOES (plain English)\nUses the configured Gemma model candidate to independently check Qwen's assessment and proposal for unsupported claims. This model is NOT approved as zero-cost. The backend gate must remain closed unless the exact account entitlement, no-card terms, quotas, reset rules and hard-stop controls are independently verified. It does not send anything.\n\nExecution sequence: 15 of 26.\\n\\nSECURITY SETUP REQUIRED BEFORE USE\\nSelect the shared n8n Header Auth credential named AI Growth OS Local Admin. Its header name must be Authorization and its value must be Bearer followed by the local AI_GROWTH_OS_ADMIN_TOKEN. Never paste the token into workflow fields or export the credential.",
       "notesInFlow": true
     },
     {
