@@ -142,6 +142,9 @@ async function runTests(): Promise<void> {
       assert(prompt.includes(analysis), 'should include analysis content');
       assert(prompt.includes('EVIDENCE'), 'should include evidence section');
       assert(prompt.includes('Evidence Lead'), 'should include lead evidence');
+      assert(prompt.includes('email candidate'), 'should label contact values as candidates');
+      assert(prompt.includes('source evidence: https://example.test/evidence'), 'should include source evidence URL');
+      assert(prompt.includes('UNVERIFIED BUSINESS CANDIDATES'), 'should label the evidence as unverified');
     }),
 
     test('parseVerificationResponse correctly parses valid JSON', async () => {
