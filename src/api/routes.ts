@@ -481,6 +481,26 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     },
   };
 
+  app.get('/discovery/runs', async (request, reply) => {
+    const query = request.query as Record<string, unknown>;
+    const limit = parseBoundedInteger(query.limit, 20, 1, 100);
+    const offset = parseBoundedInteger(query.offset, 0, 0, 1000000);
+    if (limit === undefined || offset === undefined) {
+      return reply.status(400).send({ error: 'limit must be 1–100 and offset must be a non-negative whole number' });
+    }
+    return { runs: db.listDiscoveryRuns(limit, offset) };
+  });
+
+  app.get('/discovery/runs/:id', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    if (typeof id !== 'string' || !id.trim() || id.length > 100) {
+      return reply.status(400).send({ error: 'Discovery run ID is invalid' });
+    }
+    const run = db.getDiscoveryRun(id);
+    if (!run) return reply.status(404).send({ error: 'Discovery run not found' });
+    return run;
+  });
+
   app.post('/discovery/run', async (request, reply) => {
     if (!isPlainObject(request.body)) {
       return reply.status(400).send({ error: 'Request body must be a JSON object' });
@@ -559,18 +579,22 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
       });
     }
 
+    const runId = randomUUID();
+    const runRequest = {
+      country: data.country.trim(), city: data.city.trim(), location, query: query.trim(),
+      categories: data.categories.map(value => String(value).trim()), opportunityTypes, limit,
+    };
+    if (!db.createDiscoveryRun(runId, runRequest)) {
+      return reply.status(500).send({ error: 'Could not create discovery run history record. No n8n request was sent.' });
+    }
+
     try {
       const n8nResponse = await fetch('http://127.0.0.1:5678/webhook/ai-growth-os-v4/discover', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
         body: JSON.stringify({
-          country: data.country.trim(),
-          city: data.city.trim(),
-          location,
-          query: query.trim(),
-          categories: data.categories.map(value => String(value).trim()),
-          opportunityTypes,
-          limit,
+          ...runRequest,
+          workflowRunId: runId,
           zeroCostOnly: true,
           excludeRetail: true,
           includeBusinessesWithAndWithoutWebsites: true,
@@ -579,6 +603,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
         signal: AbortSignal.timeout(180000),
       });
       if (!n8nResponse.ok) {
+        db.updateDiscoveryRun(runId, 'failed', undefined, 'n8n webhook returned HTTP ' + n8nResponse.status);
         return reply.status(502).send({
           error: n8nResponse.status === 404
             ? 'The V4 n8n webhook is not available. Import the V4 workflow and activate it only after the zero-cost release checks pass.'
@@ -588,12 +613,14 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
         });
       }
       const report = await n8nResponse.json();
-      return { success: true, workflow: 'AI_Growth_OS_Universal_Business_Discovery_V4', report };
+      const saved = db.updateDiscoveryRun(runId, 'completed', report);
+      return { success: true, runId, historySaved: saved, workflow: 'AI_Growth_OS_Universal_Business_Discovery_V4', report };
     } catch (error) {
       const message = error instanceof Error && error.name === 'TimeoutError'
         ? 'The local n8n discovery run timed out.'
         : 'The local n8n webhook could not be reached. Confirm n8n is running and V4 is imported/active.';
-      return reply.status(503).send({ error: message, type: 'n8n_unavailable' });
+      db.updateDiscoveryRun(runId, 'failed', undefined, message);
+      return reply.status(503).send({ error: message, type: 'n8n_unavailable', runId });
     }
   });
 
