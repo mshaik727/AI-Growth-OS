@@ -568,6 +568,71 @@ async function runTests(): Promise<TestResult> {
     }
   });
 
+  await test('Dashboard exposes discovery controls and prompt preview without bypassing the gate', async () => {
+    const response = await app.inject({ method: 'GET', url: '/dashboard' });
+    if (response.statusCode !== 200) throw new Error(`dashboard should return 200, got ${response.statusCode}`);
+    for (const control of ['id="country"', 'id="city"', 'id="categories"', 'id="promptTemplate"', 'id="opportunity"', 'id="limit"', 'id="promptPreview"', "fetch('/discovery/run'"]) {
+      if (!response.body.includes(control)) throw new Error(`dashboard control missing: ${control}`);
+    }
+  });
+
+  await test('Discovery run proxy forwards only after provider/model/quota preflight', async () => {
+    const proxyApp = fastify({ logger: false });
+    const proxyRegistry = {
+      getProviders: (_names: string[]) => [{ name: 'mock-search' }],
+      getAllProviders: () => [{ name: 'mock-search' }],
+      getQuotaInfo: () => [],
+    } as unknown as ProviderRegistry;
+    const proxyOpenRouter = {
+      getQuotaInfo: (_modelId: string) => ({ remaining: 100, remainingThisMinute: 20, dailyLimit: 100, rateLimitPerMinute: 20 }),
+    } as unknown as OpenRouterService;
+    registerRoutes(proxyApp, config, {
+      registry: proxyRegistry,
+      openRouterService: proxyOpenRouter,
+      crawler: mockCrawler,
+      zeroCostPolicy: {
+        verified: true,
+        eligibleProviders: ['mock-search'],
+        modelsVerified: true,
+        eligibleModels: ['qwen/qwen3.8-27b:free', 'google/gemma-4-31b-it:free'],
+        reason: 'Deterministic fixture-only policy; never used by production startup.'
+      }
+    });
+    const originalFetch = global.fetch;
+    let forwarded: any = null;
+    global.fetch = async (input: any, init?: any) => {
+      if (String(input) !== 'http://127.0.0.1:5678/webhook/ai-growth-os-v4/discover')
+        throw new Error('Unexpected outbound URL in discovery proxy test');
+      forwarded = JSON.parse(String(init?.body ?? '{}'));
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ status: 'completed', workflowRunId: 'fixture-run' })
+      } as Response;
+    };
+    try {
+      const response = await proxyApp.inject({
+        method: 'POST',
+        url: '/discovery/run',
+        payload: {
+          country: 'India',
+          city: 'Bengaluru',
+          categories: ['dentists'],
+          opportunityTypes: ['website_and_seo'],
+          limit: 5
+        }
+      });
+      if (response.statusCode !== 200) throw new Error(`proxy should return 200, got ${response.statusCode}: ${response.body}`);
+      if (!forwarded || forwarded.excludeRetail !== true || forwarded.zeroCostOnly !== true)
+        throw new Error('proxy must force retail exclusion and zero-cost-only policy');
+      if (forwarded.location !== 'Bengaluru, India' || forwarded.limit !== 5)
+        throw new Error('proxy did not forward the validated search request');
+    } finally {
+      global.fetch = originalFetch;
+      await proxyApp.close();
+    }
+  });
+
   await test('GET /leads returns leads array', async () => {
     const response = await app.inject({
       method: 'GET',
