@@ -179,3 +179,10 @@ Still not claimed complete:
 - Request-level local API authentication is not implemented. The service must remain loopback-only; do not expose it on LAN or the public internet.
 - Full browser CSRF review and end-to-end crawler SSRF/redirect/DNS-rebinding tests remain pending.
 - Crawl limits reduce abuse and resource exhaustion but do not replace the required runtime security tests.
+
+
+## DNS/SSRF correction — inspect all DNS answers
+
+A source review found the resolver helper previously retained only the first IPv4 and first IPv6 answer. A hostname returning multiple addresses could therefore hide a private address later in the DNS answer set. The DNS proxy now extracts and normalizes every returned A/AAAA record before destination policy checks. A regression test supplies mixed public/private IPv4 and IPv6 records and asserts that all four are retained and a private answer remains detectable.
+
+This is an implemented source correction plus an added test, not a test pass. Typecheck and runtime test execution remain pending. The DNS proxy still binds to loopback, and the backend must not be exposed beyond loopback until authentication and the complete SSRF test suite have passed.
