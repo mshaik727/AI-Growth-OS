@@ -435,3 +435,8 @@ Implemented on `feature/ai-growth-os-v4-workflow`:
 - Added database and API regression tests for candidate evidence, source scope, repeated discoveries, and the no-automatic-verification rule.
 - Outreach remains blocked; no consent/ownership/deliverability workflow was added or approved.
 - **Verification boundary:** code and test changes committed; automated tests, TypeScript build, SQLite runtime, dashboard/browser rendering and Windows validation have not been run in this environment.
+
+- Existing non-deleted CRM records are backfilled idempotently from their stored values and existing discovery-source metadata; backfilled evidence remains `discovered` and `record_level`, never verified.
+- The dashboard lead-detail panel now retrieves and displays field evidence, provider, source link, observation time, scope and verification status.
+- Persisted evidence source URLs have user-info, fragments and common credential-like query parameters stripped before storage. Social-profile evidence accepts string URLs only; object-shaped values are not stringified into false candidates.
+- Added regression coverage for legacy backfill and credential-query redaction. These tests are authored but still **not executed**.
