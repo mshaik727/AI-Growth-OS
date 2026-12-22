@@ -528,7 +528,8 @@ async function runTests(): Promise<TestResult> {
     if (first.id !== repeat.id) throw new Error('same exact business/address should merge into one CRM record');
     const merged = db.getLeadById(first.id);
     if (merged?.email !== 'hello@repeat.example') throw new Error('merge should fill a missing contact candidate without overwriting existing fields');
-    if (!Array.isArray(merged?.metadata.discoverySources) || merged?.metadata.discoverySources.length !== 2)
+    const discoverySources = merged?.metadata.discoverySources;
+    if (!Array.isArray(discoverySources) || discoverySources.length !== 2)
       throw new Error('CRM should retain both original and repeat discovery source records');
 
     const differentLocation = db.addLead({
