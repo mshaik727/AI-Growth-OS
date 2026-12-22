@@ -118,6 +118,8 @@ Maximum Leads Requested: ${maxLeads}
 COLLECTED LEADS (${leads.length} found):
 ${leadDetails}
 
+EVIDENCE WARNING: All records, website URLs, email addresses and phone numbers above are unverified candidates, not confirmed facts or permission to contact.
+
 INSTRUCTIONS:
 1. Provide a structured analysis synthesizing these leads
 2. Identify patterns, commonalities, and notable findings
