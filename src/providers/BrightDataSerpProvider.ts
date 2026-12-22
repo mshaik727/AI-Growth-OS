@@ -28,7 +28,6 @@ export class BrightDataSerpProvider implements DiscoveryProvider {
 
     const url = new URL(`${this.baseUrl}/v1/serp`);
     url.searchParams.set('query', query);
-    url.searchParams.set('api_key', this.apiKey);
     url.searchParams.set('format', 'json');
 
     if (options.location) {
@@ -39,19 +38,18 @@ export class BrightDataSerpProvider implements DiscoveryProvider {
       url.searchParams.set('category', options.category);
     }
 
-    url.searchParams.set('geo_location', 'India');
     url.searchParams.set('device', 'desktop');
 
     const response = await fetch(url.toString(), {
       method: 'GET',
+      signal: AbortSignal.timeout(30000),
       headers: {
         'Authorization': `Bearer ${this.apiKey}`
       }
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`Bright Data SERP API error: ${response.statusText} - ${errorText}`);
+      throw new Error(`Bright Data SERP request failed with HTTP ${response.status}`);
     }
 
     const data = (await response.json()) as any;
@@ -61,24 +59,39 @@ export class BrightDataSerpProvider implements DiscoveryProvider {
   }
 
   private parseResults(results: any[], options: SearchOptions): DiscoveryResult[] {
-    return (results || []).slice(0, options.limit || 10).map((item, index) => ({
-      id: `bright-data-serp-${item.position || index}`,
-      name: item.title || '',
-      email: item.email,
-      phone: item.phone,
-      website: item.link,
-      address: item.address || '',
-      latitude: item.coordinates ? item.coordinates.latitude : 0,
-      longitude: item.coordinates ? item.coordinates.longitude : 0,
-      category: options.category || item.category || 'search_result',
-      description: item.snippet || item.content || '',
-      source: this.name,
-      metadata: {
-        position: item.position,
-        engine: item.engine,
-        search_time: item.search_time
-      }
-    }));
+    return (Array.isArray(results) ? results : []).slice(0, options.limit || 10).map((item, index) => {
+      const sourceUrl = typeof item.link === 'string' ? item.link : '';
+      const website = (() => {
+        try {
+          const parsed = new URL(sourceUrl);
+          return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.toString() : undefined;
+        } catch { return undefined; }
+      })();
+      const latitude = Number(item.coordinates?.latitude);
+      const longitude = Number(item.coordinates?.longitude);
+      const title = String(item.title || '').trim();
+      return {
+        id: `bright-data-serp-${item.position || index}`,
+        name: title,
+        website,
+        address: typeof item.address === 'string' ? item.address : undefined,
+        latitude: Number.isFinite(latitude) && latitude >= -90 && latitude <= 90 ? latitude : undefined,
+        longitude: Number.isFinite(longitude) && longitude >= -180 && longitude <= 180 ? longitude : undefined,
+        category: options.category || item.category || 'web_search_candidate',
+        description: String(item.snippet || item.content || '').trim() || undefined,
+        source: this.name,
+        metadata: {
+          sourceUrl: website,
+          sourceTitle: title,
+          sourceType: 'web_search_result_not_verified_business_listing',
+          position: item.position,
+          engine: item.engine,
+          search_time: item.search_time,
+          websiteStatus: website ? 'candidate_url_unverified' : 'unknown_not_checked',
+          contactEvidence: { email: 'not_verified_from_search_snippet', phone: 'not_verified_from_search_snippet' },
+        },
+      };
+    }).filter(item => Boolean(item.name));
   }
 
   getQuotaInfo(): ProviderQuotaInfo {
