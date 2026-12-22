@@ -338,3 +338,17 @@ Additional changes committed after the initial CRM validation work:
 - Added LeadModel persistence tests and ResearchOrchestrationService evidence/status tests; the standard `npm test` provider phase now includes the LeadModel test file.
 
 **Verification boundary:** These changes and tests are committed but have not been executed. Source inspections confirm the new guards and test cases are present; this is not proof of passing TypeScript compilation or runtime tests. No provider/model is approved and V4 remains inactive.
+
+## Continued remediation — provider outcomes, conservative deduplication and no-evidence quota protection (2026-12-23)
+
+Implemented on feature/ai-growth-os-v4-workflow:
+- V4 Node 09 preserves provider execution outcomes per category; Node 24 includes per-provider records and a status summary in the final report.
+- V4 normalization and backend ProviderRegistry no longer collapse businesses by name alone. Strong keys are provider-native ID, exact normalized name/address, or exact name/coordinates.
+- CRM addLead now performs conservative repeat-discovery merging on the same strong identity rules, fills only missing fields, and retains a bounded discoverySources provenance list.
+- The /research/tasks processing path now uses detailed provider results and stores provider outcomes with the task.
+- Research orchestration short-circuits empty discovery sets without calling either model; the verifier status is reflected accurately in the saved research status rather than every result being called verified.
+- Added a Node built-in test for V4 workflow graph/code-node syntax and deterministic normalization behavior, wired into npm test. Updated provider-registry, CRM and research-route regression tests.
+
+Static checks performed in this session: all 15 V4 Code node scripts compile with JavaScript syntax compilation; all 26 workflow nodes remain present; all connection targets resolve; deterministic fixture confirms provider outcomes survive normalization, exact cross-provider duplicate is removed, and same-name/different-location candidates remain distinct. Workflow remains inactive.
+
+**Not verified:** No local TypeScript typecheck, build, committed test suite execution, database migration/runtime test, local n8n import, n8n execution, live provider request, model request or end-to-end run has been performed. The CRM upsert and backend route changes are source-only until those tests pass. No provider/model is approved; zero-cost gates remain closed; no branch is merged.
