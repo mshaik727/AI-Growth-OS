@@ -245,6 +245,30 @@ export class LeadDatabase {
   }
 
   updateLead(id: string, updates: Partial<any>): boolean {
+    if (!updates || typeof updates !== 'object' || Array.isArray(updates)) return false;
+    const stringLimits: Record<string, number> = {
+      email: 320, phone: 80, website: 2048, address: 500,
+      name: 200, category: 120, description: 4000,
+    };
+    for (const [field, maxLength] of Object.entries(stringLimits)) {
+      const value = updates[field];
+      if (value === undefined) continue;
+      if (typeof value !== 'string' || value.length > maxLength) return false;
+      if ((field === 'name' || field === 'category') && !value.trim()) return false;
+    }
+    if (typeof updates.email === 'string' && updates.email &&
+        !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(updates.email)) return false;
+    if (typeof updates.website === 'string' && updates.website) {
+      try {
+        const website = new URL(updates.website);
+        if (website.protocol !== 'http:' && website.protocol !== 'https:') return false;
+      } catch { return false; }
+    }
+    if (updates.latitude !== undefined &&
+        (typeof updates.latitude !== 'number' || !Number.isFinite(updates.latitude) || updates.latitude < -90 || updates.latitude > 90)) return false;
+    if (updates.longitude !== undefined &&
+        (typeof updates.longitude !== 'number' || !Number.isFinite(updates.longitude) || updates.longitude < -180 || updates.longitude > 180)) return false;
+
     const fields: string[] = [];
     const values: any[] = [];
 
@@ -266,11 +290,9 @@ export class LeadDatabase {
       } catch {
         currentMetadata = {};
       }
-      const incomingMetadata = updates.metadata && typeof updates.metadata === 'object' && !Array.isArray(updates.metadata)
-        ? updates.metadata as Record<string, unknown>
-        : {};
-      fields.push('metadata = ?');
-      values.push(JSON.stringify({
+      if (!updates.metadata || typeof updates.metadata !== 'object' || Array.isArray(updates.metadata)) return false;
+      const incomingMetadata = updates.metadata as Record<string, unknown>;
+      const safeMetadata = {
         ...currentMetadata,
         ...incomingMetadata,
         // API/automation callers cannot self-assert outreach permission.
@@ -278,7 +300,11 @@ export class LeadDatabase {
         automationEligible: false,
         outreachEligibility: 'blocked',
         outreachEligibilityReason: 'Contact ownership, deliverability and permission have not been verified by an approved workflow.',
-      }));
+      };
+      const serializedMetadata = JSON.stringify(safeMetadata);
+      if (Buffer.byteLength(serializedMetadata, 'utf8') > 64 * 1024) return false;
+      fields.push('metadata = ?');
+      values.push(serializedMetadata);
     }
 
     if (fields.length === 0) return false;
