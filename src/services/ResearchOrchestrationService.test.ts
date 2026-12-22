@@ -29,6 +29,7 @@ async function runTests(): Promise<void> {
   class MockOpenRouterService extends OpenRouterService {
     private responses: OpenRouterResponse[] = [];
     private currentResponseIndex = 0;
+    private callCount = 0;
 
     constructor() {
       super('mock-api-key');
@@ -45,6 +46,7 @@ async function runTests(): Promise<void> {
       temperature?: number;
       abortSignal?: AbortSignal;
     }): Promise<OpenRouterResponse> {
+      this.callCount++;
       if (request.abortSignal?.aborted) {
         throw new Error('Request cancelled by caller');
       }
@@ -68,11 +70,12 @@ async function runTests(): Promise<void> {
 
     reset(): void {
       this.currentResponseIndex = 0;
+      this.callCount = 0;
       this.responses = [];
     }
 
     getCallCount(): number {
-      return this.currentResponseIndex;
+      return this.callCount;
     }
   }
 
@@ -290,14 +293,6 @@ async function runTests(): Promise<void> {
 
     test('orchestrateResearch does not call verifier when no leads were collected', async () => {
       const mockOpenRouter = new MockOpenRouterService();
-      const qwenResponse: OpenRouterResponse = {
-        id: 'qwen-empty-evidence',
-        object: 'chat.completion',
-        created: Date.now(),
-        model: 'qwen/qwen3.8-27b:free',
-        choices: [{ index: 0, message: { role: 'assistant', content: 'No evidence summary' }, finish_reason: 'stop' }]
-      };
-      mockOpenRouter.queueResponse(qwenResponse);
       const service = new ResearchOrchestrationService(mockOpenRouter as any, null as any);
       const result = await service.orchestrateResearch({
         taskId: 'empty-evidence-task',
@@ -307,7 +302,8 @@ async function runTests(): Promise<void> {
         maxLeads: 10
       });
       assert(result.verification.status === 'needs_revision', 'empty evidence must require revision');
-      assert(mockOpenRouter.getCallCount() === 1, 'verifier model must not be called without evidence');
+      assert(result.qwenUsed === 0 && result.gemmaUsed === 0, 'no model usage should be reported without evidence');
+      assert(mockOpenRouter.getCallCount() === 0, 'no model request should be made without evidence');
     }),
 
     test('orchestrateResearch handles Gemma verification failure', async () => {
