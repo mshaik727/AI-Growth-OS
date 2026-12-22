@@ -4,6 +4,13 @@ import fastifyCors from '@fastify/cors';
 import { registerRoutes } from './api/routes';
 import { getDatabase } from './db';
 
+// Node 24 has a built-in .env loader. Load local credentials before reading
+// process.env; missing .env is allowed so the backend can start in blocked mode.
+import { existsSync } from 'node:fs';
+if (existsSync('.env')) {
+  process.loadEnvFile('.env');
+}
+
 // Keep the API bound to loopback by default. n8n and the backend run locally.
 const config = {
   PORT: process.env.PORT || 3000,
