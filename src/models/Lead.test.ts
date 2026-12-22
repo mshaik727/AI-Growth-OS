@@ -247,6 +247,20 @@ async function runTests(): Promise<void> {
     assert(lead2.source === 'google_places', 'source should be google_places');
   });
 
+  await asyncTest('Persistence rejects malformed contact data, unsafe URLs and oversized fields', () => {
+    const invalidInputs = [
+      { name: 'Bad Email', category: 'business', email: 'not-an-email' },
+      { name: 'Unsafe URL', category: 'business', website: 'javascript:alert(1)' },
+      { name: 'x'.repeat(201), category: 'business' },
+      { name: 'Oversized Metadata', category: 'business', metadata: { notes: 'x'.repeat(65 * 1024) } },
+    ];
+    for (const input of invalidInputs) {
+      let rejected = false;
+      try { LeadModel.toDbRow(input as any); } catch { rejected = true; }
+      assert(rejected, 'invalid lead input must be rejected at the persistence boundary');
+    }
+  });
+
   await asyncTest('Research task creation returns without awaiting the complete research operation', () => {
     const db = setTestDatabase(testDbPath);
 
