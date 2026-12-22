@@ -29,6 +29,17 @@ async function runTests(): Promise<TestResult> {
     })();
   }
 
+  function seedTestOnlyModels(db: any): void {
+    // Explicit test fixtures only. Production initialization always disables these rows.
+    const insert = db.db.prepare(`
+      INSERT OR REPLACE INTO openrouter_models
+        (model_id, provider, display_name, is_free, daily_limit, rate_limit_per_minute)
+      VALUES (?, ?, ?, 1, 50, 20)
+    `);
+    insert.run('qwen/qwen3.8-27b:free', 'Qwen', 'TEST FIXTURE ONLY',);
+    insert.run('google/gemma-4-31b-it:free', 'Google', 'TEST FIXTURE ONLY');
+  }
+
   async function clearAllQuotas(): Promise<void> {
     const db = getDatabase();
     db.clearReservationsForModel('qwen/qwen3.8-27b:free');
@@ -45,6 +56,7 @@ async function runTests(): Promise<TestResult> {
     fs.unlinkSync(testDbPath);
   }
   const testDb = setTestDatabase(testDbPath);
+  seedTestOnlyModels(testDb);
   console.log('\n--- Typed Error Verification ---');
 
   await test('ProviderNetworkError is instance of Error', async () => {
@@ -444,6 +456,7 @@ async function runTests(): Promise<TestResult> {
 
     // Create a new database instance
     const newTestDb = setTestDatabase(testDbPath);
+    seedTestOnlyModels(newTestDb);
     const reservationAfterReset = newTestDb.reserveQuotaSlotAtomic('qwen/qwen3.8-27b:free');
     if (!reservationAfterReset) throw new Error('fresh database should permit a reservation for an exact verified :free model');
     const countAfter = newTestDb.countReservationsTodayUTC();
