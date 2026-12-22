@@ -133,7 +133,7 @@ const dashboardHtml = String.raw`<!doctype html>
 <div class="control-actions"><button class="secondary" id="prepare">Prepare request</button><button id="run" disabled>Start discovery — safely locked</button></div>
 <pre id="requestPreview" class="preview" hidden></pre><pre id="runResult" class="preview" hidden></pre>
 <p class="muted"><a href="http://127.0.0.1:5678/executions" target="_blank" rel="noopener noreferrer">Open n8n executions to inspect node-by-node execution highlights</a></p>
-<p class="muted">The request includes businesses with and without verified websites. A missing website field is never treated as proof that a business has no website. Starting a run is blocked until the backend confirms the exact zero-cost provider/model allowlists and sufficient live quota; the local n8n workflow must also be imported and active.</p>
+<p class="muted">The request includes businesses with and without verified websites. A missing website field is never treated as proof that a business has no website. Starting a run is blocked until the backend confirms the exact zero-cost provider/model allowlists, independently verified account-level quotas and sufficient configured local capacity; the local n8n workflow must also be imported and active.</p>
 </section><div id="message" class="muted"></div>
 <footer class="muted">Place-data attribution when Geoapify records are displayed: <a href="https://www.geoapify.com/" target="_blank" rel="noopener noreferrer">© Geoapify</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></footer>
 </main>
@@ -173,12 +173,15 @@ async function load(){
   var providersPolicy=g.verified===true&&Array.isArray(g.eligibleProviders)&&g.eligibleProviders.length>0;
   var providerReady=providersPolicy&&(p.providerAvailability||[]).some(function(x){return g.eligibleProviders.some(function(name){return String(name).toLowerCase()===String(x.name).toLowerCase()})&&x.locallyAvailable===true&&x.enabledByZeroCostAllowlist===true});
   var modelsReady=g.modelsVerified===true&&Array.isArray(g.eligibleModels)&&g.eligibleModels.length===required.length&&required.every(function(id,index){return g.eligibleModels[index]===id});
+  var accountQuotaReady=g.quotaVerified===true&&p.modelAccountQuotaVerified===true;
   var quotas=p.modelQuotas||[],quotaRows=required.map(function(id){return quotas.find(function(q){return q.modelId===id})}).filter(Boolean);
   var quotaValid=quotaRows.length===required.length&&quotaRows.every(function(q){return Number.isFinite(Number(q.remaining))&&Number.isFinite(Number(q.remainingThisMinute))});
   maxSafeLeads=quotaValid?Math.max(0,Math.min(8,Math.floor(Math.min.apply(null,quotaRows.map(function(q){return Number(q.remaining)}))/2),Math.floor(Math.min.apply(null,quotaRows.map(function(q){return Number(q.remainingThisMinute)}))/2))):0;
-  gateReady=providerReady&&modelsReady&&quotaValid&&maxSafeLeads>0;
+  gateReady=providerReady&&modelsReady&&accountQuotaReady&&quotaValid&&maxSafeLeads>0;
   el('system').textContent=gateReady?'Ready for gated tests':'Discovery safely paused';el('system').className='pill '+(gateReady?'ok':'blocked');
-  var gateText=gateReady?'Backend confirms the exact V4 provider/model allowlists and live quota capacity.':'Zero-cost gate is closed. '+(g.reason||'No provider/model pair has been approved and verified yet.');
+  var gateText=gateReady?'Backend confirms the exact V4 provider/model allowlists, independently verified account quotas and configured local capacity.':'Zero-cost gate is closed. '+(g.reason||'No provider/model pair has been approved and verified yet.');
+  if(providerReady&&modelsReady&&!accountQuotaReady) gateText='Account-level free quotas, reset rules and hard-stop protections are not independently verified. Local counters are not proof of provider account limits.';
+  if(providerReady&&modelsReady&&accountQuotaReady&&!quotaValid) gateText='Configured local model quota counters are missing or invalid. Discovery stays blocked.';
   if(!providerReady&&providersPolicy) gateText='An allowlisted provider is not currently locally available. No search request can start.';
   if(providerReady&&modelsReady&&quotaValid&&maxSafeLeads===0) gateText='No safe model quota capacity remains. Discovery stays blocked.';
   el('gate').textContent=gateText;
