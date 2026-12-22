@@ -367,6 +367,20 @@ async function runTests(): Promise<TestResult> {
     if (unsupportedField.statusCode !== 400) throw new Error(`unsupported fields should return 400, got ${unsupportedField.statusCode}`);
   });
 
+  await test('CRM metadata limit applies after safety fields and merge', async () => {
+    const createdResponse = await app.inject({
+      method: 'POST', url: '/leads',
+      payload: { name: 'Metadata Boundary Lead', metadata: { notes: 'x'.repeat(63 * 1024) } }
+    });
+    if (createdResponse.statusCode !== 200) throw new Error(`metadata boundary lead create failed: ${createdResponse.statusCode}`);
+    const created = JSON.parse(createdResponse.body);
+    const oversizedMerge = await app.inject({
+      method: 'PUT', url: `/leads/${created.id}`,
+      payload: { metadata: { extraNotes: 'y'.repeat(3 * 1024) } }
+    });
+    if (oversizedMerge.statusCode !== 400) throw new Error(`oversized merged metadata should return 400, got ${oversizedMerge.statusCode}`);
+  });
+
   await test('PUT /leads/:id rejects malformed patches and invalid coordinates', async () => {
     const createdResponse = await app.inject({
       method: 'POST', url: '/leads',
