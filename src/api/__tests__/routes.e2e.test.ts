@@ -344,12 +344,16 @@ async function runTests(): Promise<TestResult> {
     const response = await app.inject({
       method: 'PUT',
       url: `/leads/${created.id}`,
-      payload: { name: 'Updated Lead' }
+      payload: { name: 'Updated Lead', metadata: { crmStatus: 'qualified' } }
     });
 
     if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}`);
     const body = JSON.parse(response.body);
     if (body.success !== true) throw new Error('success should be true');
+    const readBack = await app.inject({ method: 'GET', url: `/leads/${created.id}` });
+    const saved = JSON.parse(readBack.body);
+    if (saved.name !== 'Updated Lead') throw new Error('name update should persist');
+    if (saved.metadata?.crmStatus !== 'qualified') throw new Error('CRM metadata update should persist');
   });
 
   await test('GET /leads/:id returns 404 for non-existent lead', async () => {
