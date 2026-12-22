@@ -405,3 +405,12 @@ Implemented on `feature/ai-growth-os-v4-workflow`:
 - Added regression coverage for successful and failed run persistence, history list/detail APIs, report/provider-outcome retention, and the dashboard history panel.
 
 **Verification boundary:** Source changes and test cases are committed, but TypeScript typecheck, build, automated tests, Windows/SQLite runtime, browser rendering, local n8n import and real n8n execution have not been run in this session. The report is only as complete as the payload returned by n8n; no per-node n8n execution trace is being fabricated by this backend history. The production zero-cost provider/model/quota gate remains closed and V4 remains inactive.
+
+## Provider execution safety and failure-report redaction — source implementation (2026-12-23)
+
+- `ProviderRegistry` now sanitizes provider exception messages before both logging and returning provider-level failure outcomes. It redacts common bearer tokens and query/header-style API key, token and authorization values, then bounds the message length.
+- Provider registry tests now exercise a successful provider, an empty successful response (`no_results`), an unavailable provider, a failed provider and a provider excluded by the allowlist.
+- The failure fixture includes dummy API-key and bearer-token values; assertions require both to be absent from the surfaced failure report.
+- Added a direct-call safety test across all nine registered production adapters: with the current default-deny configuration and test keys, each adapter must reject `search()` and make zero network calls. This protects against accidental bypass of the registry's allowlist path.
+
+**Verification boundary:** tests have been authored and committed but not executed in this GitHub-only session. Static source inspection confirms every current production adapter reports zero configured local quota and `isAvailable() === false` in its default configuration; this is not a provider account-level billing guarantee. Zero-cost approval remains blocked pending external account/terms/quota verification and an enforceable hard stop.
