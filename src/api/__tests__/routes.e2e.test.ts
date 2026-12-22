@@ -407,6 +407,34 @@ async function runTests(): Promise<TestResult> {
     if (emptyPatch.statusCode !== 400) throw new Error(`empty patch should return 400, got ${emptyPatch.statusCode}`);
   });
 
+  await test('PUT /leads/:id updates category and refreshes full-text search', async () => {
+    const createdResponse = await app.inject({
+      method: 'POST', url: '/leads',
+      payload: { name: 'Original CRM Search Name', category: 'old-category' }
+    });
+    if (createdResponse.statusCode !== 200) throw new Error(`lead create failed: ${createdResponse.statusCode}`);
+    const created = JSON.parse(createdResponse.body);
+
+    const updateResponse = await app.inject({
+      method: 'PUT', url: `/leads/${created.id}`,
+      payload: { name: 'Updated CRM Search Name', category: 'new-category' }
+    });
+    if (updateResponse.statusCode !== 200) throw new Error(`lead update failed: ${updateResponse.statusCode}`);
+
+    const detailResponse = await app.inject({ method: 'GET', url: `/leads/${created.id}` });
+    const detail = JSON.parse(detailResponse.body);
+    if (detail.name !== 'Updated CRM Search Name' || detail.category !== 'new-category') {
+      throw new Error('lead name/category changes were not persisted');
+    }
+
+    const searchResponse = await app.inject({ method: 'GET', url: '/leads?search=Updated' });
+    if (searchResponse.statusCode !== 200) throw new Error(`updated full-text search failed: ${searchResponse.statusCode}`);
+    const matches = JSON.parse(searchResponse.body);
+    if (!Array.isArray(matches) || !matches.some((lead: any) => lead.id === created.id)) {
+      throw new Error('updated lead was not found in the refreshed full-text index');
+    }
+  });
+
   await test('GET /leads rejects invalid pagination and oversized search strings', async () => {
     const invalidLimit = await app.inject({ method: 'GET', url: '/leads?limit=5000' });
     if (invalidLimit.statusCode !== 400) throw new Error(`invalid limit should return 400, got ${invalidLimit.statusCode}`);
