@@ -97,8 +97,7 @@ export class LeadDatabase {
 
       UPDATE openrouter_models
       SET is_free = 0, daily_limit = 0, rate_limit_per_minute = 0,
-          display_name = 'UNVERIFIED - DISABLED'
-      WHERE model_id IN ('qwen/qwen3.8-27b:free', 'google/gemma-4-31b-it:free');
+          display_name = 'UNVERIFIED - DISABLED';
 
       CREATE INDEX IF NOT EXISTS idx_leads_category ON leads(category);
       CREATE INDEX IF NOT EXISTS idx_leads_source ON leads(source);
