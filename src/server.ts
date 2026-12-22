@@ -53,11 +53,13 @@ async function createServer() {
     app.addHook('onRequest', async (request, reply) => {
       const hostHeader = String(request.headers.host || '').toLowerCase();
       if (!allowedHosts.has(hostHeader)) {
-        return reply.status(403).send({ error: 'Host header is not allowed for the loopback-only backend' });
+        reply.status(403).send({ error: 'Host header is not allowed for the loopback-only backend' });
+        return;
       }
       const origin = request.headers.origin;
       if (origin && !config.CORS_ORIGINS.includes(origin)) {
-        return reply.status(403).send({ error: 'Browser origin is not on the local allowlist' });
+        reply.status(403).send({ error: 'Browser origin is not on the local allowlist' });
+        return;
       }
     });
 
