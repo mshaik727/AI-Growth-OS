@@ -6,10 +6,10 @@ const CATEGORY_MAP: Record<string, string> = {
   'dentists': 'healthcare.dentist',
   'dental clinic': 'healthcare.dentist',
   'dental clinics': 'healthcare.dentist',
-  'doctor': 'healthcare.doctor',
-  'doctors': 'healthcare.doctor',
-  'clinic': 'healthcare.clinic',
-  'clinics': 'healthcare.clinic',
+  'doctor': 'healthcare.clinic_or_praxis',
+  'doctors': 'healthcare.clinic_or_praxis',
+  'clinic': 'healthcare.clinic_or_praxis',
+  'clinics': 'healthcare.clinic_or_praxis',
   'hospital': 'healthcare.hospital',
   'hospitals': 'healthcare.hospital',
   'lawyer': 'office.lawyer',
@@ -18,11 +18,17 @@ const CATEGORY_MAP: Record<string, string> = {
   'accountant': 'office.accountant',
   'accountants': 'office.accountant',
   'accounting firm': 'office.accountant',
-  'real estate agency': 'office.real_estate',
-  'real estate agencies': 'office.real_estate',
-  'marketing agency': 'office.advertising',
-  'marketing agencies': 'office.advertising',
-  'advertising agency': 'office.advertising',
+  'software company': 'office.it',
+  'it company': 'office.it',
+  'consulting firm': 'office.consulting',
+  'consultancy': 'office.consulting',
+  'architect': 'office.architect',
+  'architecture firm': 'office.architect',
+  'real estate agency': 'office.estate_agent',
+  'real estate agencies': 'office.estate_agent',
+  'marketing agency': 'office.advertising_agency',
+  'marketing agencies': 'office.advertising_agency',
+  'advertising agency': 'office.advertising_agency',
   'school': 'education.school',
   'schools': 'education.school',
   'university': 'education.university',
@@ -86,7 +92,7 @@ export class GeoapifyProvider implements DiscoveryProvider {
 
     const categoryInput = normalize(String(options.category || query));
     const category = CATEGORY_MAP[categoryInput] ||
-      ( /^[a-z0-9_]+(?:\.[a-z0-9_]+)*$/i.test(categoryInput) ? categoryInput : 'commercial' );
+      ( /^[a-z0-9_]+(?:\.[a-z0-9_]+)*$/i.test(categoryInput) ? categoryInput : 'office' );
 
     // Geoapify Places requires a spatial filter or bias. Resolve the requested
     // city first, then constrain the Places request to a circle around its centre.
@@ -94,11 +100,9 @@ export class GeoapifyProvider implements DiscoveryProvider {
     geocodeUrl.searchParams.set('text', location);
     geocodeUrl.searchParams.set('format', 'json');
     geocodeUrl.searchParams.set('limit', '1');
-    geocodeUrl.searchParams.set('apiKey', this.apiKey);
-
     const geocodeResponse = await fetch(geocodeUrl.toString(), {
       method: 'GET',
-      headers: { 'Accept': 'application/json' },
+      headers: { 'Accept': 'application/json', 'x-api-key': this.apiKey },
       signal: AbortSignal.timeout(20000),
     });
     if (!geocodeResponse.ok) {
