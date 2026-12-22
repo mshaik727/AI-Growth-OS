@@ -1,5 +1,8 @@
 # V4 Remediation Progress — 2026-12-23
 
+> **Current effective status (latest source state):** V4 is inactive. The production zero-cost provider gate is closed, the production model gate is closed, and both allowlists are empty. No model or search provider is currently approved. Geoapify account-plan smoke testing is still pending. Historical verification notes later in this document describe earlier investigation and must not be read as current permission to run. The later default-deny corrections supersede any older allowlist statements.
+
+
 Branch: `feature/ai-growth-os-v4-workflow`
 
 ## Safety invariants retained
