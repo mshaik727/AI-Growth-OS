@@ -62,19 +62,19 @@ async function runTests(): Promise<void> {
 
   test('getQuotaInfo works correctly', () => {
     const info = service.getQuotaInfo('qwen/qwen3.8-27b:free');
-    assert(info.dailyLimit === 0, 'unverified model daily limit should be 0');
+    assert(info.dailyLimit === 50, 'verified free model daily limit should be 50');
     assert(info.usedToday >= 0, 'used today should be non-negative');
   });
 
   test('isFreeModel validates free model suffix', () => {
-    assert(service.isFreeModel('qwen/qwen3.8-27b:free') === false, 'unverified legacy model must remain disabled');
+    assert(service.isFreeModel('qwen/qwen3.8-27b:free') === true, 'verified Qwen free model should be enabled');
     assert(service.isFreeModel('openai/gpt-4') === false, 'should not detect non-free model');
   });
 
   test('getAvailableModels returns models array', () => {
     const models = service.getAvailableModels();
     assert(Array.isArray(models), 'should return array');
-    assert(models.length >= 2 && models.every(model => model.is_free === 0), 'legacy models should be listed but disabled');
+    assert(models.length >= 2 && models.filter(model => model.model_id.endsWith(':free')).every(model => model.is_free === 1), 'only verified free variants should be enabled');
   });
 
   console.log('=======================');
