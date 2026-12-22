@@ -368,6 +368,9 @@ export class OpenRouterService {
     dailyLimit: number;
     usedToday: number;
     remaining: number;
+    rateLimitPerMinute: number;
+    usedThisMinute: number;
+    remainingThisMinute: number;
     resetsAt: Date;
   } {
     const modelInfo = this.db.getModelInfo(modelId);
@@ -376,6 +379,9 @@ export class OpenRouterService {
         dailyLimit: 0,
         usedToday: 0,
         remaining: 0,
+        rateLimitPerMinute: 0,
+        usedThisMinute: 0,
+        remainingThisMinute: 0,
         resetsAt: new Date(),
       };
     }
@@ -386,6 +392,9 @@ export class OpenRouterService {
     const dailyLimit = isApprovedFree ? Math.max(0, modelInfo.daily_limit) : 0;
     const usedToday = isApprovedFree ? this.db.countReservationsTodayUTC() : 0;
     const remaining = Math.max(0, dailyLimit - usedToday);
+    const rateLimitPerMinute = isApprovedFree ? Math.max(0, modelInfo.rate_limit_per_minute) : 0;
+    const usedThisMinute = isApprovedFree ? this.db.countReservationsInWindow(modelId, 60000) : 0;
+    const remainingThisMinute = Math.max(0, rateLimitPerMinute - usedThisMinute);
     const resetsAt = new Date();
     resetsAt.setUTCHours(23, 59, 59, 999);
 
@@ -393,6 +402,9 @@ export class OpenRouterService {
       dailyLimit,
       usedToday,
       remaining,
+      rateLimitPerMinute,
+      usedThisMinute,
+      remainingThisMinute,
       resetsAt,
     };
   }
