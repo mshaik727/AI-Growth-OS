@@ -363,3 +363,14 @@ Static checks performed in this session: all 15 V4 Code node scripts compile wit
 - Added route tests for default-closed behavior, dashboard controls and a mocked successful handoff. Added a workflow test for Node 05's unavailable/available provider decision.
 
 **Verification boundary:** Dashboard inline JavaScript and all 15 n8n Code node scripts passed source-level syntax compilation. Deterministic Node 05 fixtures passed in-session. No TypeScript build, route E2E execution, browser test, local n8n webhook request, import or live workflow execution has occurred. The endpoint intentionally cannot start a run while the production zero-cost policy is closed. n8n must be running and the V4 workflow imported/active after all release gates pass.
+
+
+## Separate account-level quota approval (2026-12-23)
+
+- Added `quotaVerified` to the explicit zero-cost policy. It defaults to false.
+- Research task creation, direct model generation and the V4 discovery proxy now require account-level quota approval as well as provider/model approval.
+- `/providers/quotas` now explicitly states that model reservations are local shared counters, not provider-confirmed account quotas, and reports `modelAccountQuotaVerified` separately.
+- Dashboard readiness and n8n Node 05 now require the same approval. Local counters alone cannot enable the run button or pass workflow preflight.
+- Added route and workflow regression coverage for the missing-account-quota case.
+
+**Verification boundary:** Source edits committed. Tests have not been executed; no build, local runtime, n8n import or live API calls have occurred. Default production policy remains closed.
