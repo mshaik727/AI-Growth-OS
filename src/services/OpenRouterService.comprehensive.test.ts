@@ -329,13 +329,15 @@ async function runTests(): Promise<TestResult> {
     await clearAllQuotas();
     const originalFetch = global.fetch;
     let calls = 0;
-    global.fetch = (async (input: RequestInfo | URL) => {
+    let completionBody: any = null;
+    global.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       calls++;
       if (String(input).endsWith('/models')) {
         return new Response(JSON.stringify({
           data: [{ id: 'qwen/qwen3.8-27b:free', pricing: { prompt: '0', completion: '0' } }]
         }), { status: 200, headers: { 'Content-Type': 'application/json' } });
       }
+      completionBody = JSON.parse(String(init?.body || '{}'));
       return new Response(JSON.stringify({
         id: 'fixture-completion', object: 'chat.completion', created: Date.now(),
         model: 'qwen/qwen3.8-27b:free',
@@ -348,6 +350,7 @@ async function runTests(): Promise<TestResult> {
       const response = await service.generate({ model: 'qwen/qwen3.8-27b:free', messages: [{ role: 'user', content: 'test' }] });
       if (response.choices[0]?.message.content !== 'fixture response') throw new Error('expected fixture completion');
       if (calls !== 2) throw new Error('must verify price then make exactly one completion request');
+      if (completionBody?.provider?.allow_fallbacks !== false) throw new Error('provider fallback must be disabled to prevent paid endpoint retries');
       if (db.countReservationsTodayUTC() !== 1) throw new Error('successful free call should reserve exactly one shared quota slot');
     } finally {
       global.fetch = originalFetch;
