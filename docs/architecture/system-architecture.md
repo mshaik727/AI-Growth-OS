@@ -1,5 +1,9 @@
 # System Architecture
 
+> **Current status (V4 branch): ARCHITECTURE REFERENCE, NOT RELEASE STATUS.** The Qwen/Gemma model roles and older configuration examples below describe intended design. The current backend's model allowlist is empty and all model database rows are disabled. No model is currently approved for use. See the current [product delivery status](../product/AI-Growth-OS-product-delivery-status.md).
+
+
+
 ## Overview
 
 AI Growth OS is an AI Search & Research Engine built with a layered architecture that prioritizes security, reliability, and correct AI orchestration. All network requests are protected by connection-time DNS validation to prevent SSRF and DNS rebinding attacks.
