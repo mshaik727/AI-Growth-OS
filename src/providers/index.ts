@@ -48,6 +48,10 @@ export class ProviderRegistry {
     this.providers.push(provider);
   }
 
+  getAllProviders(): DiscoveryProvider[] {
+    return [...this.providers];
+  }
+
   getProviders(allowedProviderNames?: string[]): DiscoveryProvider[] {
     const allowed = allowedProviderNames ? new Set(allowedProviderNames.map(name => name.toLowerCase())) : null;
     return this.providers.filter(provider =>
