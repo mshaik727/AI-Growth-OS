@@ -364,6 +364,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     try {
       const safeMetadata = {
         ...(data.metadata ?? {}),
+        consentStatus: 'not_recorded',
         automationEligible: false,
         outreachEligibility: 'blocked',
         outreachEligibilityReason: 'Contact ownership, deliverability and permission have not been verified by an approved workflow.',
@@ -407,6 +408,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
         const safeMergedMetadata = {
           ...existingLead.metadata,
           ...data.metadata,
+          consentStatus: 'not_recorded',
           automationEligible: false,
           outreachEligibility: 'blocked',
           outreachEligibilityReason: 'Contact ownership, deliverability and permission have not been verified by an approved workflow.',
