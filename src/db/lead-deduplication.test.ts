@@ -83,7 +83,16 @@ function runTests(): void {
     });
     assert(branchOne.id !== branchTwo.id, 'same-name businesses at different coordinates must remain separate');
 
-    console.log('Lead CRM deduplication tests passed.');
+    const runId = 'discovery-history-test-run';
+    assert(db.createDiscoveryRun(runId, { country: 'India', city: 'Bengaluru', categories: ['dentists'] }), 'discovery run should be created');
+    assert(db.updateDiscoveryRun(runId, 'completed', { discovery: { raw: 4, accepted: 2 }, providerOutcomes: [{ name: 'fixture', status: 'succeeded', resultCount: 4 }] }), 'discovery run should be completed');
+    const storedRun = db.getDiscoveryRun(runId) as any;
+    assert(storedRun?.status === 'completed', 'discovery run status should persist');
+    assert(storedRun.report?.discovery?.accepted === 2, 'discovery report counts should persist');
+    assert(storedRun.report?.providerOutcomes?.[0]?.status === 'succeeded', 'provider outcomes should persist');
+    assert(db.listDiscoveryRuns(10, 0).some((run: any) => run.id === runId), 'discovery run should appear in history');
+
+    console.log('Lead CRM deduplication and discovery history tests passed.');
   } finally {
     db.close();
     clean(file);
