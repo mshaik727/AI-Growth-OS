@@ -84,9 +84,10 @@ Use a focused query for better provider results (for example, `professional serv
 8. Do not contact leads automatically.
 
 ## Verification classification
-- **IMPLEMENTED IN THIS COMMIT:** new V3 workflow JSON and this specification.
+- **IMPLEMENTED IN THIS COMMIT:** V3 workflow JSON and this specification; 22 workflow nodes, including evidence-based preliminary SEO reporting and human-reviewed proposal drafting.
+- **STATICALLY VERIFIED:** workflow JSON parses; all 11 Code-node JavaScript bodies pass JavaScript syntax compilation; all connection targets resolve; proposal drafting is connected after SEO reporting and before persistence; workflow remains inactive.
 - **STATICALLY DERIVED:** node routes are based on currently inspected backend route definitions.
-- **NOT TESTED:** n8n import, node parameter compatibility, backend live responses, model calls, provider API access, SQLite read-back, social-link accuracy and quota lockout.
+- **NOT TESTED:** n8n import, node parameter compatibility, backend live responses, model calls, provider API access, SQLite read-back, proposal quality, social-link accuracy and quota lockout.
 - **BLOCKED:** NVIDIA, Gemini and FreeLLMAPI direct integrations pending exact provider credentials/model configuration (redacted), backend adapter implementation and tests.
 - **NOT PRODUCTION APPROVED:** zero-cost billing lockout and full end-to-end tests remain mandatory.
 
