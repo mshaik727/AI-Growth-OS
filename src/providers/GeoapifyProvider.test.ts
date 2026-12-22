@@ -22,6 +22,22 @@ async function runTests(): Promise<void> {
         status: 200, headers: { 'Content-Type': 'application/json' }
       });
     }
+    if (url.includes('/v2/place-details')) {
+      return new Response(JSON.stringify({
+        features: [{
+          type: 'Feature',
+          properties: {
+            feature_type: 'details',
+            contact: {
+              phone: '+911234567890',
+              email: 'hello@example.test',
+              instagram: 'https://instagram.com/exampleclinic'
+            },
+            owner_details: { website: 'https://example.test' }
+          }
+        }]
+      }), { status: 200, headers: { 'Content-Type': 'application/geo+json' } });
+    }
     return new Response(JSON.stringify({
       features: [{
         type: 'Feature',
@@ -31,8 +47,7 @@ async function runTests(): Promise<void> {
           name: 'Example Dental Clinic',
           formatted: 'Bengaluru, Karnataka, India',
           categories: ['healthcare.dentist'],
-          website: 'https://example.test',
-          datasource: { sourcename: 'openstreetmap', raw: { phone: '+911234567890', email: 'hello@example.test' } }
+          datasource: { sourcename: 'openstreetmap', raw: { osm_type: 'node', osm_id: 1234 } }
         }
       }]
     }), { status: 200, headers: { 'Content-Type': 'application/geo+json' } });
@@ -47,7 +62,7 @@ async function runTests(): Promise<void> {
       radius: 15000,
     });
 
-    assert(calls.length === 2, 'one geocoding request and one Places request should be made');
+    assert(calls.length === 3, 'geocoding, Places search and one Place Details enrichment request should be made');
     assert(calls[0].url.includes('/v1/geocode/search'), 'city should be resolved with Geoapify geocoding');
     assert(new URL(calls[0].url).searchParams.get('apiKey') === 'fixture-api-key', 'geocoding API key should use the documented query parameter');
     assert(calls[1].url.endsWith('/v2/places'), 'Places request should use the documented Places endpoint');
@@ -59,11 +74,17 @@ async function runTests(): Promise<void> {
     assert(body.categories[0] === 'healthcare.dentist', 'natural dental category should map to Geoapify category');
     assert(body.filter.type === 'circle' && body.filter.lon === 77.5946 && body.filter.lat === 12.9716 && body.filter.radius === 15000, 'Places search should be constrained to the requested radius');
     assert(results.length === 1, 'one named fixture business should be returned');
+    assert(calls[2].url.includes('/v2/place-details'), 'Place Details API should enrich the returned candidate');
+    assert(new URL(calls[2].url).searchParams.get('id') === 'fixture-place-1', 'Place Details should use the Geoapify place ID');
+    assert(new URL(calls[2].url).searchParams.get('apiKey') === 'fixture-api-key', 'Place Details should use the documented API key query parameter');
     assert(results[0].name === 'Example Dental Clinic', 'business name should be retained');
     assert(results[0].email === 'hello@example.test', 'email should be sourced from provider raw fields');
     assert(results[0].phone === '+911234567890', 'phone should be sourced from provider raw fields');
     assert(results[0].latitude === 12.9716 && results[0].longitude === 77.5946, 'coordinates should be preserved in latitude/longitude order');
     assert(results[0].metadata.websiteStatus === 'candidate_url_unverified', 'provider website must remain an unverified candidate');
+    assert(results[0].metadata.detailsApiStatus === 'retrieved', 'Place Details enrichment status should be recorded');
+    assert(results[0].metadata.socialProfiles.length === 1, 'public social profile candidates should be extracted from Place Details');
+    assert(results[0].metadata.sourceUrl === 'https://www.openstreetmap.org/node/1234', 'OSM source evidence URL should be retained');
 
     let missingLocationRejected = false;
     try {
