@@ -68,10 +68,12 @@
         "url": "http://127.0.0.1:3000/providers/quotas",
         "options": {
           "timeout": 15000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
       "id": "b967ee4a-e7df-4dce-b67e-67b2563249a74b",
-      "notes": "WHAT THIS NODE DOES (plain English)\nChecks which search providers the backend reports as available.\n\nExecution sequence: 4 of 26.",
+      "notes": "WHAT THIS NODE DOES (plain English)\nChecks which search providers the backend reports as available.\n\nExecution sequence: 4 of 26.\\n\\nSECURITY SETUP REQUIRED BEFORE USE\\nSelect the shared n8n Header Auth credential named AI Growth OS Local Admin. Its header name must be Authorization and its value must be Bearer followed by the local AI_GROWTH_OS_ADMIN_TOKEN. Never paste the token into workflow fields or export the credential.",
       "notesInFlow": true
     },
     {
@@ -104,10 +106,12 @@
         },
         "options": {
           "timeout": 120000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
       "id": "00996cbe-50c9-40ba-b4e9-6fc603440644",
-      "notes": "WHAT THIS NODE DOES (plain English)\nSearches each selected category in the chosen city through the backend.\n\nExecution sequence: 8 of 26.",
+      "notes": "WHAT THIS NODE DOES (plain English)\nSearches each selected category in the chosen city through the backend.\n\nExecution sequence: 8 of 26.\\n\\nSECURITY SETUP REQUIRED BEFORE USE\\nSelect the shared n8n Header Auth credential named AI Growth OS Local Admin. Its header name must be Authorization and its value must be Bearer followed by the local AI_GROWTH_OS_ADMIN_TOKEN. Never paste the token into workflow fields or export the credential.",
       "notesInFlow": true
     },
     {
@@ -193,10 +197,12 @@
         "jsonBody": "={{ {urls:$json.urls,options:{timeout:30000,batchSize:5,delay:1000}} }}",
         "options": {
           "timeout": 180000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
       "id": "666204c4-fdef-4e00-9787-537961b0c463",
-      "notes": "WHAT THIS NODE DOES (plain English)\nVisits public business websites to gather page information.\n\nExecution sequence: 12 of 26.",
+      "notes": "WHAT THIS NODE DOES (plain English)\nVisits public business websites to gather page information.\n\nExecution sequence: 12 of 26.\\n\\nSECURITY SETUP REQUIRED BEFORE USE\\nSelect the shared n8n Header Auth credential named AI Growth OS Local Admin. Its header name must be Authorization and its value must be Bearer followed by the local AI_GROWTH_OS_ADMIN_TOKEN. Never paste the token into workflow fields or export the credential.",
       "notesInFlow": true
     },
     {
@@ -231,10 +237,12 @@
         "jsonBody": "={{ {model:'qwen/qwen3.8-27b:free',messages:[{role:'system',content:'Assess a business lead for website development and SEO opportunity using only supplied evidence. Do not invent facts, contacts, URLs, rankings or claims. Return valid JSON with websiteOpportunityScore (0-100), seoOpportunityScore (0-100), reasons, evidenceUsed, uncertainties, recommendedNextCheck, seoAuditSummary, technicalIssues (array), onPageRecommendations (array), contentRecommendations (array), priorityActions (array), and proposalDraft (object with proposalType, subject, opening, observedEvidence (array), proposedScope (array), expectedBusinessBenefits (array phrased as possibilities, not guarantees), questionsForBusiness (array), callToAction, missingInformation (array), humanReviewRequired:true). The proposalDraft must be a review-only draft based strictly on supplied evidence; never invent pricing, timelines, guarantees, testimonials, contact details or business facts. A successfully crawled active_candidate_url proves only that the URL responds; it does NOT prove the URL is the business official website or that the business owns it. Treat websiteOwnershipStatus unverified as a candidate site only. Only assess checks supported by supplied seoEvidence; mark unavailable checks as unknown. Do not claim page speed, Core Web Vitals, mobile usability, indexation, backlinks or rankings were measured unless supplied evidence proves it. An empty website field or websiteStatus is unknown_not_checked is NOT evidence that the business has no website. Only set seoAuditSummary to not_applicable_no_website when metadata contains explicit verified evidence of website absence (websiteStatus is verified_no_website). Otherwise mark website status unknown, do not claim a confirmed website gap, and recommend manual website discovery.'},{role:'user',content:JSON.stringify({name:$json.name,category:$json.category,website:$json.website,address:$json.address,description:$json.description,publicEmail:$json.email,publicPhone:$json.phone,metadata:$json.metadata})}],max_tokens:1800,temperature:0.2} }}",
         "options": {
           "timeout": 60000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
       "id": "a2e2c1a7-4a75-4d91-bc80-010100000001",
-      "notes": "WHAT THIS NODE DOES (plain English)\nUses the verified Qwen free model to score website/SEO opportunities and create a first proposal draft in the same AI call. It must use only the supplied evidence.\n\nExecution sequence: 14 of 26.",
+      "notes": "WHAT THIS NODE DOES (plain English)\nUses the verified Qwen free model to score website/SEO opportunities and create a first proposal draft in the same AI call. It must use only the supplied evidence.\n\nExecution sequence: 14 of 26.\\n\\nSECURITY SETUP REQUIRED BEFORE USE\\nSelect the shared n8n Header Auth credential named AI Growth OS Local Admin. Its header name must be Authorization and its value must be Bearer followed by the local AI_GROWTH_OS_ADMIN_TOKEN. Never paste the token into workflow fields or export the credential.",
       "notesInFlow": true
     },
     {
@@ -253,10 +261,12 @@
         "jsonBody": "={{ {model:'google/gemma-4-31b-it:free',messages:[{role:'system',content:'Independently audit both the proposed lead assessment and proposal draft against the supplied evidence. Do not invent facts. Return concise JSON: assessmentSupported (boolean), unsupportedClaims (array), corrections (array), confidence (0-1), safeToUse (boolean), proposalSupported (boolean), unsupportedProposalClaims (array), proposalCorrections (array), safeProposalDraft (object or null). Remove unsupported factual claims from safeProposalDraft, keep it explicitly human-review-only, and never add pricing, timelines, guarantees, testimonials, contact details or business facts. Treat active_candidate_url as a live URL candidate only, not proof of the business official website or ownership. Treat a missing website field or websiteStatus is unknown_not_checked as unknown. Never infer that the business has no website from an empty field. Mark no-website only when explicit independent verification evidence is supplied.'},{role:'user',content:JSON.stringify({business:$('13 — Attach Crawl Evidence + Extract Public Contacts').item.json,proposedAssessment:$('14 — AI Research and Score with Qwen').item.json.choices?.[0]?.message?.content,proposedProposalDraft:(()=>{try{return JSON.parse(String($('14 — AI Research and Score with Qwen').item.json.choices?.[0]?.message?.content??'').replace(/^```(?:json)?/i,'').replace(/```$/,'').trim()).proposalDraft??null}catch{return null}})()})}],max_tokens:1200,temperature:0.1} }}",
         "options": {
           "timeout": 60000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
       "id": "a2e2c1a7-4a75-4d91-bc80-010100000002",
-      "notes": "WHAT THIS NODE DOES (plain English)\nUses the verified Gemma free model to independently check Qwen's assessment and proposal for unsupported claims. It does not send anything.\n\nExecution sequence: 15 of 26.",
+      "notes": "WHAT THIS NODE DOES (plain English)\nUses the verified Gemma free model to independently check Qwen's assessment and proposal for unsupported claims. It does not send anything.\n\nExecution sequence: 15 of 26.\\n\\nSECURITY SETUP REQUIRED BEFORE USE\\nSelect the shared n8n Header Auth credential named AI Growth OS Local Admin. Its header name must be Authorization and its value must be Bearer followed by the local AI_GROWTH_OS_ADMIN_TOKEN. Never paste the token into workflow fields or export the credential.",
       "notesInFlow": true
     },
     {
@@ -291,10 +301,12 @@
         "jsonBody": "={{ {name:$json.name,email:$json.email,phone:$json.phone,website:$json.website,address:$json.address,latitude:$json.latitude,longitude:$json.longitude,category:$json.category,description:$json.description,source:$json.source,metadata:$json.metadata} }}",
         "options": {
           "timeout": 30000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
       "id": "3d9012c9-bc37-4913-bc7f-c93cbc2d2c20",
-      "notes": "WHAT THIS NODE DOES (plain English)\nSaves the lead and its findings in the local database.\n\nExecution sequence: 20 of 26.",
+      "notes": "WHAT THIS NODE DOES (plain English)\nSaves the lead and its findings in the local database.\n\nExecution sequence: 20 of 26.\\n\\nSECURITY SETUP REQUIRED BEFORE USE\\nSelect the shared n8n Header Auth credential named AI Growth OS Local Admin. Its header name must be Authorization and its value must be Bearer followed by the local AI_GROWTH_OS_ADMIN_TOKEN. Never paste the token into workflow fields or export the credential.",
       "notesInFlow": true
     },
     {
@@ -326,10 +338,12 @@
         "url": "={{ 'http://127.0.0.1:3000/leads/' + encodeURIComponent($json.id) }}",
         "options": {
           "timeout": 30000
-        }
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
       },
       "id": "0169e5ce-9777-4354-9b5c-14c5f0d4406e",
-      "notes": "WHAT THIS NODE DOES (plain English)\nReads the saved record back from the database.\n\nExecution sequence: 22 of 26.",
+      "notes": "WHAT THIS NODE DOES (plain English)\nReads the saved record back from the database.\n\nExecution sequence: 22 of 26.\\n\\nSECURITY SETUP REQUIRED BEFORE USE\\nSelect the shared n8n Header Auth credential named AI Growth OS Local Admin. Its header name must be Authorization and its value must be Bearer followed by the local AI_GROWTH_OS_ADMIN_TOKEN. Never paste the token into workflow fields or export the credential.",
       "notesInFlow": true
     },
     {
