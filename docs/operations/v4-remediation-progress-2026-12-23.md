@@ -374,3 +374,22 @@ Static checks performed in this session: all 15 V4 Code node scripts compile wit
 - Added route and workflow regression coverage for the missing-account-quota case.
 
 **Verification boundary:** Source edits committed. Tests have not been executed; no build, local runtime, n8n import or live API calls have occurred. Default production policy remains closed.
+
+
+## CRM identity matching remediation — 2026-12-23
+
+A source reinspection found that CRM duplicate matching compared provider-native IDs only among rows with an exactly matching business name. If a provider changed its display name while retaining the same native record ID, the CRM could create a second lead instead of enriching the existing record.
+
+Implemented on the V4 branch:
+- Candidate lookup now searches by exact business name **or** by provider-native ID metadata keys (`providerRecordId`, `placeId`, `place_id`, `osm_id`, `feature_id`).
+- The final identity check still requires both the same provider name and same provider-native ID. Matching IDs from different providers cannot merge.
+- Existing conservative cross-provider matching by normalized exact name+address remains.
+- Name-only matches remain prohibited; businesses with the same name at different coordinates remain separate.
+- Added `src/db/lead-deduplication.test.ts` covering provider ID across a name change, provider scoping, exact name/address merge, and same-name separate branches.
+- Added `npm run test:crm` to the standard `npm test` chain.
+
+Verification status:
+- Source edits committed: **CONFIRMED**.
+- Test coverage authored and included in npm test: **IMPLEMENTED**.
+- Test execution, TypeScript typecheck, build, and Windows/local SQLite runtime: **NOT RUN** in this GitHub-only session.
+- Provider and model zero-cost gates remain closed; V4 remains inactive.
