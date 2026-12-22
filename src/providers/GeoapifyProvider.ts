@@ -210,7 +210,7 @@ export class GeoapifyProvider implements DiscoveryProvider {
       const address = String(props.formatted || [props.address_line1, props.address_line2, props.city, props.state, props.country].filter(Boolean).join(', ') || '').trim();
       const osmType = String(raw.osm_type || props.datasource?.raw?.osm_type || '');
       const osmId = String(raw.osm_id || props.datasource?.raw?.osm_id || '');
-      const sourceUrl = ['node', 'way', 'relation'].includes(osmType) && /^\\d+$/.test(osmId)
+      const sourceUrl = ['node', 'way', 'relation'].includes(osmType) && /^\d+$/.test(osmId)
         ? `https://www.openstreetmap.org/${osmType}/${osmId}`
         : undefined;
       const socialFields: Record<string, unknown> = {
