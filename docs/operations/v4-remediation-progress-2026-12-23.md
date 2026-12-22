@@ -509,3 +509,10 @@ Implemented on `feature/ai-growth-os-v4-workflow`:
 - After the SQLite directory fix, the provider test suite advanced and exposed that the Geoapify adapter's OSM numeric ID regex was double-escaped. Valid numeric OSM IDs therefore failed the source-link check and the source evidence URL was omitted.
 - Corrected the expression to match decimal OSM IDs and preserve the canonical OpenStreetMap object URL when the Geoapify record supplies a valid OSM type and ID.
 - The failing regression already asserts the expected `https://www.openstreetmap.org/node/1234` evidence URL. A subsequent CI run must confirm the fix.
+
+
+### CI-discovered CRM evidence expectation correction (2026-12-23)
+- After the OSM provenance fix, provider tests passed and the CRM suite exposed a test fixture that changed its source URLs while asserting no new evidence rows.
+- The intended persistence rule is: identical field/value/provider/source evidence is de-duplicated; a genuinely different source URL is a distinct observation and must be retained.
+- Corrected the fixture to repeat the exact same sanitized source URLs for the duplicate assertion, then added a separate second-source observation assertion expecting the new provenance rows to append.
+- This is a regression-test correction, not a relaxation of provenance retention. The next CI run must confirm it.
