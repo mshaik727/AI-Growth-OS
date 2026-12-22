@@ -41,6 +41,20 @@ export function isPrivateIp(ip: string): boolean {
   }
 }
 
+/** Extract every IPv4/IPv6 answer from a DNS resolver result. */
+export function collectDnsAnswerAddresses(records: unknown[]): string[] {
+  const addresses: string[] = [];
+  for (const record of records) {
+    if (typeof record === 'string') {
+      addresses.push(record);
+    } else if (record && typeof record === 'object' && 'address' in record &&
+               typeof (record as { address?: unknown }).address === 'string') {
+      addresses.push((record as { address: string }).address);
+    }
+  }
+  return [...new Set(addresses.map(normalizeIp))];
+}
+
 export function isAllowedDestination(
   ip: string,
   allowLoopbackForTests = false
@@ -100,14 +114,7 @@ export async function resolveAllAddresses(
       if (Array.isArray(result.value) && result.value.length > 0) {
         // Inspect every A/AAAA answer. Checking only the first answer can miss a
         // mixed public/private DNS response and permit access to an internal IP.
-        for (const record of result.value) {
-          if (typeof record === 'string') {
-            addresses.push(record);
-          } else if (record && typeof record === 'object' && 'address' in record &&
-                     typeof (record as { address?: unknown }).address === 'string') {
-            addresses.push((record as { address: string }).address);
-          }
-        }
+        addresses.push(...collectDnsAnswerAddresses(result.value));
       }
     } else {
       const error = result.reason as NodeJS.ErrnoException;
