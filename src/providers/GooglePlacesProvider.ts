@@ -6,10 +6,11 @@ export class GooglePlacesProvider implements DiscoveryProvider {
   private apiKey: string;
   private baseUrl = 'https://places.googleapis.com/v1';
   private quota: ProviderQuotaInfo = {
-    dailyLimit: 1000,
+    // Local throttle only. Google Places is billing-enabled pay-as-you-go by default.
+    dailyLimit: 0,
     usedToday: 0,
-    remaining: 1000,
-    resetsAt: new Date(new Date().setHours(24, 0, 0, 0))
+    remaining: 0,
+    resetsAt: new Date(new Date().setUTCHours(24, 0, 0, 0))
   };
 
   constructor(apiKey: string) {
@@ -18,92 +19,94 @@ export class GooglePlacesProvider implements DiscoveryProvider {
   }
 
   async search(query: string, options: SearchOptions = {}): Promise<DiscoveryResult[]> {
-    if (!this.apiKey) {
-      throw new Error(`Google Places API key not configured`);
-    }
+    if (!this.apiKey) throw new Error('Google Places API key not configured');
+    if (!this.isAvailable()) throw new Error('Google Places blocked: no verified non-billable quota is configured');
 
-    if (!this.isAvailable()) {
-      throw new Error(`Google Places API quota exceeded`);
-    }
+    const location = String(options.location || '').trim();
+    const category = String(options.category || '').trim();
+    const textQuery = [category, query, location].filter(Boolean).join(' ').trim();
+    const pageSize = Math.min(20, Math.max(1, Number(options.limit) || 20));
+    const fieldMask = [
+      'places.id',
+      'places.displayName',
+      'places.formattedAddress',
+      'places.location',
+      'places.types',
+      'places.nationalPhoneNumber',
+      'places.internationalPhoneNumber',
+      'places.websiteUri',
+      'places.rating',
+      'places.userRatingCount'
+    ].join(',');
 
-    const url = new URL(`${this.baseUrl}/places:searchText`);
-    url.searchParams.set('textQuery', query);
-    url.searchParams.set('key', this.apiKey);
-
-    if (options.location) {
-      url.searchParams.set('location', options.location);
-    }
-
-    if (options.radius) {
-      url.searchParams.set('radiusMeters', options.radius.toString());
-    }
-
-    url.searchParams.set('maxResultsCount', (options.limit || 20).toString());
-
-    const response = await fetch(url.toString());
+    const response = await fetch(`${this.baseUrl}/places:searchText`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Goog-Api-Key': this.apiKey,
+        'X-Goog-FieldMask': fieldMask,
+      },
+      body: JSON.stringify({ textQuery, pageSize }),
+      signal: AbortSignal.timeout(20000),
+    });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`Google Places API error: ${response.statusText} - ${errorText}`);
+      throw new Error(`Google Places Text Search failed with HTTP ${response.status}`);
     }
-
-    const data = (await response.json()) as any;
+    const data = await response.json() as any;
     this.incrementUsage();
-
-    return this.parseResults(data.places || [], options);
+    return this.parseResults(Array.isArray(data?.places) ? data.places : [], options);
   }
 
   private parseResults(places: any[], options: SearchOptions): DiscoveryResult[] {
-    return (places || []).slice(0, options.limit || 10).map((place, index) => {
-      const location = place.location || {};
-      const formattedAddress = place.formattedAddress || '';
-
+    return places.slice(0, options.limit || 20).map((place, index) => {
+      const latitude = Number(place.location?.latitude);
+      const longitude = Number(place.location?.longitude);
+      const website = typeof place.websiteUri === 'string' && /^https?:\/\//i.test(place.websiteUri)
+        ? place.websiteUri
+        : undefined;
       return {
-        id: `google-places-${place.placeId || index}`,
-        name: place.displayName?.text || place.name || '',
-        email: place.email,
-        phone: place.formattedPhoneNumber,
-        website: place.websiteUri,
-        address: formattedAddress,
-        latitude: location.latitude || 0,
-        longitude: location.longitude || 0,
-        category: options.category || place.type || 'point_of_interest',
-        description: place.snippet,
+        id: `google-places-${place.id || index}`,
+        name: String(place.displayName?.text || '').trim(),
+        phone: place.internationalPhoneNumber || place.nationalPhoneNumber,
+        website,
+        address: place.formattedAddress,
+        latitude: Number.isFinite(latitude) ? latitude : undefined,
+        longitude: Number.isFinite(longitude) ? longitude : undefined,
+        category: options.category || place.types?.[0] || 'business',
         source: this.name,
         metadata: {
-          placeId: place.placeId,
-          types: place.types,
+          placeId: place.id,
+          types: place.types || [],
           rating: place.rating,
-          userRatingTotal: place.userRatingTotal
-        }
+          userRatingCount: place.userRatingCount,
+          websiteStatus: website ? 'candidate_url_unverified' : 'unknown_not_checked',
+          contactEvidence: {
+            phone: place.internationalPhoneNumber || place.nationalPhoneNumber ? 'provider_record_candidate' : 'not_found',
+            email: 'not_provided_by_places_text_search',
+          },
+        },
       };
-    });
+    }).filter(result => Boolean(result.name));
   }
 
-  getQuotaInfo(): ProviderQuotaInfo {
-    return { ...this.quota };
-  }
+  getQuotaInfo(): ProviderQuotaInfo { return { ...this.quota }; }
 
   incrementUsage(): void {
     this.quota.usedToday++;
-    this.quota.remaining--;
-    this.saveQuota();
-    getDatabase().incrementProviderUsage(this.name, 'search');
+    getDatabase().incrementProviderUsage(this.name, 'search_attempt');
   }
 
   private loadQuota(): void {
     const today = new Date().toISOString().split('T')[0];
-    const usage = getDatabase().getProviderUsage(this.name, today);
-    this.quota.usedToday = usage;
-    this.quota.remaining = this.quota.dailyLimit - usage;
-    this.quota.resetsAt = new Date(new Date().setHours(24, 0, 0, 0));
-  }
-
-  private saveQuota(): void {
-    // Quota persisted via database
+    this.quota.usedToday = getDatabase().getProviderUsage(this.name, today);
+    this.quota.remaining = Math.max(0, this.quota.dailyLimit - this.quota.usedToday);
+    this.quota.resetsAt = new Date(new Date().setUTCHours(24, 0, 0, 0));
   }
 
   isAvailable(): boolean {
-    return this.quota.remaining > 0;
+    // Billing-required Google Places is default-deny until a separately verified,
+    // non-billable Maps Demo Key mode is implemented and approved.
+    return Boolean(this.apiKey) && this.quota.dailyLimit > 0 && this.quota.remaining > 0;
   }
 }
