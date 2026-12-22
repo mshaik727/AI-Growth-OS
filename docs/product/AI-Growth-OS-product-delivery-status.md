@@ -163,3 +163,15 @@ Regression cases were added for malformed email, unsafe URL schemes, oversized m
 - Added regression coverage and included LeadModel persistence tests in the standard test command.
 
 **Evidence status:** IMPLEMENTED in source and regression tests added; NOT TESTED. No local TypeScript compilation, build, automated test execution, live provider call or n8n runtime test has been completed. Provider/model allowlists remain empty and V4 remains inactive.
+
+### Continued source hardening — provider observability, CRM deduplication and empty-result efficiency (2026-12-23)
+
+Implemented on the V4 branch:
+- V4 normalization now carries each provider's per-category outcome (succeeded, no results, failed, unavailable or blocked) into the final execution report.
+- Provider and workflow deduplication now use provider-native IDs, exact normalized business name/address, or exact name/coordinates. Name-only matching is prohibited so different branches are not collapsed.
+- CRM lead creation now conservatively merges repeat discoveries into an existing record only on those strong identity signals, fills missing fields without overwriting existing candidate data, and retains original plus additional discovery-source provenance.
+- The legacy research-task route now persists per-provider outcomes in its saved results.
+- Empty discovery results skip both AI calls and report zero model usage. Research status now distinguishes verified analysis, analysis needing revision and failed verification.
+- Added workflow static/regression tests to the repository and included them in the standard npm test command. Provider registry, CRM merge, research route and empty-evidence regression cases were also added/updated.
+
+**Evidence status:** Source changes and regression tests are IMPLEMENTED. In-session static checks confirmed all 15 V4 Code node scripts compile, the 26-node workflow connection graph has no missing targets, and a deterministic normalization fixture preserved two same-name businesses at different locations while deduplicating an exact cross-provider match and retaining provider outcomes. These checks are not a substitute for running the committed test suite. Typecheck, build, full tests, local n8n import/runtime and end-to-end execution remain NOT TESTED. The workflow remains inactive; provider/model allowlists remain empty; no branch has been merged.
