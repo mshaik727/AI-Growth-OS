@@ -638,7 +638,8 @@ export class LeadDatabase {
       const notExpired = !item.expiresAt || Date.parse(item.expiresAt) > now;
       const isLatestForValue = latestByContact.get(item.channel + '|' + item.contactValue)?.id === item.id;
       return { ...item, currentValueMatches, notExpired, isLatestForValue,
-        currentlyApplies: item.status === 'verified' && currentValueMatches && notExpired && isLatestForValue };
+        currentlyApplies: item.status === 'verified' && currentValueMatches && notExpired &&
+          Date.parse(item.checkedAt) <= now && isLatestForValue };
     });
     const permissions = this.db.prepare(`
       SELECT id, channel, event_type AS eventType, purpose, evidence_url AS evidenceUrl,
@@ -678,12 +679,13 @@ export class LeadDatabase {
 
     if (contactChannel === 'email' || contactChannel === 'phone') {
       const latestCheck = this.db.prepare(`
-        SELECT status, contact_value AS contactValue, expires_at AS expiresAt
+        SELECT status, contact_value AS contactValue, checked_at AS checkedAt, expires_at AS expiresAt
         FROM lead_contact_checks
         WHERE lead_id = ? AND channel = ? AND contact_value = ?
         ORDER BY checked_at DESC, rowid DESC LIMIT 1
       `).get(input.leadId, contactChannel, contactValue);
       if (!latestCheck || latestCheck.status !== 'verified' ||
+          Date.parse(latestCheck.checkedAt) > evaluatedMs ||
           (latestCheck.expiresAt && Date.parse(latestCheck.expiresAt) <= evaluatedMs)) {
         reasons.push('current_contact_not_verified_or_verification_expired');
       }
