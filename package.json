@@ -5,10 +5,11 @@
   "main": "index.js",
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.tests.json",
-    "test": "npm run test:openrouter && npm run test:research && npm run test:routes",
+    "test": "npm run test:providers && npm run test:openrouter && npm run test:research && npm run test:routes",
     "test:openrouter": "tsx src/services/OpenRouterService.test.ts && tsx src/services/OpenRouterService.comprehensive.test.ts && tsx src/services/OpenRouterService.circuit.test.ts",
     "test:research": "tsx src/services/ResearchOrchestrationService.test.ts",
-    "test:routes": "tsx src/api/__tests__/routes.e2e.test.ts"
+    "test:routes": "tsx src/api/__tests__/routes.e2e.test.ts",
+    "test:providers": "tsx src/providers/ProviderRegistry.test.ts"
   },
   "keywords": [],
   "author": "",
