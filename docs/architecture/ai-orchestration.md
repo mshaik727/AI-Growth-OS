@@ -1,5 +1,9 @@
 # AI Orchestration
 
+> **Current status (V4 branch): DESIGN REFERENCE, NOT CURRENT RUNTIME APPROVAL.** The Qwen/Gemma roles below describe the intended orchestration pattern. Production model allowlists are empty, the backend blocks generation, and current model account eligibility/billing terms are unverified. Some examples are conceptual pseudocode, not implemented API contracts.
+
+
+
 ## Overview
 
 AI Growth OS uses a two-model orchestration approach with explicit roles:
