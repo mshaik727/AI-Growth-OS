@@ -487,3 +487,11 @@ Implemented on `feature/ai-growth-os-v4-workflow`:
 **Important setup dependency:** protected API routes will intentionally return 503 until the user creates a strong token in their local `.env`. The dashboard shell and health endpoint remain available to explain the setup. The n8n workflow still needs the token configured as an n8n credential before authenticated backend calls can succeed.
 
 **Verification boundary:** changes are committed but no CI result has yet been observed. Automated tests, typecheck, production build, Windows runtime, dashboard browser rendering and n8n authenticated end-to-end execution remain NOT RUN. No secrets were created, requested, or committed. V4 remains inactive and zero-cost provider/model gates remain closed.
+
+
+### n8n protected-node integration
+- Updated all seven V4 HTTP Request nodes that call protected backend APIs to require n8n's Generic Credential Type / Header Auth.
+- The read-only `/health` node remains unauthenticated by design.
+- Added a workflow regression test to ensure the seven protected nodes retain the credential requirement and no token is embedded in workflow JSON.
+- Added `docs/operations/v4-admin-auth-setup.md` with beginner-friendly local token generation, `.env` setup, dashboard sign-in and shared n8n credential instructions.
+- The workflow remains inactive. The user must create the local token and one n8n Header Auth credential, then select it on the seven protected nodes after importing/updating the workflow. These local secrets cannot be configured through GitHub and must not be shared in chat.
