@@ -312,7 +312,7 @@ export class LeadModel {
       if (fieldValue.length > maxLength) throw new Error(`Lead field exceeds maximum length: ${field}`);
       if ((field === 'name' || field === 'category') && !fieldValue.trim()) throw new Error(`Lead field cannot be empty: ${field}`);
     }
-    if (input.email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(input.email)) {
+    if (input.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email)) {
       throw new Error('Invalid lead email candidate');
     }
     if (input.website) {
