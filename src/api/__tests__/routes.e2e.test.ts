@@ -72,6 +72,12 @@ async function runTests(): Promise<TestResult> {
   // Initialize test database
   const testDb = setTestDatabase(testDbPath);
   const db = testDb;
+  // Deterministic fixture quota rows for the explicitly injected test-only policy.
+  (testDb as any).db.prepare(`
+    UPDATE openrouter_models
+    SET is_free = 1, daily_limit = 50, rate_limit_per_minute = 20
+    WHERE model_id IN (?, ?)
+  `).run('qwen/qwen3.8-27b:free', 'google/gemma-4-31b-it:free');
 
   const app = fastify({ logger: false });
 
@@ -106,7 +112,7 @@ async function runTests(): Promise<TestResult> {
       await provider.search('Bengaluru');
       throw new Error('public Nominatim search should have been blocked');
     } catch (error) {
-      if (!(error as Error).message.includes('systematic POI downloads')) throw error;
+      if (!(error as Error).message.includes('not approved for systematic business/POI harvesting')) throw error;
     }
   });
 
@@ -480,7 +486,7 @@ async function runTests(): Promise<TestResult> {
     const invalidLimit = await app.inject({ method: 'GET', url: '/providers/search?query=dentists&limit=5000' });
     if (invalidLimit.statusCode !== 400) throw new Error(`invalid provider limit should return 400, got ${invalidLimit.statusCode}`);
 
-    const validButBlocked = await app.inject({ method: 'GET', url: '/providers/search?query=dentists&location=Bengaluru&limit=10' });
+    const validButBlocked = await failClosedApp.inject({ method: 'GET', url: '/providers/search?query=dentists&location=Bengaluru&limit=10' });
     if (validButBlocked.statusCode !== 503) throw new Error(`valid search should remain blocked by zero-cost policy, got ${validButBlocked.statusCode}`);
   });
 
@@ -491,7 +497,7 @@ async function runTests(): Promise<TestResult> {
     });
     if (malformed.statusCode !== 400) throw new Error(`out-of-range maxLeads should return 400, got ${malformed.statusCode}`);
 
-    const validButBlocked = await app.inject({
+    const validButBlocked = await failClosedApp.inject({
       method: 'POST', url: '/research/tasks',
       payload: { query: 'dentists', location: 'Bengaluru', maxLeads: 50 }
     });
@@ -1027,9 +1033,8 @@ async function runTests(): Promise<TestResult> {
     // Create real crawler instance with allowLocalHost for test server
     const realCrawler = new CrawlerService({ timeout: 15000, allowLocalHost: true });
 
-    // Read test HTML content
-    const testHtmlPath = path.join(process.cwd(), 'test-crawl.html');
-    const testHtml = fs.readFileSync(testHtmlPath, 'utf-8');
+    // Inline deterministic HTML fixture; the test must work in a clean checkout.
+    const testHtml = '<!doctype html><html><head><title>Test Page</title><meta name="description" content="test page for crawler"></head><body><h1>Test Page</h1><p>test content</p><a href="https://example.test/about">About</a></body></html>';
 
     // Start a local HTTP server bound to 127.0.0.1 only for security
     const serverPort = await getFreePort();
