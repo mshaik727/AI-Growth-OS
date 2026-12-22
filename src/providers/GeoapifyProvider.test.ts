@@ -49,7 +49,7 @@ async function runTests(): Promise<void> {
     assert(!calls[1].url.includes('fixture-api-key'), 'Places API key must not appear in the Places URL');
     const body = JSON.parse(String(calls[1].init?.body));
     assert(body.categories[0] === 'healthcare.dentist', 'natural dental category should map to Geoapify category');
-    assert(body.filter.type === 'circle' && body.filter.radius === 15000, 'Places search should be constrained to the requested radius');
+    assert(body.filter.type === 'circle' && body.filter.lon === 77.5946 && body.filter.lat === 12.9716 && body.filter.radius === 15000, 'Places search should be constrained to the requested radius');
     assert(results.length === 1, 'one named fixture business should be returned');
     assert(results[0].name === 'Example Dental Clinic', 'business name should be retained');
     assert(results[0].email === 'hello@example.test', 'email should be sourced from provider raw fields');
