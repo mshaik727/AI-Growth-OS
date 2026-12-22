@@ -1,9 +1,17 @@
 import { Lead, LeadInput, LeadDbRow, LeadModel } from '../models/Lead';
+import { mkdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 
 export class LeadDatabase {
   private db: any;
 
   constructor(dbPath: string = 'data/leads.db') {
+    // A clean checkout may not contain the ignored runtime data directory.
+    // Create the parent directory before SQLite opens a file-backed database.
+    // Preserve SQLite's special in-memory mode without creating a literal folder.
+    if (dbPath !== ':memory:' && !dbPath.startsWith('file:')) {
+      mkdirSync(dirname(resolve(dbPath)), { recursive: true });
+    }
     this.db = require('better-sqlite3')(dbPath);
     this.initialize();
   }
