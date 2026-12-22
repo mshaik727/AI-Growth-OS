@@ -237,7 +237,12 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     return {
       quotas: providerQuotas,
       quotaAuthority: 'local_adapter_counters_only_not_provider_confirmed_quota',
-      providerAvailability: registry.getProviders().map(provider => ({ name: provider.name, locallyAvailable: provider.isAvailable() })),
+      providerAvailability: registry.getAllProviders().map(provider => ({
+        name: provider.name,
+        locallyAvailable: provider.isAvailable(),
+        enabledByZeroCostAllowlist: zeroCostPolicy.eligibleProviders.some(name => name.toLowerCase() === provider.name.toLowerCase()),
+        quotaAuthority: 'local_throttle_not_provider_confirmed_quota',
+      })),
       zeroCostGate: zeroCostPolicy,
     };
   });
