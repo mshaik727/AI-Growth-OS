@@ -205,9 +205,9 @@ function runTests(): void {
 
     assert(db.recordPermissionEvent({
       leadId: policyLead.id, channel: 'email', eventType: 'opt_out',
-      purpose: 'requested_proposal', recordedBy: 'recipient',
+      purpose: 'Recipient requested no further contact', recordedBy: 'recipient',
       occurredAt: '2026-12-23T11:30:00.000Z',
-    }), 'policy fixture opt-out should be recorded');
+    }), 'policy fixture opt-out should be recorded with its own event description');
     const suppressedDecision = db.evaluateOutreachEligibility({
       leadId: policyLead.id, channel: 'email', purpose: 'requested_proposal',
       evaluatedAt: '2026-12-23T12:00:00.000Z',
