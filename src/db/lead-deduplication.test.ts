@@ -230,6 +230,21 @@ function runTests(): void {
       leadId: policyLead.id, channel: 'email', contactValue: 'owner@policy.example', status: 'rejected',
       method: 'manual_review', checkedBy: 'reviewer',
     }), 'later negative contact check should be retained');
+    assert(db.recordContactCheck({
+      leadId: policyLead.id, channel: 'email', contactValue: 'owner@policy.example', status: 'verified',
+      method: 'manual_review', evidenceUrl: 'https://policy.example/future-check',
+      checkedBy: 'reviewer', checkedAt: '2026-12-24T10:00:00.000Z',
+    }), 'future-dated verification fixture should be retained as a historical event');
+    const beforeFutureCheck = db.evaluateOutreachEligibility({
+      leadId: policyLead.id, channel: 'email', purpose: 'requested_proposal',
+      evaluatedAt: '2026-12-23T23:59:00.000Z',
+    }) as any;
+    assert(beforeFutureCheck.reasons.includes('current_contact_not_verified_or_verification_expired'),
+      'a future-dated verification must not apply before its recorded check time');
+    let auditAppendOnlyProtected = false;
+    try { (db as any).db.prepare('DELETE FROM outreach_policy_audit WHERE lead_id = ?').run(policyLead.id); }
+    catch { auditAppendOnlyProtected = true; }
+    assert(auditAppendOnlyProtected, 'outreach policy audit must reject destructive deletion');
     const afterRejectedCheck = db.getLeadContactControls(policyLead.id) as any;
     assert(afterRejectedCheck.checks.some((check: any) => check.status === 'verified' && check.currentlyApplies === false),
       'an older verified check must stop applying after a later rejection for the same contact value');
