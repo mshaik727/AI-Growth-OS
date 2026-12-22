@@ -18,70 +18,70 @@ export class LocationIqProvider implements DiscoveryProvider {
   }
 
   async search(query: string, options: SearchOptions = {}): Promise<DiscoveryResult[]> {
-    if (!this.apiKey) {
-      throw new Error(`LocationIQ API key not configured`);
-    }
-
-    if (!this.isAvailable()) {
-      throw new Error(`LocationIQ API quota exceeded`);
-    }
+    if (!this.apiKey) throw new Error('LocationIQ API key not configured');
+    if (!this.isAvailable()) throw new Error('LocationIQ API quota exceeded');
 
     const url = new URL(`${this.baseUrl}/search`);
-    url.searchParams.set('q', query);
+    const location = String(options.location || '').trim();
+    const viewboxParts = location.split(',').map(value => Number(value.trim()));
+    const isViewbox = viewboxParts.length === 4 && viewboxParts.every(Number.isFinite);
+    url.searchParams.set('q', isViewbox || !location ? query : `${query}, ${location}`);
     url.searchParams.set('key', this.apiKey);
     url.searchParams.set('format', 'json');
     url.searchParams.set('addressdetails', '1');
-
-    if (options.location) {
+    url.searchParams.set('namedetails', '1');
+    url.searchParams.set('extratags', '1');
+    if (isViewbox) {
       url.searchParams.set('bounded', '1');
-      url.searchParams.set('viewbox', options.location);
+      url.searchParams.set('viewbox', location);
     }
-
-    url.searchParams.set('limit', (options.limit || 10).toString());
+    url.searchParams.set('limit', String(Math.min(50, Math.max(1, options.limit || 10))));
 
     const response = await fetch(url.toString());
-
     if (!response.ok) {
       const errorText = await response.text();
-      throw new Error(`LocationIQ API error: ${response.statusText} - ${errorText}`);
+      throw new Error(`LocationIQ API error: ${response.status} ${response.statusText} - ${errorText}`);
     }
 
-    const data = (await response.json()) as any;
+    const data = await response.json() as any;
     this.incrementUsage();
-
-    return this.parseResults(data.results || [], options);
+    const results = Array.isArray(data) ? data : (data?.results ?? data?.data ?? []);
+    return this.parseResults(Array.isArray(results) ? results : [], options);
   }
 
   private parseResults(results: any[], options: SearchOptions): DiscoveryResult[] {
     return (results || []).slice(0, options.limit || 10).map((item, index) => {
-      const lat = item.lat || item.categories?.region ? 0 : 0;
-      const lon = item.lon || 0;
+      const latitude = Number.parseFloat(String(item.lat ?? ''));
+      const longitude = Number.parseFloat(String(item.lon ?? ''));
+      const name = String(item.name || item.namedetails?.name || item.extratags?.name || '').trim();
 
       return {
         id: `locationiq-${item.place_id || index}`,
-        name: item.display_name || '',
-        email: item.email,
-        phone: item.phones,
-        website: item.place_url,
-        address: item.display_name || '',
-        latitude: lat || 0,
-        longitude: lon || 0,
-        category: options.category || item.category || 'location',
-        description: item.display_name,
+        name,
+        email: item.email || item.extratags?.email,
+        phone: item.phone || item.phones || item.extratags?.phone,
+        website: item.website || item.extratags?.website || item.place_url,
+        address: String(item.display_name || '').trim() || undefined,
+        latitude: Number.isFinite(latitude) && latitude >= -90 && latitude <= 90 ? latitude : undefined,
+        longitude: Number.isFinite(longitude) && longitude >= -180 && longitude <= 180 ? longitude : undefined,
+        category: options.category || item.type || item.category || 'business',
+        description: item.display_name || undefined,
         source: this.name,
         metadata: {
           place_id: item.place_id,
+          osm_id: item.osm_id,
+          osm_type: item.osm_type,
           lat: item.lat,
           lon: item.lon,
+          namedetails: item.namedetails,
+          extratags: item.extratags,
           boundingbox: item.boundingbox
         }
       };
     });
   }
 
-  getQuotaInfo(): ProviderQuotaInfo {
-    return { ...this.quota };
-  }
+  getQuotaInfo(): ProviderQuotaInfo { return { ...this.quota }; }
 
   incrementUsage(): void {
     this.quota.usedToday++;
@@ -99,10 +99,8 @@ export class LocationIqProvider implements DiscoveryProvider {
   }
 
   private saveQuota(): void {
-    // Quota persisted via database
+    // Quota persisted via database.
   }
 
-  isAvailable(): boolean {
-    return this.quota.remaining > 0;
-  }
+  isAvailable(): boolean { return this.quota.remaining > 0; }
 }
