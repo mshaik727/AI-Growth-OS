@@ -206,3 +206,15 @@ Follow-up migration:
 - Database initialization now also rewrites existing CRM lead metadata to `automationEligible=false` and `outreachEligibility=blocked`, while preserving unrelated valid CRM metadata. Malformed legacy metadata is replaced with a safe marker rather than trusted.
 - Added a regression test that inserts a legacy row with self-asserted approval, reopens the database, and checks that startup migration blocks it while preserving the CRM status.
 - This migration and its regression test are source changes only; they remain UNTESTED until the Windows test suite is executed.
+
+
+## Provider availability and quota-reporting correction (2026-12-23)
+
+A provider registry review found that four unverified adapters (Bright Data SERP, Bright Data Web Scraper, LangSearch and LocationIQ) initialized with non-zero local `remaining` counters even though their `dailyLimit` was zero. Their `isAvailable()` methods also checked only the remaining counter, so a configured API key could make an unverified provider appear locally available. The central zero-cost allowlist still blocked discovery, but the provider status display and any future allowlist mistake could be misleading.
+
+Implemented:
+- These four adapters now initialize `remaining=0`.
+- Their availability checks require an API key, a positive explicitly configured daily limit, and remaining quota.
+- Added a regression test that supplies test API keys and confirms all four remain unavailable with zero remaining quota.
+
+The provider gate remains default-closed. No provider was allowlisted. The regression test has not been executed; all runtime verification remains pending.
