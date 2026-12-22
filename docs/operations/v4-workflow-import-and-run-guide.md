@@ -78,3 +78,16 @@ Every workflow node now has a two-digit sequence number and a plain-English desc
 - The numbering follows the workflow's designed step order. Branches (such as safe-stop paths) may not execute in a simple straight line.
 
 This is a visual/documentation update only. It does not change the node operations, API endpoints, credentials, or connections. The workflow remains inactive. Import and live execution have not been tested by this documentation update.
+
+
+## V4.0.3 — Node numbering follows execution flow
+
+The two-digit node numbers now follow the connected workflow path rather than the original canvas/file order.
+
+- Nodes 01–24 follow the main successful route from receiving a request through the final execution report.
+- Node 25 is the alternative safe-stop route when no valid named businesses are found.
+- Node 26 is the alternative safe-stop route when the zero-cost provider check fails.
+- Safe-stop nodes are alternatives; they do not run after the successful route in the same execution.
+- Each node keeps its plain-English Notes explanation.
+
+The node names, connection references, and expressions that refer to other node names have been updated together. This was checked for matching node/connection names in the saved workflow JSON. Actual import into n8n and runtime execution remain unverified.
