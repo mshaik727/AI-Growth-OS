@@ -203,6 +203,7 @@ async function runTests(): Promise<TestResult> {
   const mockRegistry = {
     register: (_provider: unknown) => undefined,
     searchAll: async (_query: string, _options: unknown) => [researchLead],
+    searchAllDetailed: async (_query: string, _options: unknown) => ({ results: [researchLead], providers: [{ name: 'mock-search', status: 'succeeded', resultCount: 1 }] }),
     getQuotaInfo: () => [],
     getAllProviders: () => []
   } as unknown as ProviderRegistry;
@@ -645,6 +646,7 @@ async function runTests(): Promise<TestResult> {
     if (!results.analysis?.includes('One fixture agency')) throw new Error('Qwen analysis missing from persisted results');
     if (results.verification?.status !== 'verified') throw new Error('Gemma verification missing from persisted results');
     if (!Array.isArray(results.leads) || results.leads[0]?.name !== 'Bengaluru Property Group') throw new Error('original lead evidence missing from persisted results');
+    if (!Array.isArray(results.providerOutcomes) || results.providerOutcomes[0]?.status !== 'succeeded') throw new Error('per-provider execution outcome missing from persisted results');
   });
 
   await test('GET /research/tasks/:id returns 404 for non-existent task', async () => {
