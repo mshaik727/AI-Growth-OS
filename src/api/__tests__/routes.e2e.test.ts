@@ -444,6 +444,8 @@ async function runTests(): Promise<TestResult> {
     if (!Array.isArray(body.quotas)) throw new Error('quotas should be an array');
     if (body.quotaAuthority !== 'local_adapter_counters_only_not_provider_confirmed_quota') throw new Error('quota authority warning must be explicit');
     if (!body.zeroCostGate || body.zeroCostGate.verified !== true) throw new Error('injected test policy should be reported');
+    if (!Array.isArray(body.modelQuotas) || body.modelQuotas.length !== 2) throw new Error('exact allowlisted model quota snapshots should be returned');
+    if (body.modelQuotas.some((item: any) => item.dailyLimit !== 50 || typeof item.remainingThisMinute !== 'number')) throw new Error('model quota snapshots should include shared daily and per-minute limits');
     if (body.quotas.length > 0) {
       if (typeof body.quotas[0].dailyLimit !== 'number') throw new Error('dailyLimit should be a number');
       if (typeof body.quotas[0].usedToday !== 'number') throw new Error('usedToday should be a number');
