@@ -208,7 +208,18 @@ async function runTests(): Promise<TestResult> {
       metadata: { headings: ['Test Page'], linksFound: 1, imagesFound: 1, crawlTime: 100 }
     }))
   } as unknown as CrawlerService;
-  registerRoutes(app, config, { registry: mockRegistry, openRouterService: mockOpenRouter, crawler: mockCrawler });
+  registerRoutes(app, config, {
+    registry: mockRegistry,
+    openRouterService: mockOpenRouter,
+    crawler: mockCrawler,
+    zeroCostPolicy: {
+      verified: true,
+      eligibleProviders: ['mock-search'],
+      modelsVerified: true,
+      eligibleModels: ['qwen/qwen3.8-27b:free', 'google/gemma-4-31b-it:free'],
+      reason: 'Deterministic fixture-only test policy; never used by production startup.'
+    }
+  });
 
   // Health check
   await test('GET /health returns status ok', async () => {
@@ -378,11 +389,13 @@ async function runTests(): Promise<TestResult> {
 
     if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}`);
     const body = JSON.parse(response.body);
-    if (!Array.isArray(body)) throw new Error('should return array');
-    if (body.length > 0) {
-      if (typeof body[0].dailyLimit !== 'number') throw new Error('dailyLimit should be a number');
-      if (typeof body[0].usedToday !== 'number') throw new Error('usedToday should be a number');
-      if (typeof body[0].remaining !== 'number') throw new Error('remaining should be a number');
+    if (!Array.isArray(body.quotas)) throw new Error('quotas should be an array');
+    if (body.quotaAuthority !== 'local_adapter_counters_only_not_provider_confirmed_quota') throw new Error('quota authority warning must be explicit');
+    if (!body.zeroCostGate || body.zeroCostGate.verified !== true) throw new Error('injected test policy should be reported');
+    if (body.quotas.length > 0) {
+      if (typeof body.quotas[0].dailyLimit !== 'number') throw new Error('dailyLimit should be a number');
+      if (typeof body.quotas[0].usedToday !== 'number') throw new Error('usedToday should be a number');
+      if (typeof body.quotas[0].remaining !== 'number') throw new Error('remaining should be a number');
     }
   });
 
