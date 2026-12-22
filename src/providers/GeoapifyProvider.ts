@@ -217,6 +217,6 @@ export class GeoapifyProvider implements DiscoveryProvider {
   }
 
   isAvailable(): boolean {
-    return this.quota.remaining > 0;
+    return Boolean(this.apiKey) && this.quota.remaining > 0;
   }
 }
