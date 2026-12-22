@@ -65,3 +65,16 @@ The existing V3 Qwen and Gemma calls are retained through the current `/openrout
 
 ## Safe next step
 Import V4 into the local n8n instance without activating it. Review the imported nodes and credentials, then implement the backend provider gate and model routing before any controlled test execution. Do not merge the branch or activate V4 without explicit approval.
+
+
+## Beginner-friendly node labels (V4.0.1)
+
+Every workflow node now has a two-digit sequence number and a plain-English description.
+
+- The node title begins with its sequence number, for example `01 — Receive Discovery Request`.
+- A short explanation is saved in the node's **Notes** field.
+- The note is configured to show on the workflow canvas (`notesInFlow: true`).
+- To read the explanation in n8n, look beneath the node title on the canvas. If your n8n layout does not show notes, select the node and read its **Notes** section in the node editor.
+- The numbering follows the workflow's designed step order. Branches (such as safe-stop paths) may not execute in a simple straight line.
+
+This is a visual/documentation update only. It does not change the node operations, API endpoints, credentials, or connections. The workflow remains inactive. Import and live execution have not been tested by this documentation update.
