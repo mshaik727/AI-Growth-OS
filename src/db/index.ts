@@ -419,7 +419,9 @@ export class LeadDatabase {
       { name: 'latitude', value: row.latitude },
       { name: 'longitude', value: row.longitude },
     ];
-    const socials = Array.isArray(metadata.socialProfiles) ? metadata.socialProfiles : [];
+    const socials = Array.isArray(metadata.socialProfiles)
+      ? metadata.socialProfiles.filter(value => typeof value === 'string')
+      : [];
     for (const value of socials) fields.push({ name: 'social_profile', value });
 
     const insert = this.db.prepare(`
@@ -445,7 +447,19 @@ export class LeadDatabase {
       if (candidateUrl) {
         try {
           const parsed = new URL(candidateUrl);
-          if (parsed.protocol === 'http:' || parsed.protocol === 'https:') safeUrl = parsed.href.slice(0, 2048);
+          if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+            // Evidence URLs are persisted. Strip user-info and common credential
+            // parameters so a source link cannot accidentally become a secret store.
+            parsed.username = '';
+            parsed.password = '';
+            for (const key of Array.from(parsed.searchParams.keys())) {
+              if (/(api.?key|token|access.?token|authorization|secret|password|signature)/i.test(key)) {
+                parsed.searchParams.delete(key);
+              }
+            }
+            parsed.hash = '';
+            safeUrl = parsed.href.slice(0, 2048);
+          }
         } catch { safeUrl = null; }
       }
       const scope = specificUrl && safeUrl ? 'field_level' : safeUrl ? 'record_level' : 'unattributed';
