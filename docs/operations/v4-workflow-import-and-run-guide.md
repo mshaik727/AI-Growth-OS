@@ -123,3 +123,20 @@ The backend `GET /providers/quotas` response now includes an explicit `zeroCostG
 - NOT IMPLEMENTED: CRM frontend/dashboard, model router, external contact verification, consent capture UI, and email/WhatsApp/social/phone sending workflows.
 
 V2 and V3 workflow JSON files were not changed. V4 remains inactive.
+
+
+## Zero-cost hard enforcement update
+
+Zero cost is a mandatory financial safety rule, not an optional preference. Current backend policy is intentionally closed:
+- No discovery provider is allowlisted.
+- No AI model is allowlisted.
+- `GET /providers/quotas` reports both provider and model verification as false.
+- Direct `GET /providers/search`-backed search calls are rejected while no provider is allowlisted.
+- `POST /research/tasks` is rejected unless both provider and model allowlists are explicitly verified.
+- `POST /openrouter/generate` is rejected unless an AI model is explicitly verified and allowlisted.
+- No paid fallback is permitted; unknown terms, card requirements, billing exposure, quotas or reset rules mean blocked.
+- The V4 pre-search gate requires both a non-empty verified provider list and a non-empty verified model list.
+
+Do not change the hard-coded closed policy to true just to make the workflow run. Future allowlisting must be based on evidence for each exact provider/model and must include free-tier terms, card requirement, commercial/API access, quota and reset, billing exposure, and an enforceable stop-before-charge mechanism. This repository update has not yet verified any provider or model as free.
+
+Current status: IMPLEMENTED as fail-closed code guards; UNVERIFIED by backend build/tests/runtime; no provider/model is approved. V4 remains inactive.
