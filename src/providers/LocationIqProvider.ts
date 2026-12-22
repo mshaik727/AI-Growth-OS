@@ -6,7 +6,7 @@ export class LocationIqProvider implements DiscoveryProvider {
   private apiKey: string;
   private baseUrl = 'https://us1.locationiq.com/v1';
   private quota: ProviderQuotaInfo = {
-    dailyLimit: 1000,
+    dailyLimit: 0,
     usedToday: 0,
     remaining: 1000,
     resetsAt: new Date(new Date().setHours(24, 0, 0, 0))
