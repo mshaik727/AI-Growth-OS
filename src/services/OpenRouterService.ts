@@ -197,6 +197,9 @@ export class OpenRouterService {
           temperature: request.temperature ?? 0.7,
           top_p: request.top_p,
           stream: false,
+          // Provider failover is disabled: if the free endpoint is unavailable,
+          // the request fails rather than being retried on another provider.
+          provider: { allow_fallbacks: false },
         }),
         signal: combinedSignal,
         redirect: 'error',
