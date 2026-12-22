@@ -73,7 +73,7 @@ export class BrightDataSerpProvider implements DiscoveryProvider {
       return {
         id: `bright-data-serp-${item.position || index}`,
         name: title,
-        email: typeof item.email === 'string' && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(item.email) ? item.email : undefined,
+        email: typeof item.email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item.email) ? item.email : undefined,
         phone: typeof item.phone === 'string' && item.phone.length <= 80 ? item.phone : undefined,
         website,
         address: typeof item.address === 'string' ? item.address : undefined,
