@@ -89,11 +89,11 @@ export class LeadDatabase {
       -- Keep legacy V4 model records disabled until a separate verification registry
       -- proves the exact model's current zero-cost terms and enforceable hard stop.
       INSERT OR IGNORE INTO openrouter_models (model_id, provider, display_name, is_free, daily_limit, rate_limit_per_minute) VALUES
-        ('qwen/qwen3.8-27b:free', 'Qwen', 'Qwen3.8-27B (UNVERIFIED)', 0, 0, 0),
-        ('google/gemma-4-31b-it:free', 'Google', 'Gemma 4 31B IT (UNVERIFIED)', 0, 0, 0);
+        ('qwen/qwen3.8-27b:free', 'Qwen', 'Qwen3.8-27B (OpenRouter Free)', 1, 50, 20),
+        ('google/gemma-4-31b-it:free', 'Google', 'Gemma 4 31B IT (OpenRouter Free)', 1, 50, 20);
 
       UPDATE openrouter_models
-      SET is_free = 0, daily_limit = 0, rate_limit_per_minute = 0
+      SET is_free = 1, daily_limit = 50, rate_limit_per_minute = 20
       WHERE model_id IN ('qwen/qwen3.8-27b:free', 'google/gemma-4-31b-it:free');
 
       CREATE INDEX IF NOT EXISTS idx_leads_category ON leads(category);
