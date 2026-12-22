@@ -56,6 +56,31 @@ export class ResearchOrchestrationService {
   async orchestrateResearch(input: ResearchOrchestrationInput, abortSignal?: AbortSignal): Promise<ResearchResult> {
     const { taskId, query, location, leads } = input;
 
+    // An empty discovery result cannot support AI analysis. Avoid consuming model
+    // quota and return an explicit evidence gap instead.
+    if (leads.length === 0) {
+      return {
+        taskId,
+        query,
+        location,
+        analysis: 'No business candidates were collected. No evidence-based analysis can be produced until an approved discovery source returns candidates.',
+        verification: {
+          status: 'needs_revision',
+          issues: ['No business candidates were collected; no evidence is available to verify the analysis.'],
+          unsupportedClaims: [],
+          weakEvidence: ['No source records'],
+          contradictions: [],
+          qualityProblems: ['Empty discovery result set'],
+          areasNeedingResearch: ['Collect valid business candidates from an approved provider'],
+        },
+        leads: [],
+        sources: [],
+        timestamp: new Date(),
+        qwenUsed: 0,
+        gemmaUsed: 0,
+      };
+    }
+
     const systemPrompt = `You are an evidence-grounded business research assistant. All supplied records are unverified discovery candidates. Do not infer that a website belongs to the business, that contact details are accurate, or that any contact has consented to outreach. Never invent missing details, rankings, SEO findings, or market facts. Tie material claims to supplied candidate fields and source evidence; otherwise state unknown or requires verification. Separate observed data, inference, and recommendations.`;
 
     const userPrompt = this.buildResearchPrompt(query, location, leads, input.maxLeads);
