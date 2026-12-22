@@ -140,10 +140,21 @@ INSTRUCTIONS:
   }
 
   private async verifyAnalysis(analysis: string, leads: ResearchLead[], query: string, location: string, abortSignal?: AbortSignal): Promise<VerificationResult> {
+    if (leads.length === 0) {
+      return {
+        status: 'needs_revision',
+        issues: ['No business candidates were collected; no evidence is available to verify the analysis.'],
+        unsupportedClaims: [],
+        weakEvidence: ['No source records'],
+        contradictions: [],
+        qualityProblems: ['Empty discovery result set'],
+        areasNeedingResearch: ['Collect valid business candidates from an approved provider'],
+      };
+    }
     const verificationPrompt = this.buildVerificationPrompt(analysis, leads, query, location);
 
     const verificationMessages: OpenRouterMessage[] = [
-      { role: 'system', content: 'You are an independent AI researcher verifying another AI\'s analysis. Carefully examine the provided analysis and evidence, identifying any issues.' },
+      { role: 'system', content: 'You are an independent evidence auditor. Treat all supplied records as unverified candidates. Never treat candidate contact data as consent or proof of ownership. Mark claims unsupported unless a specific supplied field or source URL supports them. Return valid JSON only.' },
       { role: 'user', content: verificationPrompt }
     ];
 
@@ -216,14 +227,27 @@ Respond with a structured JSON:
       const jsonMatch = response.match(/\{[\s\S]*?\}/);
       if (jsonMatch) {
         const parsed = JSON.parse(jsonMatch[0]);
+        const allowedStatuses = ['verified', 'needs_revision', 'failed'];
+        const status = allowedStatuses.includes(parsed.status) ? parsed.status : 'failed';
+        const asStringList = (value: unknown): string[] => Array.isArray(value)
+          ? value.filter((item): item is string => typeof item === 'string').slice(0, 50).map(item => item.slice(0, 1000))
+          : [];
+        const issues = asStringList(parsed.issues);
+        const unsupportedClaims = asStringList(parsed.unsupportedClaims);
+        const weakEvidence = asStringList(parsed.weakEvidence);
+        const contradictions = asStringList(parsed.contradictions);
+        const qualityProblems = asStringList(parsed.qualityProblems);
+        const areasNeedingResearch = asStringList(parsed.areasNeedingResearch);
+        const hasFindings = issues.length + unsupportedClaims.length + weakEvidence.length +
+          contradictions.length + qualityProblems.length > 0;
         return {
-          status: parsed.status || 'failed',
-          issues: Array.isArray(parsed.issues) ? parsed.issues : [],
-          unsupportedClaims: Array.isArray(parsed.unsupportedClaims) ? parsed.unsupportedClaims : [],
-          weakEvidence: Array.isArray(parsed.weakEvidence) ? parsed.weakEvidence : [],
-          contradictions: Array.isArray(parsed.contradictions) ? parsed.contradictions : [],
-          qualityProblems: Array.isArray(parsed.qualityProblems) ? parsed.qualityProblems : [],
-          areasNeedingResearch: Array.isArray(parsed.areasNeedingResearch) ? parsed.areasNeedingResearch : []
+          status: status === 'verified' && hasFindings ? 'needs_revision' : status,
+          issues,
+          unsupportedClaims,
+          weakEvidence,
+          contradictions,
+          qualityProblems,
+          areasNeedingResearch
         };
       }
     } catch (e) {
