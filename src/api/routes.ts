@@ -70,7 +70,11 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
   });
 
   app.get('/leads', async (request, reply) => {
-    const { category, search, limit = 50, offset = 0 } = request.query as any;
+    const { category, search, workflowRunId, limit = 50, offset = 0 } = request.query as any;
+
+    if (workflowRunId) {
+      return db.getLeadsByWorkflowRunId(String(workflowRunId), parseInt(limit, 10));
+    }
 
     if (search) {
       const results = db.searchLeads(search, parseInt(limit), parseInt(offset));
