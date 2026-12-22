@@ -352,3 +352,14 @@ Implemented on feature/ai-growth-os-v4-workflow:
 Static checks performed in this session: all 15 V4 Code node scripts compile with JavaScript syntax compilation; all 26 workflow nodes remain present; all connection targets resolve; deterministic fixture confirms provider outcomes survive normalization, exact cross-provider duplicate is removed, and same-name/different-location candidates remain distinct. Workflow remains inactive.
 
 **Not verified:** No local TypeScript typecheck, build, committed test suite execution, database migration/runtime test, local n8n import, n8n execution, live provider request, model request or end-to-end run has been performed. The CRM upsert and backend route changes are source-only until those tests pass. No provider/model is approved; zero-cost gates remain closed; no branch is merged.
+
+
+## Dashboard and local n8n handoff — source implementation (2026-12-23)
+
+- Replaced disabled placeholder discovery inputs with a usable request builder: country, city, categories, prompt template, opportunity type, lead limit, prompt preview and JSON preview.
+- The UI mirrors the exact V4 model IDs and safe two-calls-per-lead quota capacity; it only enables the run action when provider policy, local provider availability, model policy and quota preflight all pass.
+- Added POST /discovery/run. It rejects malformed requests, checks the exact model allowlist, checks a locally available allowlisted provider, verifies both model quota counters and only then forwards to the fixed loopback webhook http://127.0.0.1:5678/webhook/ai-growth-os-v4/discover. The request sent to n8n forces zeroCostOnly=true and excludeRetail=true.
+- V4 Node 05 now blocks if the allowlisted provider is not locally available.
+- Added route tests for default-closed behavior, dashboard controls and a mocked successful handoff. Added a workflow test for Node 05's unavailable/available provider decision.
+
+**Verification boundary:** Dashboard inline JavaScript and all 15 n8n Code node scripts passed source-level syntax compilation. Deterministic Node 05 fixtures passed in-session. No TypeScript build, route E2E execution, browser test, local n8n webhook request, import or live workflow execution has occurred. The endpoint intentionally cannot start a run while the production zero-cost policy is closed. n8n must be running and the V4 workflow imported/active after all release gates pass.
