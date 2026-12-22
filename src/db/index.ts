@@ -46,6 +46,42 @@ export class LeadDatabase {
       );
       CREATE INDEX IF NOT EXISTS idx_lead_field_evidence_lead ON lead_field_evidence(lead_id, field_name, observed_at DESC);
 
+      CREATE TABLE IF NOT EXISTS lead_contact_checks (
+        id TEXT PRIMARY KEY,
+        lead_id TEXT NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+        channel TEXT NOT NULL CHECK (channel IN ('email', 'phone')),
+        contact_value TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('candidate', 'verified', 'rejected', 'stale')),
+        method TEXT NOT NULL CHECK (method IN ('business_website_confirmation', 'email_challenge', 'phone_otp', 'manual_review', 'other')),
+        evidence_url TEXT,
+        checked_by TEXT NOT NULL,
+        checked_at TEXT NOT NULL,
+        expires_at TEXT,
+        notes TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_lead_contact_checks_latest ON lead_contact_checks(lead_id, channel, checked_at DESC);
+      CREATE TRIGGER IF NOT EXISTS lead_contact_checks_no_update
+        BEFORE UPDATE ON lead_contact_checks BEGIN SELECT RAISE(ABORT, 'contact check history is append-only'); END;
+      CREATE TRIGGER IF NOT EXISTS lead_contact_checks_no_delete
+        BEFORE DELETE ON lead_contact_checks BEGIN SELECT RAISE(ABORT, 'contact check history is append-only'); END;
+
+      CREATE TABLE IF NOT EXISTS lead_permission_events (
+        id TEXT PRIMARY KEY,
+        lead_id TEXT NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+        channel TEXT NOT NULL CHECK (channel IN ('email', 'phone', 'whatsapp', 'social', 'all')),
+        event_type TEXT NOT NULL CHECK (event_type IN ('consent_granted', 'consent_withdrawn', 'opt_out', 'complaint', 'do_not_contact')),
+        purpose TEXT NOT NULL,
+        evidence_url TEXT,
+        recorded_by TEXT NOT NULL,
+        occurred_at TEXT NOT NULL,
+        notes TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_lead_permission_events_latest ON lead_permission_events(lead_id, channel, occurred_at DESC);
+      CREATE TRIGGER IF NOT EXISTS lead_permission_events_no_update
+        BEFORE UPDATE ON lead_permission_events BEGIN SELECT RAISE(ABORT, 'permission history is append-only'); END;
+      CREATE TRIGGER IF NOT EXISTS lead_permission_events_no_delete
+        BEFORE DELETE ON lead_permission_events BEGIN SELECT RAISE(ABORT, 'permission history is append-only'); END;
+
       CREATE TABLE IF NOT EXISTS research_tasks (
         id TEXT PRIMARY KEY,
         query TEXT NOT NULL,
@@ -505,6 +541,92 @@ export class LeadDatabase {
       ORDER BY observed_at DESC, rowid DESC
       LIMIT ?
     `).all(leadId, safeLimit);
+  }
+
+  recordContactCheck(input: {
+    leadId: string; channel: 'email' | 'phone'; contactValue: string;
+    status: 'candidate' | 'verified' | 'rejected' | 'stale';
+    method: 'business_website_confirmation' | 'email_challenge' | 'phone_otp' | 'manual_review' | 'other';
+    evidenceUrl?: string; checkedBy: string; checkedAt?: string; expiresAt?: string; notes?: string;
+  }): boolean {
+    if (!input || !['email', 'phone'].includes(input.channel) ||
+        !['candidate', 'verified', 'rejected', 'stale'].includes(input.status) ||
+        !['business_website_confirmation', 'email_challenge', 'phone_otp', 'manual_review', 'other'].includes(input.method) ||
+        typeof input.checkedBy !== 'string' || !input.checkedBy.trim() || input.checkedBy.length > 120 ||
+        typeof input.contactValue !== 'string' || !input.contactValue.trim() || input.contactValue.length > 320 ||
+        (input.notes !== undefined && (typeof input.notes !== 'string' || input.notes.length > 1000))) return false;
+    const lead = this.db.prepare('SELECT email, phone FROM leads WHERE id = ? AND deleted_at IS NULL').get(input.leadId);
+    if (!lead || lead[input.channel] !== input.contactValue) return false;
+    if (input.status === 'verified' && !['business_website_confirmation', 'email_challenge', 'phone_otp', 'manual_review'].includes(input.method)) return false;
+    const checkedAt = input.checkedAt ?? new Date().toISOString();
+    if (!Number.isFinite(Date.parse(checkedAt))) return false;
+    if (input.expiresAt && !Number.isFinite(Date.parse(input.expiresAt))) return false;
+    const evidenceUrl = this.sanitizeEvidenceUrl(input.evidenceUrl);
+    if (input.evidenceUrl && !evidenceUrl) return false;
+    try {
+      this.db.prepare(`
+        INSERT INTO lead_contact_checks
+          (id, lead_id, channel, contact_value, status, method, evidence_url, checked_by, checked_at, expires_at, notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(require('crypto').randomUUID(), input.leadId, input.channel, input.contactValue, input.status,
+        input.method, evidenceUrl, input.checkedBy.trim(), checkedAt, input.expiresAt ?? null, input.notes ?? null);
+      return true;
+    } catch { return false; }
+  }
+
+  recordPermissionEvent(input: {
+    leadId: string; channel: 'email' | 'phone' | 'whatsapp' | 'social' | 'all';
+    eventType: 'consent_granted' | 'consent_withdrawn' | 'opt_out' | 'complaint' | 'do_not_contact';
+    purpose: string; evidenceUrl?: string; recordedBy: string; occurredAt?: string; notes?: string;
+  }): boolean {
+    if (!input || !['email', 'phone', 'whatsapp', 'social', 'all'].includes(input.channel) ||
+        !['consent_granted', 'consent_withdrawn', 'opt_out', 'complaint', 'do_not_contact'].includes(input.eventType) ||
+        typeof input.purpose !== 'string' || !input.purpose.trim() || input.purpose.length > 300 ||
+        typeof input.recordedBy !== 'string' || !input.recordedBy.trim() || input.recordedBy.length > 120 ||
+        (input.notes !== undefined && (typeof input.notes !== 'string' || input.notes.length > 1000))) return false;
+    if (!this.getLeadById(input.leadId)) return false;
+    const occurredAt = input.occurredAt ?? new Date().toISOString();
+    if (!Number.isFinite(Date.parse(occurredAt))) return false;
+    const evidenceUrl = this.sanitizeEvidenceUrl(input.evidenceUrl);
+    if (input.evidenceUrl && !evidenceUrl) return false;
+    try {
+      this.db.prepare(`
+        INSERT INTO lead_permission_events
+          (id, lead_id, channel, event_type, purpose, evidence_url, recorded_by, occurred_at, notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(require('crypto').randomUUID(), input.leadId, input.channel, input.eventType,
+        input.purpose.trim(), evidenceUrl, input.recordedBy.trim(), occurredAt, input.notes ?? null);
+      return true;
+    } catch { return false; }
+  }
+
+  getLeadContactControls(leadId: string): Record<string, unknown> {
+    const checks = this.db.prepare(`
+      SELECT id, channel, contact_value AS contactValue, status, method, evidence_url AS evidenceUrl,
+        checked_by AS checkedBy, checked_at AS checkedAt, expires_at AS expiresAt, notes
+      FROM lead_contact_checks WHERE lead_id = ? ORDER BY checked_at DESC, rowid DESC LIMIT 100
+    `).all(leadId);
+    const permissions = this.db.prepare(`
+      SELECT id, channel, event_type AS eventType, purpose, evidence_url AS evidenceUrl,
+        recorded_by AS recordedBy, occurred_at AS occurredAt, notes
+      FROM lead_permission_events WHERE lead_id = ? ORDER BY occurred_at DESC, rowid DESC LIMIT 200
+    `).all(leadId);
+    return { checks, permissionEvents: permissions, outreachEnabled: false,
+      note: 'These are audit records only. Automated outreach remains disabled until an approved, authenticated verification and permission policy is implemented.' };
+  }
+
+  private sanitizeEvidenceUrl(value?: string): string | null {
+    if (value === undefined) return null;
+    if (typeof value !== 'string' || value.length > 2048) return null;
+    try {
+      const parsed = new URL(value);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+      parsed.username = ''; parsed.password = ''; parsed.hash = '';
+      for (const key of Array.from(parsed.searchParams.keys())) {
+        if (/(api.?key|token|access.?token|authorization|secret|password|signature)/i.test(key)) parsed.searchParams.delete(key);
+      }
+      return parsed.href.slice(0, 2048);
+    } catch { return null; }
   }
 
   updateLead(id: string, updates: Partial<any>): boolean {
