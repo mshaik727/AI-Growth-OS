@@ -508,6 +508,41 @@ async function runTests(): Promise<TestResult> {
       throw new Error('CRM updates must not self-authorize outreach');
   });
 
+  await test('CRM merges repeat discovery records without collapsing same-name businesses', async () => {
+    const first = db.addLead({
+      name: 'Repeat Discovery Test Business',
+      address: '50 Test Avenue, Bengaluru',
+      website: 'https://repeat-one.example',
+      category: 'professional_service',
+      source: 'google_places',
+      metadata: { providerSource: 'google-places', providerRecordId: 'place-unique-1', sourceUrl: 'https://maps.example/place-1' }
+    });
+    const repeat = db.addLead({
+      name: 'Repeat Discovery Test Business',
+      address: '50 Test Avenue, Bengaluru',
+      email: 'hello@repeat.example',
+      category: 'professional_service',
+      source: 'openstreetmap',
+      metadata: { providerSource: 'openstreetmap', providerRecordId: 'node-unique-1', sourceUrl: 'https://www.openstreetmap.org/node/1' }
+    });
+    if (first.id !== repeat.id) throw new Error('same exact business/address should merge into one CRM record');
+    const merged = db.getLeadById(first.id);
+    if (merged?.email !== 'hello@repeat.example') throw new Error('merge should fill a missing contact candidate without overwriting existing fields');
+    if (!Array.isArray(merged?.metadata.discoverySources) || merged?.metadata.discoverySources.length !== 2)
+      throw new Error('CRM should retain both original and repeat discovery source records');
+
+    const differentLocation = db.addLead({
+      name: 'Repeat Discovery Test Business',
+      website: 'https://repeat-branch.example',
+      latitude: 12.9716,
+      longitude: 77.5946,
+      category: 'professional_service',
+      source: 'google_places',
+      metadata: { providerSource: 'google-places', providerRecordId: 'place-unique-2' }
+    });
+    if (differentLocation.id === first.id) throw new Error('same-name business at a different location must remain a separate CRM record');
+  });
+
   await test('database startup migration blocks legacy CRM outreach flags', async () => {
     const legacyId = 'legacy-outreach-migration-test';
     const rawDb = (db as any).db;
