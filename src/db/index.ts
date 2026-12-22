@@ -403,10 +403,10 @@ export class LeadDatabase {
       };
     }
 
-    // Display only the model-specific limits recorded in its verification entry.
+    // Display the shared OpenRouter free-model account limit recorded in its verification entry.
     // A zero or missing limit means the model is blocked, not unlimited.
     const dailyLimit = modelInfo.is_free === 1 ? Math.max(0, modelInfo.daily_limit) : 0;
-    const usedToday = modelInfo.is_free === 1 ? this.countReservationsTodayUTC(modelId) : 0;
+    const usedToday = modelInfo.is_free === 1 ? this.countReservationsTodayUTC() : 0;
     const remaining = Math.max(0, dailyLimit - usedToday);
     const resetsAt = new Date();
     resetsAt.setUTCHours(23, 59, 59, 999);
