@@ -331,7 +331,7 @@ async function runTests(): Promise<TestResult> {
       }
       if (!blocked) throw new Error('non-zero live pricing must block generation');
       if (calls !== 1) throw new Error('only the pricing catalogue may be called; chat completion must not be sent');
-      if (db.countReservationsTodayUTC() !== 0) throw new Error('blocked price must not consume a completion quota slot');
+      if (testDb.countReservationsTodayUTC() !== 0) throw new Error('blocked price must not consume a completion quota slot');
     } finally {
       global.fetch = originalFetch;
     }
@@ -363,7 +363,7 @@ async function runTests(): Promise<TestResult> {
       if (response.choices[0]?.message.content !== 'fixture response') throw new Error('expected fixture completion');
       if (calls !== 2) throw new Error('must verify price then make exactly one completion request');
       if (completionBody?.provider?.allow_fallbacks !== false) throw new Error('provider fallback must be disabled to prevent paid endpoint retries');
-      if (db.countReservationsTodayUTC() !== 1) throw new Error('successful free call should reserve exactly one shared quota slot');
+      if (testDb.countReservationsTodayUTC() !== 1) throw new Error('successful free call should reserve exactly one shared quota slot');
     } finally {
       global.fetch = originalFetch;
     }
