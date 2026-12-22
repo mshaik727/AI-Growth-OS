@@ -17,6 +17,11 @@ import { ResearchOrchestrationService, ResearchResult } from '../services/Resear
 import { Lead, LeadInput, LeadModel, normalizeLeadSource, MetadataValidationError } from '../models/Lead';
 import { randomUUID } from 'crypto';
 
+// The current ResearchOrchestrationService deliberately uses these two exact
+// model IDs. Never allow a different policy list to pass the task route while
+// the service still calls hard-coded model identifiers.
+const RESEARCH_REQUIRED_MODELS = ['qwen/qwen3.8-27b:free', 'google/gemma-4-31b-it:free'] as const;
+
 const dashboardHtml = String.raw`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI Growth OS</title>
 <style>
@@ -216,7 +221,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
   });
 
   app.post('/research/tasks', async (request, reply) => {
-    if (zeroCostPolicy.verified !== true || zeroCostPolicy.eligibleProviders.length === 0 || zeroCostPolicy.modelsVerified !== true || zeroCostPolicy.eligibleModels.length === 0) {
+    if (zeroCostPolicy.verified !== true || zeroCostPolicy.eligibleProviders.length === 0 || zeroCostPolicy.modelsVerified !== true || zeroCostPolicy.eligibleModels.length !== RESEARCH_REQUIRED_MODELS.length || !RESEARCH_REQUIRED_MODELS.every((modelId, index) => zeroCostPolicy.eligibleModels[index] === modelId)) {
       return reply.status(503).send({ error: 'Blocked by zero-cost policy: discovery providers and AI models are not verified and allowlisted.', type: 'zero_cost_gate_blocked' });
     }
     const data = request.body as any;
