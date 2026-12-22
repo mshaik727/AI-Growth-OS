@@ -56,8 +56,7 @@ export class ResearchOrchestrationService {
   async orchestrateResearch(input: ResearchOrchestrationInput, abortSignal?: AbortSignal): Promise<ResearchResult> {
     const { taskId, query, location, leads } = input;
 
-    const systemPrompt = `You are an AI research assistant analyzing business leads.
-Given a search task and collected leads, provide a structured analysis and synthesis.`;
+    const systemPrompt = `You are an evidence-grounded business research assistant. All supplied records are unverified discovery candidates. Do not infer that a website belongs to the business, that contact details are accurate, or that any contact has consented to outreach. Never invent missing details, rankings, SEO findings, or market facts. Tie material claims to supplied candidate fields and source evidence; otherwise state unknown or requires verification. Separate observed data, inference, and recommendations.`;
 
     const userPrompt = this.buildResearchPrompt(query, location, leads, input.maxLeads);
 
@@ -102,10 +101,12 @@ Given a search task and collected leads, provide a structured analysis and synth
     const leadDetails = leads.map((lead, i) => {
       return `${i + 1}. ${lead.name}` +
         (lead.category ? ` [${lead.category}]` : '') +
-        (lead.email ? ` - ${lead.email}` : '') +
-        (lead.phone ? ` - ${lead.phone}` : '') +
-        (lead.website ? ` - ${lead.website}` : '') +
-        (lead.address ? ` - ${lead.address}` : '');
+        (lead.email ? ` - email candidate: ${lead.email}` : '') +
+        (lead.phone ? ` - phone candidate: ${lead.phone}` : '') +
+        (lead.website ? ` - website candidate: ${lead.website}` : '') +
+        (lead.address ? ` - address candidate: ${lead.address}` : '') +
+        (lead.source ? ` - provider: ${lead.source}` : '') +
+        (typeof lead.metadata?.sourceUrl === 'string' ? ` - source evidence: ${lead.metadata.sourceUrl}` : '');
     }).join('\n');
 
     return `RESEARCH TASK ANALYSIS
