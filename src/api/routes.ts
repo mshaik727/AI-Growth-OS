@@ -141,17 +141,23 @@ const dashboardHtml = String.raw`<!doctype html>
 </main>
 <script>
 (function(){
-var size=50,offset=0,leads=[],selected=null,gateReady=false,maxSafeLeads=0,adminToken='',originalFetch=window.fetch.bind(window);
+var size=50,offset=0,leads=[],selected=null,gateReady=false,maxSafeLeads=0,adminToken='',adminTokenExpiresAt=0,originalFetch=window.fetch.bind(window);
 function el(id){return document.getElementById(id)}
-// Attach the administrator bearer token only to same-origin application requests.
-// The token is held in memory, never localStorage/sessionStorage or page markup.
+// Attach the token only to same-origin requests. It remains in memory for at most
+// eight hours and is never written to browser storage or included in page markup.
 window.fetch=function(input,options){
- var init=options||{},headers=new Headers(init.headers||{});
- if(adminToken)headers.set('Authorization','Bearer '+adminToken);
- return originalFetch(input,Object.assign({},init,{headers:headers}));
+ var init=options||{},headers=new Headers(init.headers||{}),sameOrigin=false;
+ try{var target=typeof input==='string'?input:input.url;sameOrigin=new URL(target,location.href).origin===location.origin}catch(error){}
+ if(adminToken&&Date.now()<adminTokenExpiresAt&&sameOrigin)headers.set('Authorization','Bearer '+adminToken);
+ else if(adminToken&&Date.now()>=adminTokenExpiresAt){showLogin('Your local administrator session expired. Sign in again.')}
+ return originalFetch(input,Object.assign({},init,{headers:headers})).then(function(response){
+  if(response.status===401&&adminToken){showLogin('Administrator session was rejected. Sign in again.')}
+  return response;
+ });
 };
 function showLogin(error){
  adminToken='';
+ adminTokenExpiresAt=0;
  el('authOverlay').style.display='grid';
  el('authError').textContent=error||'';
  el('adminTokenInput').value='';
@@ -167,6 +173,7 @@ el('authForm').addEventListener('submit',async function(event){
   var result=await response.json();
   if(!response.ok||result.authenticated!==true)throw new Error(result.message||result.error||('HTTP '+response.status));
   adminToken=candidate;
+  adminTokenExpiresAt=Date.now()+8*60*60*1000;
   candidate='';
   el('adminTokenInput').value='';
   el('authOverlay').style.display='none';
