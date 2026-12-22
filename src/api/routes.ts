@@ -251,7 +251,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
         metadata: data.metadata,
       };
       const savedLead = db.addLead(leadInput);
-      return reply.status(201).send({ id: savedLead.id, success: true, lead: savedLead });
+      return { id: savedLead.id, success: true, lead: savedLead };
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Unknown error';
       return reply.status(400).send({ error: message });
