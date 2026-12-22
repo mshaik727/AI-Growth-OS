@@ -54,20 +54,21 @@ function runTests(): void {
       address: '9 Evidence Street, Bengaluru',
       metadata: {
         providerSource: 'bright-data-web-scraper',
-        sourceUrl: 'https://directory.example/business/evidence-dental',
-        fieldEvidence: { email: { sourceUrl: 'https://evidence.example/contact' } },
+        sourceUrl: 'https://directory.example/business/evidence-dental?api_key=fixture-secret&region=blr',
+        fieldEvidence: { email: { sourceUrl: 'https://evidence.example/contact?token=fixture-secret&view=public' } },
         socialProfiles: ['https://www.linkedin.com/company/evidence-dental'],
       },
     });
     const evidence = db.getLeadFieldEvidence(evidenceLead.id);
     assert(evidence.length === 5, 'website, email, phone, address and social profile candidates should each have evidence rows');
     const emailEvidence = evidence.find((item: any) => item.fieldName === 'email') as any;
-    assert(emailEvidence?.sourceUrl === 'https://evidence.example/contact', 'field-specific source URL should take precedence');
+    assert(emailEvidence?.sourceUrl === 'https://evidence.example/contact?view=public', 'field-specific source URL should take precedence and credential query parameters must be removed');
     assert(emailEvidence?.evidenceScope === 'field_level', 'field-specific URL should be marked field-level');
     assert(emailEvidence?.verificationStatus === 'discovered', 'new contact evidence must never be marked verified automatically');
     const websiteEvidence = evidence.find((item: any) => item.fieldName === 'website') as any;
     assert(websiteEvidence?.evidenceScope === 'record_level', 'generic provider source must be labelled record-level');
     assert(websiteEvidence?.verificationStatus !== 'verified', 'provider record provenance must not imply verification');
+    assert(!JSON.stringify(evidence).includes('fixture-secret'), 'credential-like source URL parameters must not be persisted in evidence');
     assert(evidenceLead.metadata.automationEligible === false, 'field evidence must not enable outreach');
 
     const evidenceRepeat = db.addLead({
