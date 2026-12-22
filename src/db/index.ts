@@ -85,9 +85,16 @@ export class LeadDatabase {
         created_at TEXT DEFAULT CURRENT_TIMESTAMP
       );
 
+      -- Model IDs and quotas are not approved merely because a name contains ":free".
+      -- Keep legacy V4 model records disabled until a separate verification registry
+      -- proves the exact model's current zero-cost terms and enforceable hard stop.
       INSERT OR IGNORE INTO openrouter_models (model_id, provider, display_name, is_free, daily_limit, rate_limit_per_minute) VALUES
-        ('qwen/qwen3.8-27b:free', 'Qwen', 'Qwen3.8-27B (Free)', 1, 50, 20),
-        ('google/gemma-4-31b-it:free', 'Google', 'Gemma 4 31B IT (Free)', 1, 50, 20);
+        ('qwen/qwen3.8-27b:free', 'Qwen', 'Qwen3.8-27B (UNVERIFIED)', 0, 0, 0),
+        ('google/gemma-4-31b-it:free', 'Google', 'Gemma 4 31B IT (UNVERIFIED)', 0, 0, 0);
+
+      UPDATE openrouter_models
+      SET is_free = 0, daily_limit = 0, rate_limit_per_minute = 0
+      WHERE model_id IN ('qwen/qwen3.8-27b:free', 'google/gemma-4-31b-it:free');
 
       CREATE INDEX IF NOT EXISTS idx_leads_category ON leads(category);
       CREATE INDEX IF NOT EXISTS idx_leads_source ON leads(source);
