@@ -54,6 +54,7 @@ function runTests(): void {
       address: '9 Evidence Street, Bengaluru',
       metadata: {
         providerSource: 'bright-data-web-scraper',
+        consentStatus: 'verified',
         sourceUrl: 'https://directory.example/business/evidence-dental?api_key=fixture-secret&region=blr',
         fieldEvidence: { email: { sourceUrl: 'https://evidence.example/contact?token=fixture-secret&view=public' } },
         socialProfiles: ['https://www.linkedin.com/company/evidence-dental'],
@@ -70,6 +71,7 @@ function runTests(): void {
     assert(websiteEvidence?.verificationStatus !== 'verified', 'provider record provenance must not imply verification');
     assert(!JSON.stringify(evidence).includes('fixture-secret'), 'credential-like source URL parameters must not be persisted in evidence');
     assert(evidenceLead.metadata.automationEligible === false, 'field evidence must not enable outreach');
+    assert(evidenceLead.metadata.consentStatus === 'not_recorded', 'caller-supplied consent labels must be reset to not_recorded');
 
     const evidenceRepeat = db.addLead({
       name: 'Evidence Dental',
@@ -188,7 +190,7 @@ function runTests(): void {
     `).run(
       'legacy-evidence-lead', 'Legacy Dental', 'legacy@example.com', null,
       'https://legacy.example', '1 Legacy Road', 'dentist', 'geoapify',
-      JSON.stringify({ discoverySources: [{ provider: 'geoapify', sourceUrl: 'https://directory.example/legacy' }] })
+      JSON.stringify({ consentStatus: 'verified', discoverySources: [{ provider: 'geoapify', sourceUrl: 'https://directory.example/legacy' }] })
     );
     legacySetup.close();
     const migrated = new LeadDatabase(legacyFile);
@@ -198,6 +200,8 @@ function runTests(): void {
       assert(legacyEvidence.every((item: any) => item.verificationStatus === 'discovered'), 'legacy backfill must not upgrade values to verified');
       assert(legacyEvidence.every((item: any) => item.evidenceScope === 'record_level'), 'legacy source URL must be labelled record-level');
       assert(legacyEvidence.every((item: any) => item.sourceUrl === 'https://directory.example/legacy'), 'legacy discovery source URL should be retained');
+      const migratedLead = migrated.getLeadById('legacy-evidence-lead');
+      assert(migratedLead?.metadata.consentStatus === 'not_recorded', 'legacy self-asserted consent metadata must be reset during migration');
     } finally {
       migrated.close();
       clean(legacyFile);
