@@ -316,8 +316,8 @@ export class LeadDatabase {
 
   countReservationsInWindow(modelName: string, windowMs: number): number {
     const cutoff = Date.now() - windowMs;
-    const stmt = this.db.prepare('SELECT COUNT(*) as count FROM quota_reservations WHERE timestamp >= ?');
-    const result = stmt.get(cutoff);
+    const stmt = this.db.prepare('SELECT COUNT(*) as count FROM quota_reservations WHERE model_name = ? AND timestamp >= ?');
+    const result = stmt.get(modelName, cutoff);
     return result?.count || 0;
   }
 
@@ -330,11 +330,10 @@ export class LeadDatabase {
       const stmt = this.db.prepare('SELECT COUNT(*) as count FROM quota_reservations WHERE model_name = ? AND timestamp >= ? AND timestamp < ?');
       const result = stmt.get(modelName, startOfUTDDay, endOfDay);
       return result?.count || 0;
-    } else {
-      const stmt = this.db.prepare('SELECT COUNT(*) as count FROM quota_reservations WHERE timestamp >= ? AND timestamp < ?');
-      const result = stmt.get(startOfUTDDay, endOfDay);
-      return result?.count || 0;
     }
+    const stmt = this.db.prepare('SELECT COUNT(*) as count FROM quota_reservations WHERE timestamp >= ? AND timestamp < ?');
+    const result = stmt.get(startOfUTDDay, endOfDay);
+    return result?.count || 0;
   }
 
   private isFreeModel(modelName: string): boolean {
@@ -344,7 +343,7 @@ export class LeadDatabase {
 
   reserveQuotaSlotAtomic(modelName: string): boolean {
     const modelInfo = this.getModelInfo(modelName);
-    if (!modelInfo || !modelInfo.is_free) {
+    if (!modelInfo || modelInfo.is_free !== 1 || modelInfo.daily_limit <= 0 || modelInfo.rate_limit_per_minute <= 0) {
       return false;
     }
 
@@ -352,32 +351,28 @@ export class LeadDatabase {
     const startOfDay = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate())).getTime();
     const endOfDay = startOfDay + 86400000;
     const perMinuteCutoff = now - 60000;
+    const dailyLimit = modelInfo.daily_limit;
+    const perMinuteLimit = modelInfo.rate_limit_per_minute;
 
     try {
-      const reservationFn = this.db.transaction((_modelName: string, _now: number, _startOfDay: number, _endOfDay: number, _perMinuteCutoff: number) => {
-        // For free models, quota is shared across all free models
-        const dailyStmt = this.db.prepare('SELECT COUNT(*) as count FROM quota_reservations WHERE timestamp >= ? AND timestamp < ?');
-        const dailyResult = dailyStmt.get(_startOfDay, _endOfDay);
+      const reservationFn = this.db.transaction((_modelName: string, _now: number, _startOfDay: number, _endOfDay: number, _perMinuteCutoff: number, _dailyLimit: number, _perMinuteLimit: number) => {
+        // Enforce the exact verified limits stored for this model; never invent defaults.
+        const dailyStmt = this.db.prepare('SELECT COUNT(*) as count FROM quota_reservations WHERE model_name = ? AND timestamp >= ? AND timestamp < ?');
+        const dailyResult = dailyStmt.get(_modelName, _startOfDay, _endOfDay);
         const dailyCount = dailyResult?.count || 0;
+        if (dailyCount >= _dailyLimit) return false;
 
-        if (dailyCount >= 50) {
-          return false;
-        }
-
-        const perMinuteStmt = this.db.prepare('SELECT COUNT(*) as count FROM quota_reservations WHERE timestamp > ? AND timestamp <= ?');
-        const perMinuteResult = perMinuteStmt.get(_perMinuteCutoff, _now);
+        const perMinuteStmt = this.db.prepare('SELECT COUNT(*) as count FROM quota_reservations WHERE model_name = ? AND timestamp > ? AND timestamp <= ?');
+        const perMinuteResult = perMinuteStmt.get(_modelName, _perMinuteCutoff, _now);
         const perMinuteCount = perMinuteResult?.count || 0;
-
-        if (perMinuteCount >= 20) {
-          return false;
-        }
+        if (perMinuteCount >= _perMinuteLimit) return false;
 
         const insertStmt = this.db.prepare('INSERT INTO quota_reservations (id, model_name, timestamp) VALUES (?, ?, ?)');
-        const info = insertStmt.run(`${_modelName}-${_now}-${Math.random()}`, _modelName, _now);
+        const info = insertStmt.run(`${_modelName}-${_now}-${require('crypto').randomUUID()}`, _modelName, _now);
         return info.changes > 0;
       });
 
-      const result = reservationFn(modelName, now, startOfDay, endOfDay, perMinuteCutoff);
+      const result = reservationFn(modelName, now, startOfDay, endOfDay, perMinuteCutoff, dailyLimit, perMinuteLimit);
       return result;
     } catch (e) {
       console.error('Error reserving quota slot:', e);
@@ -407,10 +402,10 @@ export class LeadDatabase {
       };
     }
 
-    // For free models, quota is shared across all free models
-    const isFree = modelInfo.is_free === 1;
-    const usedToday = isFree ? this.countReservationsTodayUTC() : 0;
-    const dailyLimit = isFree ? 50 : modelInfo.daily_limit;
+    // Display only the model-specific limits recorded in its verification entry.
+    // A zero or missing limit means the model is blocked, not unlimited.
+    const dailyLimit = modelInfo.is_free === 1 ? Math.max(0, modelInfo.daily_limit) : 0;
+    const usedToday = modelInfo.is_free === 1 ? this.countReservationsTodayUTC(modelId) : 0;
     const remaining = Math.max(0, dailyLimit - usedToday);
     const resetsAt = new Date();
     resetsAt.setUTCHours(23, 59, 59, 999);
