@@ -140,3 +140,40 @@ Zero cost is a mandatory financial safety rule, not an optional preference. Curr
 Do not change the hard-coded closed policy to true just to make the workflow run. Future allowlisting must be based on evidence for each exact provider/model and must include free-tier terms, card requirement, commercial/API access, quota and reset, billing exposure, and an enforceable stop-before-charge mechanism. This repository update has not yet verified any provider or model as free.
 
 Current status: IMPLEMENTED as fail-closed code guards; UNVERIFIED by backend build/tests/runtime; no provider/model is approved. V4 remains inactive.
+
+
+## V4 remediation additions (2026-12-23)
+
+### Local CRM dashboard
+After the backend is built and started, open:
+
+- `http://127.0.0.1:3000/dashboard`
+
+The local dashboard shows lead counts, registered provider status, the zero-cost gate, CRM lead search, source evidence and CRM lifecycle status. Discovery controls remain disabled while the provider gate is closed. Updating CRM status never grants outreach permission.
+
+### Local validation commands
+Run these from the repository root in PowerShell or the Claude Code terminal:
+
+```powershell
+npm ci
+npm run typecheck
+npm test
+```
+
+Do not import or activate V4 if any command fails. Report the complete error output before changing code.
+
+### Verified model allowlist
+The backend allows only these exact OpenRouter free variants:
+
+- `qwen/qwen3.8-27b:free`
+- `google/gemma-4-31b-it:free`
+
+The account-wide free cap is 50 requests/day and 20 requests/minute shared across free models. The backend checks the live OpenRouter `/models` catalogue before every completion and blocks if the exact model is missing or either prompt/completion price is not exactly zero. It uses only the official HTTPS OpenRouter host and rejects custom hosts/redirects. Paid model IDs and paid fallbacks are not allowed.
+
+### Search provider status
+Geoapify is the only candidate currently prepared for a first free-plan smoke test. Its adapter uses the documented Geocoding and Places APIs and has a conservative local daily throttle. The provider allowlist remains empty until the local Free project/account is confirmed and the local build/tests pass. Do not add a payment method or upgrade the Geoapify project.
+
+Google Places, public Nominatim, Bright Data SERP/Web Scraper, LangSearch, LocationIQ, Tavily and SerpAPI remain blocked until their exact account plan, API behavior and enforceable no-charge stop are verified.
+
+### Backend network safety
+The backend must remain bound to loopback. It rejects remote bind hosts, foreign Host headers and browser Origins outside the explicit local allowlist. Do not expose port 3000 on a LAN or the public internet.
