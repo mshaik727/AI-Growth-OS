@@ -800,7 +800,7 @@
   "active": false,
   "tags": [],
   "meta": {
-    "version": "4.0.3",
+    "version": "4.0.4",
     "description": "Node numbers follow the actual connected execution paths. The main successful path is numbered first; conditional safe-stop branches follow. Every node includes a plain-English note."
   }
 }
