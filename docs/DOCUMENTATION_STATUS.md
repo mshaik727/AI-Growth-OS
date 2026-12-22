@@ -1,5 +1,9 @@
 # Documentation Status
 
+> **Important current-state correction (2026-12-23):** This document is a historical documentation-reconstruction report dated 2026-12-15. Its statements that typecheck/tests pass and all documentation is complete are not current release evidence. The V4 branch has since changed application code, provider/model gates, workflow nodes and documentation. Current product readiness is tracked in [AI Growth OS product delivery status](product/AI-Growth-OS-product-delivery-status.md). Current build, typecheck, tests and n8n runtime remain UNVERIFIED in the user's Windows environment.
+
+
+
 **Status:** RECONSTRUCTED  
 **Date:** 2026-12-15  
 **Phase:** Phase 2 - Documentation Reconstruction
