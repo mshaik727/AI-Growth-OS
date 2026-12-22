@@ -452,6 +452,31 @@ async function runTests(): Promise<TestResult> {
     if (oversizedSearch.statusCode !== 400) throw new Error(`oversized search should return 400, got ${oversizedSearch.statusCode}`);
   });
 
+  await test('Provider search validates inputs before checking the zero-cost gate', async () => {
+    const missingQuery = await app.inject({ method: 'GET', url: '/providers/search' });
+    if (missingQuery.statusCode !== 400) throw new Error(`missing search query should return 400, got ${missingQuery.statusCode}`);
+
+    const invalidLimit = await app.inject({ method: 'GET', url: '/providers/search?query=dentists&limit=5000' });
+    if (invalidLimit.statusCode !== 400) throw new Error(`invalid provider limit should return 400, got ${invalidLimit.statusCode}`);
+
+    const validButBlocked = await app.inject({ method: 'GET', url: '/providers/search?query=dentists&location=Bengaluru&limit=10' });
+    if (validButBlocked.statusCode !== 503) throw new Error(`valid search should remain blocked by zero-cost policy, got ${validButBlocked.statusCode}`);
+  });
+
+  await test('Research task validates bounded inputs and still enforces zero-cost policy', async () => {
+    const malformed = await app.inject({
+      method: 'POST', url: '/research/tasks',
+      payload: { query: 'dentists', location: 'Bengaluru', maxLeads: 1000 }
+    });
+    if (malformed.statusCode !== 400) throw new Error(`out-of-range maxLeads should return 400, got ${malformed.statusCode}`);
+
+    const validButBlocked = await app.inject({
+      method: 'POST', url: '/research/tasks',
+      payload: { query: 'dentists', location: 'Bengaluru', maxLeads: 50 }
+    });
+    if (validButBlocked.statusCode !== 503) throw new Error(`valid research task should remain blocked by zero-cost policy, got ${validButBlocked.statusCode}`);
+  });
+
   await test('CRM persistence refuses self-asserted outreach eligibility', async () => {
     const createResponse = await app.inject({
       method: 'POST',
