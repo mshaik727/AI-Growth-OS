@@ -250,11 +250,11 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
   const zeroCostPolicy = dependencies.zeroCostPolicy ?? {
     verified: false,
     eligibleProviders: [] as string[],
-    modelsVerified: true,
-    eligibleModels: ['qwen/qwen3.8-27b:free', 'google/gemma-4-31b-it:free'],
-    reason: 'The two exact OpenRouter :free model variants are verified at $0. Provider discovery remains blocked until its own zero-cost verification is complete.',
+    modelsVerified: false,
+    eligibleModels: [] as string[],
+    reason: 'Blocked pending documented zero-cost verification of exact model pricing, account eligibility, card requirements, quota, reset behavior, and hard-stop protections. No model is approved.',
     rules: {
-      providerCardRequirementVerified: false,
+      cardRequired: false,
       paidFallback: false,
       stopBeforeQuotaExhaustion: true,
       unknownTermsAreBlocked: true,
