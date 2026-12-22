@@ -404,6 +404,122 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     },
   };
 
+  app.post('/discovery/run', async (request, reply) => {
+    if (!isPlainObject(request.body)) {
+      return reply.status(400).send({ error: 'Request body must be a JSON object' });
+    }
+    const data = request.body as Record<string, unknown>;
+    const allowedFields = ['country', 'city', 'location', 'query', 'categories', 'opportunityTypes', 'limit'];
+    const unsupportedField = Object.keys(data).find(key => !allowedFields.includes(key));
+    if (unsupportedField) {
+      return reply.status(400).send({ error: `Unsupported discovery field: ${unsupportedField}` });
+    }
+    if (typeof data.country !== 'string' || !data.country.trim() || data.country.length > 100) {
+      return reply.status(400).send({ error: 'country must be a non-empty string of at most 100 characters' });
+    }
+    if (typeof data.city !== 'string' || !data.city.trim() || data.city.length > 150) {
+      return reply.status(400).send({ error: 'city must be a non-empty string of at most 150 characters' });
+    }
+    const location = typeof data.location === 'string' && data.location.trim()
+      ? data.location.trim()
+      : `${data.city.trim()}, ${data.country.trim()}`;
+    if (location.length > 200) {
+      return reply.status(400).send({ error: 'location must be at most 200 characters' });
+    }
+    const query = data.query === undefined ? 'businesses' : data.query;
+    if (typeof query !== 'string' || !query.trim() || query.length > 200) {
+      return reply.status(400).send({ error: 'query must be a non-empty string of at most 200 characters' });
+    }
+    if (!Array.isArray(data.categories) || data.categories.length < 1 || data.categories.length > 10 ||
+        data.categories.some(value => typeof value !== 'string' || !value.trim() || value.length > 120)) {
+      return reply.status(400).send({ error: 'categories must contain 1–10 non-empty strings of at most 120 characters' });
+    }
+    const opportunityTypes = data.opportunityTypes === undefined ? ['website_and_seo'] : data.opportunityTypes;
+    const allowedOpportunityTypes = new Set(['website_development', 'seo_improvement', 'website_and_seo', 'both']);
+    if (!Array.isArray(opportunityTypes) || opportunityTypes.length < 1 || opportunityTypes.length > 4 ||
+        opportunityTypes.some(value => typeof value !== 'string' || !allowedOpportunityTypes.has(value))) {
+      return reply.status(400).send({ error: 'opportunityTypes contains an unsupported value' });
+    }
+    const limit = data.limit === undefined ? 8 : data.limit;
+    if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+      return reply.status(400).send({ error: 'limit must be a whole number between 1 and 100' });
+    }
+
+    const modelsMatchWorkflow = zeroCostPolicy.eligibleModels.length === RESEARCH_REQUIRED_MODELS.length &&
+      RESEARCH_REQUIRED_MODELS.every((modelId, index) => zeroCostPolicy.eligibleModels[index] === modelId);
+    if (zeroCostPolicy.verified !== true || zeroCostPolicy.eligibleProviders.length === 0 ||
+        zeroCostPolicy.modelsVerified !== true || !modelsMatchWorkflow) {
+      return reply.status(503).send({
+        error: 'Blocked by zero-cost policy: approved providers and the exact V4 model pair are required before a discovery run.',
+        type: 'zero_cost_gate_blocked',
+      });
+    }
+
+    const availableProviders = registry.getProviders(zeroCostPolicy.eligibleProviders);
+    if (availableProviders.length === 0) {
+      return reply.status(503).send({
+        error: 'No allowlisted discovery provider is locally available. No search request was sent.',
+        type: 'no_available_provider',
+      });
+    }
+
+    const quotaRows = RESEARCH_REQUIRED_MODELS.map(modelId => ({
+      modelId,
+      ...openRouterService.getQuotaInfo(modelId),
+    }));
+    const quotaDataValid = quotaRows.length === 2 && quotaRows.every(row =>
+      Number.isFinite(Number(row.remaining)) && Number.isFinite(Number(row.remainingThisMinute))
+    );
+    const maxSafeLeads = quotaDataValid
+      ? Math.max(0, Math.min(8, ...quotaRows.map(row => Math.floor(Number(row.remaining) / 2)),
+          ...quotaRows.map(row => Math.floor(Number(row.remainingThisMinute) / 2))))
+      : 0;
+    if (!quotaDataValid || maxSafeLeads < 1 || limit > maxSafeLeads) {
+      return reply.status(503).send({
+        error: 'The requested lead limit exceeds the currently verified model quota capacity. No n8n run was started.',
+        type: 'model_quota_capacity_blocked',
+        maxSafeLeads,
+      });
+    }
+
+    try {
+      const n8nResponse = await fetch('http://127.0.0.1:5678/webhook/ai-growth-os-v4/discover', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({
+          country: data.country.trim(),
+          city: data.city.trim(),
+          location,
+          query: query.trim(),
+          categories: data.categories.map(value => String(value).trim()),
+          opportunityTypes,
+          limit,
+          zeroCostOnly: true,
+          excludeRetail: true,
+          includeBusinessesWithAndWithoutWebsites: true,
+          humanApprovalRequired: true,
+        }),
+        signal: AbortSignal.timeout(180000),
+      });
+      if (!n8nResponse.ok) {
+        return reply.status(502).send({
+          error: n8nResponse.status === 404
+            ? 'The V4 n8n webhook is not available. Import the V4 workflow and activate it only after the zero-cost release checks pass.'
+            : 'The local n8n discovery request failed. No success is being reported.',
+          type: 'n8n_webhook_unavailable',
+          n8nStatus: n8nResponse.status,
+        });
+      }
+      const report = await n8nResponse.json();
+      return { success: true, workflow: 'AI_Growth_OS_Universal_Business_Discovery_V4', report };
+    } catch (error) {
+      const message = error instanceof Error && error.name === 'TimeoutError'
+        ? 'The local n8n discovery run timed out.'
+        : 'The local n8n webhook could not be reached. Confirm n8n is running and V4 is imported/active.';
+      return reply.status(503).send({ error: message, type: 'n8n_unavailable' });
+    }
+  });
+
   app.get('/providers/quotas', async (request, reply) => {
     const providerQuotas = registry.getQuotaInfo();
     const modelQuotas = zeroCostPolicy.eligibleModels.map(modelId => ({
