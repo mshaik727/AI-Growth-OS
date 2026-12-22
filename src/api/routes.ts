@@ -579,11 +579,12 @@ async function processResearchTask(
     }
 
     // Step 1: Search for leads using provider registry
-    const searchResult = await registry.searchAll(task.query, {
+    const searchOutcome = await registry.searchAllDetailed(task.query, {
       location: task.location,
       category: task.category ?? undefined,
       limit: task.max_leads
     }, allowedProviderNames);
+    const searchResult = searchOutcome.results;
 
     // Step 2: Create orchestration service and run AI analysis
     const orchestrator = new ResearchOrchestrationService(openRouterService, db);
@@ -658,6 +659,7 @@ async function processResearchTask(
       discoveredCandidateCount: searchResult.length,
       persistedLeadCount: persistedResults.length,
       rejectedLeadCount,
+      providerOutcomes: searchOutcome.providers,
       analysis: researchResult?.analysis ?? null,
       verification: researchResult?.verification ?? null,
       sources: researchResult?.sources ?? Array.from(new Set(searchResult.map((lead) => lead.source).filter(Boolean))),
