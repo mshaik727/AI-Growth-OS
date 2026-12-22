@@ -48,24 +48,50 @@ export class ProviderRegistry {
     this.providers.push(provider);
   }
 
-  getProviders(): DiscoveryProvider[] {
-    return this.providers.filter(p => p.isAvailable());
+  getProviders(allowedProviderNames?: string[]): DiscoveryProvider[] {
+    const allowed = allowedProviderNames ? new Set(allowedProviderNames.map(name => name.toLowerCase())) : null;
+    return this.providers.filter(provider =>
+      provider.isAvailable() && (!allowed || allowed.has(provider.name.toLowerCase()))
+    );
   }
 
-  async searchAll(query: string, options: SearchOptions = {}): Promise<DiscoveryResult[]> {
+  async searchAll(query: string, options: SearchOptions = {}, allowedProviderNames?: string[]): Promise<DiscoveryResult[]> {
+    const detailed = await this.searchAllDetailed(query, options, allowedProviderNames);
+    return detailed.results;
+  }
+
+  async searchAllDetailed(
+    query: string,
+    options: SearchOptions = {},
+    allowedProviderNames?: string[]
+  ): Promise<{ results: DiscoveryResult[]; providers: Array<{ name: string; status: 'succeeded' | 'no_results' | 'failed' | 'unavailable' | 'blocked'; resultCount: number; error?: string }> }> {
     const results: DiscoveryResult[] = [];
-    const providers = this.getProviders();
+    const allowed = allowedProviderNames ? new Set(allowedProviderNames.map(name => name.toLowerCase())) : null;
+    const providers = this.providers;
+    const providerStatuses: Array<{ name: string; status: 'succeeded' | 'no_results' | 'failed' | 'unavailable' | 'blocked'; resultCount: number; error?: string }> = [];
 
     for (const provider of providers) {
+      if (allowed && !allowed.has(provider.name.toLowerCase())) {
+        providerStatuses.push({ name: provider.name, status: 'blocked', resultCount: 0 });
+        continue;
+      }
+      if (!provider.isAvailable()) {
+        providerStatuses.push({ name: provider.name, status: 'unavailable', resultCount: 0 });
+        continue;
+      }
       try {
         const providerResults = await provider.search(query, options);
-        results.push(...providerResults);
+        const safeResults = Array.isArray(providerResults) ? providerResults.filter(result => Boolean(result?.name?.trim())) : [];
+        results.push(...safeResults);
+        providerStatuses.push({ name: provider.name, status: safeResults.length ? 'succeeded' : 'no_results', resultCount: safeResults.length });
       } catch (error) {
-        console.error(`Error searching ${provider.name}:`, error);
+        const message = error instanceof Error ? error.message : 'Unknown provider error';
+        console.error(`Error searching ${provider.name}:`, message);
+        providerStatuses.push({ name: provider.name, status: 'failed', resultCount: 0, error: message });
       }
     }
 
-    return this.dedupeResults(results);
+    return { results: this.dedupeResults(results), providers: providerStatuses };
   }
 
   private dedupeResults(results: DiscoveryResult[]): DiscoveryResult[] {
