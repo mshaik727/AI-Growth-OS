@@ -186,3 +186,17 @@ Still not claimed complete:
 A source review found the resolver helper previously retained only the first IPv4 and first IPv6 answer. A hostname returning multiple addresses could therefore hide a private address later in the DNS answer set. The DNS proxy now extracts and normalizes every returned A/AAAA record before destination policy checks. A regression test supplies mixed public/private IPv4 and IPv6 records and asserts that all four are retained and a private answer remains detectable.
 
 This is an implemented source correction plus an added test, not a test pass. Typecheck and runtime test execution remain pending. The DNS proxy still binds to loopback, and the backend must not be exposed beyond loopback until authentication and the complete SSRF test suite have passed.
+
+
+## CRM outreach-safety correction — persistence boundary (2026-12-23)
+
+A further review found that the CRM accepted arbitrary caller-supplied metadata on lead creation and updates. A caller could therefore set `automationEligible=true` or `outreachEligibility=approved` even though the dashboard described outreach as blocked. This was a real policy gap.
+
+Implemented:
+- `src/db/index.ts` now forces every newly persisted lead to `automationEligible=false` and `outreachEligibility=blocked`, regardless of metadata supplied by a discovery adapter or API caller.
+- CRM metadata updates preserve ordinary fields such as `crmStatus`, but forcibly restore the outreach-blocked fields after merging.
+- A regression test was added to `src/api/__tests__/routes.e2e.test.ts`: it attempts to self-assert verified consent and approved outreach on both create and update, then checks the persisted lead remains blocked.
+
+Important limitation:
+- This is a defensive default, not a complete consent-management system. A dedicated, auditable contact-ownership, deliverability, consent and opt-out verification workflow does not yet exist. Until that is implemented and tested, outreach must remain disabled.
+- The new regression test is added but has NOT been executed. Typecheck/build/test status remains UNVERIFIED.
