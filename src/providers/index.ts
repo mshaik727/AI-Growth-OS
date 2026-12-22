@@ -101,11 +101,32 @@ export class ProviderRegistry {
   private dedupeResults(results: DiscoveryResult[]): DiscoveryResult[] {
     const seen = new Set<string>();
     return results.filter(result => {
-      const key = `${result.name}-${result.address}`;
-      if (seen.has(key)) {
-        return false;
+      const normalizedName = String(result.name ?? '').trim().toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      const normalizedAddress = String(result.address ?? '').trim().toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      const keys: string[] = [];
+
+      // Provider-native identifiers are strongest, but remain scoped to their source.
+      if (result.id && result.source) {
+        keys.push(`provider-id:${String(result.source).toLowerCase()}|${String(result.id)}`);
       }
-      seen.add(key);
+
+      // Cross-provider merge only when both business name and full address match.
+      if (normalizedName && normalizedAddress) {
+        keys.push(`name-address:${normalizedName}|${normalizedAddress}`);
+      } else if (
+        normalizedName &&
+        typeof result.latitude === 'number' &&
+        Number.isFinite(result.latitude) &&
+        typeof result.longitude === 'number' &&
+        Number.isFinite(result.longitude)
+      ) {
+        // Coordinates are a fallback only when the address is absent.
+        keys.push(`name-coordinates:${normalizedName}|${result.latitude.toFixed(5)}|${result.longitude.toFixed(5)}`);
+      }
+
+      // Never deduplicate by name alone: multiple branches can share a name.
+      if (keys.some(key => seen.has(key))) return false;
+      for (const key of keys) seen.add(key);
       return true;
     });
   }
