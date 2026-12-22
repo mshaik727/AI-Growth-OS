@@ -95,14 +95,45 @@ Run tests using a tiny controlled batch and providers confirmed to have no billi
 - Email, WhatsApp, social and phone actions are disabled until account connection, policy checks and explicit approval are complete.
 - Tests and actual execution evidence are recorded separately from static validation.
 
-## Current verified repository observations
+## Current verified repository observations — V4 branch
 
-- The V3 branch contains backend TypeScript/Fastify source and n8n workflow JSON; the inspected tree does not show a dashboard frontend.
-- V3 is a 22-node inactive workflow and is only a discovery/qualification/report/proposal-drafting foundation.
-- Provider adapters exist for Google Places, OpenStreetMap, Geoapify, Bright Data SERP, LangSearch, Bright Data Web Scraper, LocationIQ, Tavily and SerpAPI.
-- The server config currently reads six provider key variables; Tavily and SerpAPI are checked in route registration but are not passed through the server config. This wiring gap must be fixed before those two can be enabled.
-- Existing provider quota counters are locally hard-coded defaults; actual provider free-plan quotas and hard billing lockout are not established.
-- The dashboard, CRM UI and communication centre are not present in the inspected branch tree.
+The following describes the inspected `feature/ai-growth-os-v4-workflow` branch, not a claim that the complete product is ready for use.
+
+### Implemented in source (runtime status not established)
+
+- Node.js / TypeScript / Fastify backend with SQLite-backed lead records, research task records, search indexes, and local quota-reservation tables.
+- A basic HTML dashboard is embedded in `src/api/routes.ts`. It displays summary counts, provider gate status, lead search/list/detail, and CRM status updates. It is not yet the full responsive prompt-builder, cascading selector, live job-progress, run-history and reporting dashboard described above.
+- Lead CRUD and research-task API routes exist.
+- Provider adapters are registered for Google Places, Geoapify, OpenStreetMap, Bright Data SERP, LangSearch, Bright Data Web Scraper, LocationIQ, Tavily and SerpAPI.
+- The backend reads all eight provider key variables shown in `.env.example`, plus the OpenRouter key/base URL.
+- A 26-node V4 n8n discovery workflow exists and remains inactive.
+- Crawl and extraction inputs have bounded request limits; DNS proxy resolution retains all returned addresses for private-address checks.
+- CRM persistence forces outreach eligibility to blocked on new records, updates and database startup migration.
+- Production provider and model zero-cost allowlists are empty and the policy is default-deny.
+
+### Explicitly blocked or not yet delivered
+
+- No search provider or AI model is currently approved for production use. API keys and local quota counters do not establish free access or billing protection.
+- V4 has not been imported and executed against the user's current local n8n instance in this audit.
+- No end-to-end discovery run, real provider test, or real AI model request has been performed.
+- The embedded dashboard's discovery controls remain disabled while the zero-cost gate is closed.
+- The full cascading country/city/category/opportunity prompt builder, live per-node execution monitor, saved searches, and complete run-history/reporting UI are not yet delivered.
+- The current research orchestration service uses fixed Qwen and Gemma model IDs. The API research-task route now rejects a model allowlist that does not exactly match those IDs, but this path remains blocked by the production default-deny policy.
+- CRM is a useful lead-store foundation, not yet a complete evidence-led CRM. Dedicated normalized evidence records, contact-channel verification, social ownership verification, consent/suppression records, and audit history remain incomplete.
+- There is no complete email, WhatsApp Business, social messaging, or automated phone integration. These remain separate future modules and must each pass the zero-cost and compliance gates.
+- No production authentication/authorization layer exists. The server therefore binds to loopback only and rejects remote binding; do not expose it to a LAN or public network.
+- Build, typecheck, and automated test execution have not been verified in the user's Windows environment. Static source checks must not be represented as runtime tests.
+
+### Required delivery order
+
+1. Close remaining backend correctness/security gaps and get Windows typecheck/build/tests passing.
+2. Complete provider evidence review without opening any provider gate; document each provider's no-card status, terms, quota and hard-stop behavior.
+3. Finish the shared CRM evidence/contact/consent model and migration tests.
+4. Deliver the actual dashboard prompt builder, cascading selectors, live job/node progress, run history, lead evidence views, and reconciled counts.
+5. Align the V4 n8n workflow with backend job contracts and test import/execution in the local n8n instance while the zero-cost gate remains safely closed.
+6. Add model adapters only after the exact no-cost and account eligibility checks are satisfied. Keep model execution disabled otherwise.
+7. Build communication modules as independent CRM-connected workflows, beginning with a cost-verified and permission-safe email option. Do not assume WhatsApp, social APIs or phone services can be used free.
+8. Run small controlled end-to-end tests only after all relevant zero-cost, security, consent and human-approval gates are satisfied.
 
 ## Evidence labels
 
