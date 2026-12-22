@@ -127,6 +127,9 @@ async function runTests(): Promise<void> {
       const lead = {
         id: 'lead-1',
         name: 'Evidence Lead',
+        email: 'hello@example.test',
+        phone: '+1 555 0100',
+        website: 'https://example.test',
         category: 'business',
         source: 'evidence-source',
         metadata: { sourceUrl: 'https://example.test/evidence' },
