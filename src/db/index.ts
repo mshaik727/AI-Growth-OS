@@ -183,7 +183,7 @@ export class LeadDatabase {
     if (incomingProviderId !== undefined && incomingProviderId !== null) {
       const id = String(incomingProviderId).replace(/!/g, '!!').replace(/%/g, '!%').replace(/_/g, '!_');
       for (const key of providerIdKeys) {
-        providerIdClauses.push('metadata LIKE ? ESCAPE \'!\'');
+        providerIdClauses.push('(metadata LIKE ? ESCAPE \'!\' OR metadata LIKE ? ESCAPE \'!\')');
         candidateParams.push('%"' + key + '":"' + id + '"%');
         candidateParams.push('%"' + key + '":' + id + '%');
       }
