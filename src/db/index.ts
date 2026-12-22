@@ -316,8 +316,8 @@ export class LeadDatabase {
 
   countReservationsInWindow(modelName: string, windowMs: number): number {
     const cutoff = Date.now() - windowMs;
-    const stmt = this.db.prepare('SELECT COUNT(*) as count FROM quota_reservations WHERE model_name = ? AND timestamp >= ?');
-    const result = stmt.get(modelName, cutoff);
+    const stmt = this.db.prepare('SELECT COUNT(*) as count FROM quota_reservations WHERE timestamp >= ?');
+    const result = stmt.get(cutoff);
     return result?.count || 0;
   }
 
@@ -327,8 +327,8 @@ export class LeadDatabase {
     const endOfDay = startOfUTDDay + 86400000;
 
     if (modelName) {
-      const stmt = this.db.prepare('SELECT COUNT(*) as count FROM quota_reservations WHERE model_name = ? AND timestamp >= ? AND timestamp < ?');
-      const result = stmt.get(modelName, startOfUTDDay, endOfDay);
+      const stmt = this.db.prepare('SELECT COUNT(*) as count FROM quota_reservations WHERE timestamp >= ? AND timestamp < ?');
+      const result = stmt.get(startOfUTDDay, endOfDay);
       return result?.count || 0;
     }
     const stmt = this.db.prepare('SELECT COUNT(*) as count FROM quota_reservations WHERE timestamp >= ? AND timestamp < ?');
@@ -356,14 +356,15 @@ export class LeadDatabase {
 
     try {
       const reservationFn = this.db.transaction((_modelName: string, _now: number, _startOfDay: number, _endOfDay: number, _perMinuteCutoff: number, _dailyLimit: number, _perMinuteLimit: number) => {
-        // Enforce the exact verified limits stored for this model; never invent defaults.
-        const dailyStmt = this.db.prepare('SELECT COUNT(*) as count FROM quota_reservations WHERE model_name = ? AND timestamp >= ? AND timestamp < ?');
-        const dailyResult = dailyStmt.get(_modelName, _startOfDay, _endOfDay);
+        // OpenRouter's :free request cap is shared across all free models on the account.
+        // Use the verified limits, not a per-model bucket that could double the allowance.
+        const dailyStmt = this.db.prepare('SELECT COUNT(*) as count FROM quota_reservations WHERE timestamp >= ? AND timestamp < ?');
+        const dailyResult = dailyStmt.get(_startOfDay, _endOfDay);
         const dailyCount = dailyResult?.count || 0;
         if (dailyCount >= _dailyLimit) return false;
 
-        const perMinuteStmt = this.db.prepare('SELECT COUNT(*) as count FROM quota_reservations WHERE model_name = ? AND timestamp > ? AND timestamp <= ?');
-        const perMinuteResult = perMinuteStmt.get(_modelName, _perMinuteCutoff, _now);
+        const perMinuteStmt = this.db.prepare('SELECT COUNT(*) as count FROM quota_reservations WHERE timestamp > ? AND timestamp <= ?');
+        const perMinuteResult = perMinuteStmt.get(_perMinuteCutoff, _now);
         const perMinuteCount = perMinuteResult?.count || 0;
         if (perMinuteCount >= _perMinuteLimit) return false;
 
