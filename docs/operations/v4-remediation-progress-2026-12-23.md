@@ -16,7 +16,11 @@ Branch: `feature/ai-growth-os-v4-workflow`
 - Local backend binds to loopback only; remote bind is rejected.
 - CORS is restricted to the local dashboard/n8n origins configured in `CORS_ORIGINS`.
 
-## Verified zero-cost LLM models
+## Historical provider/model investigation — SUPERSEDED, NOT AN APPROVAL
+
+> The provider/model observations in the following two historical sections do not authorize use. The current effective production policy is default-deny: `verified=false`, `modelsVerified=false`, and both allowlists are empty. No model or provider is approved. Do not use the old quota figures or account-plan descriptions to enable a workflow. Only a fresh, dated account-specific review and explicit release decision can change this status.
+
+## Historical OpenRouter model investigation (superseded)
 Official OpenRouter sources reviewed on 2026-12-23:
 - Qwen: `qwen/qwen3.8-27b:free` — $0 model pricing, Chat Completions compatible.
 - Gemma: `google/gemma-4-31b-it:free` — $0 model pricing, Chat Completions compatible.
@@ -43,7 +47,7 @@ Official references:
 - https://openrouter.ai/google/gemma-4-31b-it:free
 - https://openrouter.ai/pricing
 
-## Geoapify free-plan verification
+## Historical Geoapify plan investigation (superseded; provider remains blocked)
 Official Geoapify sources reviewed on 2026-12-23:
 - Free account and API key require no credit card.
 - Free plan: 3,000 credits/day shared by all free projects in the account.
@@ -282,3 +286,22 @@ Implemented:
 - Added a fixture test confirming that a key alone does not make Geoapify available. The adapter request-construction test uses an explicit test-only local throttle fixture; this does not open production policy.
 
 The backend zero-cost allowlist remains empty. The new test is not yet executed.
+
+
+## CRM API input-validation hardening (2026-12-23)
+
+Implemented on the V4 branch:
+- Lead create and update endpoints now require JSON object bodies and reject unsupported fields.
+- String fields have explicit maximum lengths; name/category must be non-empty.
+- Email candidates receive basic syntax validation. Website candidates must be valid HTTP/HTTPS URLs; script and other schemes are rejected.
+- Latitude/longitude must be finite numbers within geographic bounds.
+- Metadata must be a plain JSON object and is limited to 64 KB.
+- Lead listing pagination is bounded (limit 1–100, offset 0–1,000,000); malformed pagination and overlong search/category inputs return HTTP 400.
+- Invalid FTS search syntax is caught and returned as a controlled HTTP 400 rather than an unhandled server error.
+- Added regression cases for invalid email, unsafe website scheme, oversized metadata, unsupported fields, invalid coordinates, empty patches and invalid pagination/search length.
+- Public Nominatim remains disabled and now reports zero remaining quota; a regression assertion covers that status.
+- Corrected the validation regular expressions after a source reinspection.
+
+Important verification boundary:
+- Changes are confirmed in Git source only. TypeScript typecheck, build and automated tests have not been executed in a real checkout. Do not label these changes TESTED until the Windows commands pass.
+- Provider/model zero-cost gates remain closed; V4 remains inactive; no branches are merged.
