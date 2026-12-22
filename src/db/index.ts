@@ -159,6 +159,9 @@ export class LeadDatabase {
       }
     });
     migrateOutreachDefaults();
+    // Backfill legacy leads only from their existing record-level source metadata.
+    // This never upgrades old contact values to verified status.
+    this.backfillLegacyLeadEvidence();
   }
 
   addLead(input: LeadInput): Lead {
@@ -395,6 +398,27 @@ export class LeadDatabase {
     const row = stmt.get(id);
     if (!row) return undefined;
     return LeadModel.fromDbRow(row as LeadDbRow);
+  }
+
+  private backfillLegacyLeadEvidence(): void {
+    const rows = this.db.prepare('SELECT * FROM leads WHERE deleted_at IS NULL').all() as LeadDbRow[];
+    for (const row of rows) {
+      let metadata: Record<string, unknown> = {};
+      try {
+        const parsed = row.metadata ? JSON.parse(String(row.metadata)) : {};
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) metadata = parsed;
+      } catch { metadata = {}; }
+      const sources = Array.isArray(metadata.discoverySources) ? metadata.discoverySources : [];
+      const latestSource = sources.length > 0 && sources[sources.length - 1] &&
+        typeof sources[sources.length - 1] === 'object'
+        ? sources[sources.length - 1] as Record<string, unknown>
+        : {};
+      if (typeof metadata.sourceUrl !== 'string' && typeof latestSource.sourceUrl === 'string') {
+        metadata.sourceUrl = latestSource.sourceUrl;
+      }
+      const provider = String(metadata.providerSource ?? latestSource.provider ?? row.source ?? 'other');
+      this.recordLeadFieldEvidence(row.id, row, metadata, provider);
+    }
   }
 
   private recordLeadFieldEvidence(
