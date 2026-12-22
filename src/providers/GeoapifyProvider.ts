@@ -67,7 +67,7 @@ export class GeoapifyProvider implements DiscoveryProvider {
   private baseUrl = 'https://api.geoapify.com';
   private quota: ProviderQuotaInfo = {
     // This is a local safety throttle, not a representation of Geoapify credits.
-    dailyLimit: 1000,
+    dailyLimit: 300,
     usedToday: 0,
     remaining: 1000,
     resetsAt: new Date(new Date().setHours(24, 0, 0, 0))
