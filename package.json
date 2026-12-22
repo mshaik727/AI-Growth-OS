@@ -9,7 +9,7 @@
     "test:openrouter": "tsx src/services/OpenRouterService.test.ts && tsx src/services/OpenRouterService.comprehensive.test.ts && tsx src/services/OpenRouterService.circuit.test.ts",
     "test:research": "tsx src/services/ResearchOrchestrationService.test.ts",
     "test:routes": "tsx src/api/__tests__/routes.e2e.test.ts",
-    "test:providers": "tsx src/providers/ProviderRegistry.test.ts && tsx src/providers/GeoapifyProvider.test.ts",
+    "test:providers": "tsx src/providers/ProviderRegistry.test.ts && tsx src/providers/GeoapifyProvider.test.ts && tsx src/models/Lead.test.ts",
     "dev": "tsx src/server.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js"
