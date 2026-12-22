@@ -440,3 +440,17 @@ Implemented on `feature/ai-growth-os-v4-workflow`:
 - The dashboard lead-detail panel now retrieves and displays field evidence, provider, source link, observation time, scope and verification status.
 - Persisted evidence source URLs have user-info, fragments and common credential-like query parameters stripped before storage. Social-profile evidence accepts string URLs only; object-shaped values are not stringified into false candidates.
 - Added regression coverage for legacy backfill and credential-query redaction. These tests are authored but still **not executed**.
+
+
+## Contact verification and permission audit safeguards (2026-12-23)
+
+- Added normalized `lead_contact_checks` records for email/phone candidate snapshots, status, verification method, evidence URL, reviewer, checked time and optional expiry.
+- Verification records must match the lead's exact current contact value. Verified checks require a supporting HTTP(S) evidence URL and an allowed verification method; email-challenge and phone-OTP methods cannot be applied to the wrong channel.
+- Contact checks are append-only at the SQLite layer. Read-back computes whether a verification still applies to the current contact value and whether it has expired.
+- Added normalized `lead_permission_events` for consent grants/withdrawals, opt-outs, complaints and do-not-contact events by channel and purpose. Consent grants require a supporting evidence URL. Permission events are append-only.
+- Added read-only `GET /leads/:id/contact-controls` and a CRM detail panel showing contact-check and permission-event histories.
+- Caller-supplied `consentStatus` metadata is no longer trusted: new leads, updates and legacy migration force it to `not_recorded`. A caller cannot enable outreach or self-assert consent through ordinary CRM metadata.
+- No public write endpoint was added for contact verification or consent records because the local API does not yet have request authentication/authorization. The database methods are internal foundations, not proof of independent verification or authenticated actor identity.
+- Even after a verification or consent event is recorded, `outreachEnabled` remains false and `automationEligible` remains false. No communication is sent.
+- Regression tests cover exact contact-value matching, required evidence references, secret redaction, opt-out retention, append-only protection, and invalidation after contact changes.
+- **Verification boundary:** changes and tests are committed; automated tests, TypeScript build, SQLite runtime and Windows validation have not been executed.
