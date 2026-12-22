@@ -503,3 +503,9 @@ Implemented on `feature/ai-growth-os-v4-workflow`:
 - Added a CRM regression test that opens a database in a nested directory that does not yet exist and verifies the directory is created.
 - This fixes the observed failure cause in source, but the next CI run must confirm it. The earlier run did not reach typecheck or production build.
 - Dependency installation also reported 10 npm audit findings (1 moderate, 9 high). Their advisories and runtime reachability still need review; no automatic dependency upgrade was applied.
+
+
+### CI-discovered Geoapify/OSM provenance parsing defect (2026-12-23)
+- After the SQLite directory fix, the provider test suite advanced and exposed that the Geoapify adapter's OSM numeric ID regex was double-escaped. Valid numeric OSM IDs therefore failed the source-link check and the source evidence URL was omitted.
+- Corrected the expression to match decimal OSM IDs and preserve the canonical OpenStreetMap object URL when the Geoapify record supplies a valid OSM type and ID.
+- The failing regression already asserts the expected `https://www.openstreetmap.org/node/1234` evidence URL. A subsequent CI run must confirm the fix.
