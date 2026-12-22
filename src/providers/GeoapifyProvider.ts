@@ -94,6 +94,12 @@ export class GeoapifyProvider implements DiscoveryProvider {
     const category = CATEGORY_MAP[categoryInput] ||
       ( /^[a-z0-9_]+(?:\.[a-z0-9_]+)*$/i.test(categoryInput) ? categoryInput : 'office' );
 
+    // Reserve one local search slot before any outbound call. At limit=100,
+    // the documented maximum is 1 geocoding credit + 5 Places credits.
+    // A 300-search local cap therefore budgets at most 1,800 of the 3,000
+    // free daily credits, leaving a safety margin. Failed attempts count too.
+    this.incrementUsage();
+
     // Geoapify Places requires a spatial filter or bias. Resolve the requested
     // city first, then constrain the Places request to a circle around its centre.
     const geocodeUrl = new URL('/v1/geocode/search', this.baseUrl);
@@ -140,7 +146,6 @@ export class GeoapifyProvider implements DiscoveryProvider {
     }
 
     const data = await placesResponse.json() as any;
-    this.incrementUsage();
     return this.parseResults(Array.isArray(data?.features) ? data.features : [], options);
   }
 
