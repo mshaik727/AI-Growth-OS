@@ -8,7 +8,7 @@ import { getDatabase } from './db';
 const config = {
   PORT: process.env.PORT || 3000,
   HOST: process.env.HOST || '127.0.0.1',
-  CORS_ORIGINS: (process.env.CORS_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173,http://localhost:5678,http://127.0.0.1:5678').split(',').map(value => value.trim()).filter(Boolean),
+  CORS_ORIGINS: (process.env.CORS_ORIGINS || 'http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173,http://localhost:5678,http://127.0.0.1:5678').split(',').map(value => value.trim()).filter(Boolean),
 
   // Business discovery providers
   GOOGLE_PLACES_API_KEY: process.env.GOOGLE_PLACES_API_KEY || '',
@@ -40,6 +40,25 @@ async function createServer() {
       origin: config.CORS_ORIGINS,
       methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
       credentials: true
+    });
+
+    // Reject DNS-rebinding/foreign-host requests and browser requests from
+    // origins outside the explicit local allowlist. n8n server-to-server calls
+    // and local command-line calls without Origin remain supported.
+    const allowedHosts = new Set([
+      `127.0.0.1:${Number(config.PORT)}`,
+      `localhost:${Number(config.PORT)}`,
+      `[::1]:${Number(config.PORT)}`,
+    ]);
+    app.addHook('onRequest', async (request, reply) => {
+      const hostHeader = String(request.headers.host || '').toLowerCase();
+      if (!allowedHosts.has(hostHeader)) {
+        return reply.status(403).send({ error: 'Host header is not allowed for the loopback-only backend' });
+      }
+      const origin = request.headers.origin;
+      if (origin && !config.CORS_ORIGINS.includes(origin)) {
+        return reply.status(403).send({ error: 'Browser origin is not on the local allowlist' });
+      }
     });
 
     await app.register(fastifyFormbody);
