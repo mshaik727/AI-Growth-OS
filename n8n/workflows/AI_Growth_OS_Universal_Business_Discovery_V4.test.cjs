@@ -110,6 +110,8 @@ test('zero-cost gate requires an allowlisted provider, verified account quotas a
   const accountQuotaBlocked = runGate();
   assert.equal(accountQuotaBlocked.zeroCostGateVerified, false,
     'local counters must not substitute for verified account-level quotas');
+  assert.equal(accountQuotaBlocked.accountQuotaVerified, false,
+    'execution report must expose the missing account-level quota approval');
 });
 
 test('final report includes per-provider outcomes', () => {
