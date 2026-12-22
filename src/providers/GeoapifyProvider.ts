@@ -114,18 +114,21 @@ export class GeoapifyProvider implements DiscoveryProvider {
 
     const radius = Math.max(1000, Math.min(50000, Number(options.radius) || 20000));
     const placesUrl = new URL('/v2/places', this.baseUrl);
-    placesUrl.searchParams.set('categories', category);
-    placesUrl.searchParams.set('filter', `circle:${longitude},${latitude},${radius}`);
-    placesUrl.searchParams.set('limit', String(Math.min(100, Math.max(1, Number(options.limit) || 20))));
-    placesUrl.searchParams.set('lang', options.language || 'en');
-    // Geoapify documents the x-api-key header for POST; use POST to avoid
-    // putting the Places API key in the URL/query string.
+    // Geoapify documents x-api-key authentication for POST requests. Keep the
+    // credential out of the URL and send the structured circle filter in JSON.
     const placesResponse = await fetch(placesUrl.toString(), {
-      method: 'GET',
+      method: 'POST',
       headers: {
         'Accept': 'application/geo+json, application/json',
+        'Content-Type': 'application/json',
         'x-api-key': this.apiKey,
       },
+      body: JSON.stringify({
+        categories: [category],
+        filter: { type: 'circle', center: [longitude, latitude], radius },
+        limit: Math.min(100, Math.max(1, Number(options.limit) || 20)),
+        lang: options.language || 'en',
+      }),
       signal: AbortSignal.timeout(20000),
     });
     if (!placesResponse.ok) {
