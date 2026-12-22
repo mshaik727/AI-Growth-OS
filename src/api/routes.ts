@@ -663,7 +663,7 @@ async function processResearchTask(
       analysis: researchResult?.analysis ?? null,
       verification: researchResult?.verification ?? null,
       sources: researchResult?.sources ?? Array.from(new Set(searchResult.map((lead) => lead.source).filter(Boolean))),
-      researchStatus: researchResult ? 'verified_analysis' : (quotaError ? 'quota_limited_raw_results' : 'analysis_unavailable')
+      researchStatus: researchResult ? (researchResult.verification.status === 'verified' ? 'verified_analysis' : researchResult.verification.status === 'needs_revision' ? 'analysis_needs_revision' : 'analysis_verification_failed') : (quotaError ? 'quota_limited_raw_results' : 'analysis_unavailable')
     };
 
     db.updateResearchTaskStatus(id, 'completed', finalResults);
