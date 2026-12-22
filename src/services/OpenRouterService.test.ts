@@ -24,9 +24,9 @@ async function runTests(): Promise<void> {
   console.log('OpenRouterService Tests');
   console.log('=======================');
 
-  test('validateFreeModel returns true for free models ending with :free', () => {
+  test('validateFreeModel rejects legacy :free model IDs until explicitly verified', () => {
     const service = new OpenRouterService('test-key');
-    assert(service.validateFreeModel('qwen/qwen3.8-27b:free') === true, 'model ends with :free');
+    assert(service.validateFreeModel('qwen/qwen3.8-27b:free') === false, 'legacy model is not approved just because it ends with :free');
   });
 
   test('validateFreeModel returns false for models not ending with :free', () => {
