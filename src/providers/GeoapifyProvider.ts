@@ -76,7 +76,7 @@ export class GeoapifyProvider implements DiscoveryProvider {
     dailyLimit: 300,
     usedToday: 0,
     remaining: 1000,
-    resetsAt: new Date(new Date().setHours(24, 0, 0, 0))
+    resetsAt: new Date(new Date().setUTCHours(24, 0, 0, 0))
   };
 
   constructor(apiKey?: string) {
@@ -216,7 +216,7 @@ export class GeoapifyProvider implements DiscoveryProvider {
     const usage = getDatabase().getProviderUsage(this.name, today);
     this.quota.usedToday = usage;
     this.quota.remaining = Math.max(0, this.quota.dailyLimit - usage);
-    this.quota.resetsAt = new Date(new Date().setHours(24, 0, 0, 0));
+    this.quota.resetsAt = new Date(new Date().setUTCHours(24, 0, 0, 0));
   }
 
   isAvailable(): boolean {
