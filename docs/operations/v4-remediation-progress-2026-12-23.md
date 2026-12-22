@@ -26,6 +26,7 @@ Implementation:
 - Direct model-generation route checks exact model allowlist membership.
 - Model IDs not in the allowlist, including paid IDs, are rejected.
 - Before every completion, the backend fetches the official OpenRouter `/models` catalogue and requires exact model ID plus prompt and completion prices both equal to zero. Missing catalogue data, missing model, non-zero/unknown pricing, or network failure blocks the request before quota reservation and before sending the prompt.
+- Each completion sets `provider.allow_fallbacks=false`, so OpenRouter fails the request rather than retrying another provider when the selected free endpoint is unavailable.
 - The OpenRouter base URL is pinned to the official HTTPS host; custom hosts and redirects are rejected so the API key cannot be forwarded to an arbitrary endpoint.
 - V4 is version 4.0.5 and remains inactive. It now uses two model calls per lead: Qwen produces the evidence-based assessment and draft proposal; Gemma independently reviews the assessment and proposal. The proposal remains human-review-only.
 - Node 18 now assembles the proposal from the two model outputs without a third inference call. Node 23 verifies the complete post-AI metadata, including the proposal draft, after CRM read-back.
