@@ -1,0 +1,86 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const workflow = require('./AI_Growth_OS_Universal_Business_Discovery_V4.json');
+
+const nodes = new Map(workflow.nodes.map(node => [node.name, node]));
+
+test('V4 remains inactive and retains the expected node graph', () => {
+  assert.equal(workflow.active, false, 'V4 must remain inactive until explicit approval');
+  assert.equal(workflow.nodes.length, 26);
+});
+
+test('all n8n Code node scripts compile as JavaScript', () => {
+  const codeNodes = workflow.nodes.filter(node => node.type === 'n8n-nodes-base.code');
+  assert.equal(codeNodes.length, 15);
+  for (const node of codeNodes) {
+    assert.doesNotThrow(() => new Function('$', '$input', '$json', '$node', node.parameters.jsCode || ''), node.name);
+  }
+});
+
+test('all workflow connections point to existing nodes', () => {
+  for (const [source, groups] of Object.entries(workflow.connections)) {
+    assert.ok(nodes.has(source), 'missing source node: ' + source);
+    for (const outputs of Object.values(groups)) {
+      for (const output of outputs) {
+        for (const connection of output) {
+          assert.ok(nodes.has(connection.node), 'missing target node: ' + connection.node);
+        }
+      }
+    }
+  }
+});
+
+test('normalization preserves provider outcomes and avoids unsafe name-only deduplication', () => {
+  const node = nodes.get('09 — Normalize + Validate Named Businesses');
+  assert.ok(node);
+  const request = {
+    workflowRunId: 'test-run',
+    country: 'India',
+    city: 'Bengaluru',
+    location: 'Bengaluru, India',
+    categories: ['dentists', 'lawyers'],
+    opportunityTypes: ['website', 'seo'],
+    limit: 20,
+    query: 'business',
+  };
+  const incoming = [
+    {
+      results: [
+        { id: 'g-1', name: 'Same Name Clinic', address: '12 MG Road, Bengaluru', source: 'google-places', category: 'dentist', website: 'https://one.example' },
+        { id: 'g-2', name: 'Twin Name Clinic', website: 'https://branch-one.example', latitude: 12.9716, longitude: 77.5946, source: 'google-places', category: 'dentist' },
+        { id: 'g-3', name: 'Twin Name Clinic', website: 'https://branch-two.example', latitude: 12.9816, longitude: 77.6046, source: 'google-places', category: 'dentist' },
+      ],
+      providers: [
+        { name: 'google-places', status: 'succeeded', resultCount: 3 },
+        { name: 'geoapify', status: 'no_results', resultCount: 0 },
+      ],
+    },
+    {
+      results: [
+        { id: 'osm-1', name: 'Same Name Clinic', address: '12 MG Road, Bengaluru', source: 'openstreetmap', category: 'dentist', website: 'https://one.example' },
+      ],
+      providers: [
+        { name: 'openstreetmap', status: 'failed', resultCount: 0, error: 'provider timeout' },
+      ],
+    },
+  ];
+  const selector = () => ({ first: () => ({ json: request }) });
+  const input = { all: () => incoming.map(json => ({ json })) };
+  const result = new Function('$', '$input', node.parameters.jsCode)(selector, input)[0].json;
+
+  assert.equal(result.providerOutcomes.length, 3);
+  assert.deepEqual(result.providerOutcomes.map(item => item.status), ['succeeded', 'no_results', 'failed']);
+  assert.equal(result.leads.filter(lead => lead.name === 'Same Name Clinic').length, 1,
+    'same exact business/address from two providers should be deduplicated');
+  assert.equal(result.leads.filter(lead => lead.name === 'Twin Name Clinic').length, 2,
+    'different locations with the same business name must remain separate');
+  assert.equal(result.acceptedCount, result.leads.length);
+});
+
+test('final report includes per-provider outcomes', () => {
+  const node = nodes.get('24 — Final Execution Report');
+  assert.ok(node);
+  assert.match(node.parameters.jsCode, /providerExecutionSummary/);
+  assert.match(node.parameters.jsCode, /providerOutcomes/);
+  assert.doesNotThrow(() => new Function('$', '$input', '$json', '$node', node.parameters.jsCode));
+});
