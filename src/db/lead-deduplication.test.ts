@@ -181,6 +181,58 @@ function runTests(): void {
     assert(controls.permissionEvents.some((event: any) => event.eventType === 'opt_out'), 'opt-out event must remain visible');
     assert(controls.outreachEnabled === false, 'recorded checks and consent must not enable outreach automatically');
     assert((controls.checks[0] as any).currentlyApplies === true, 'verification should apply only while the checked contact value remains current');
+
+    const policyLead = db.addLead({
+      name: 'Policy Test Agency', category: 'agency', source: 'manual',
+      email: 'owner@policy.example',
+    });
+    assert(db.recordContactCheck({
+      leadId: policyLead.id, channel: 'email', contactValue: 'owner@policy.example', status: 'verified',
+      method: 'email_challenge', evidenceUrl: 'https://policy.example/verify', checkedBy: 'reviewer',
+    }), 'policy fixture contact should be verifiable');
+    assert(db.recordPermissionEvent({
+      leadId: policyLead.id, channel: 'email', eventType: 'consent_granted',
+      purpose: 'requested_proposal', evidenceUrl: 'https://policy.example/consent', recordedBy: 'reviewer',
+      occurredAt: '2026-12-23T10:00:00.000Z',
+    }), 'policy fixture consent should be recorded');
+    const approvedLookingDecision = db.evaluateOutreachEligibility({
+      leadId: policyLead.id, channel: 'email', purpose: 'requested_proposal',
+      evaluatedAt: '2026-12-23T11:00:00.000Z',
+    }) as any;
+    assert(approvedLookingDecision.eligible === false, 'policy must remain default-deny even with a current verified contact and matching consent');
+    assert(approvedLookingDecision.reasons.includes('outbound_communication_globally_disabled'), 'global outbound hard stop must be explicit');
+    assert(approvedLookingDecision.auditRecorded === true, 'every policy evaluation should be recorded');
+
+    assert(db.recordPermissionEvent({
+      leadId: policyLead.id, channel: 'email', eventType: 'opt_out',
+      purpose: 'requested_proposal', recordedBy: 'recipient',
+      occurredAt: '2026-12-23T11:30:00.000Z',
+    }), 'policy fixture opt-out should be recorded');
+    const suppressedDecision = db.evaluateOutreachEligibility({
+      leadId: policyLead.id, channel: 'email', purpose: 'requested_proposal',
+      evaluatedAt: '2026-12-23T12:00:00.000Z',
+    }) as any;
+    assert(suppressedDecision.eligible === false && suppressedDecision.reasons.includes('permanent_suppression:opt_out'),
+      'opted-out contact must remain permanently suppressed even after an earlier consent grant');
+    assert(!db.recordPermissionEvent({
+      leadId: policyLead.id, channel: 'email', eventType: 'consent_granted',
+      purpose: 'requested_proposal', evidenceUrl: 'https://policy.example/consent-again', recordedBy: 'reviewer',
+      occurredAt: '2026-12-23T12:30:00.000Z',
+    }) || (db.evaluateOutreachEligibility({
+      leadId: policyLead.id, channel: 'email', purpose: 'requested_proposal',
+      evaluatedAt: '2026-12-23T13:00:00.000Z',
+    }) as any).reasons.includes('permanent_suppression:opt_out'),
+      'later generic consent must never clear a permanent opt-out suppression');
+    const policyControls = db.getLeadContactControls(policyLead.id) as any;
+    assert(policyControls.policyAudit.length >= 2, 'policy decisions should appear in CRM audit history');
+
+    assert(db.recordContactCheck({
+      leadId: policyLead.id, channel: 'email', contactValue: 'owner@policy.example', status: 'rejected',
+      method: 'manual_review', checkedBy: 'reviewer',
+    }), 'later negative contact check should be retained');
+    const afterRejectedCheck = db.getLeadContactControls(policyLead.id) as any;
+    assert(afterRejectedCheck.checks.some((check: any) => check.status === 'verified' && check.currentlyApplies === false),
+      'an older verified check must stop applying after a later rejection for the same contact value');
     assert(db.updateLead(evidenceLead.id, { email: 'new-contact@evidence.example' }), 'contact candidate should be updateable');
     const afterContactChange = db.getLeadContactControls(evidenceLead.id) as any;
     assert(afterContactChange.checks[0].currentlyApplies === false, 'a verification must stop applying when the contact value changes');
