@@ -27,7 +27,8 @@ Implementation:
 - Model IDs not in the allowlist, including paid IDs, are rejected.
 - Before every completion, the backend fetches the official OpenRouter `/models` catalogue and requires exact model ID plus prompt and completion prices both equal to zero. Missing catalogue data, missing model, non-zero/unknown pricing, or network failure blocks the request before quota reservation and before sending the prompt.
 - The OpenRouter base URL is pinned to the official HTTPS host; custom hosts and redirects are rejected so the API key cannot be forwarded to an arbitrary endpoint.
-- V4 now uses two model calls per lead: Qwen produces the evidence-based assessment and draft proposal; Gemma independently reviews the assessment and proposal. The proposal remains human-review-only.
+- V4 is version 4.0.5 and remains inactive. It now uses two model calls per lead: Qwen produces the evidence-based assessment and draft proposal; Gemma independently reviews the assessment and proposal. The proposal remains human-review-only.
+- Node 18 now assembles the proposal from the two model outputs without a third inference call. Node 23 verifies the complete post-AI metadata, including the proposal draft, after CRM read-back.
 - Node 05 reads the live shared daily and per-minute quota snapshot before discovery. It refuses a run whose requested lead limit exceeds the current capacity. Each run is capped at eight leads (16 inference calls) to leave headroom under the 20-RPM cap; the default request limit is eight. With 50 calls/day, up to 24 leads/day can be processed in three full batches, subject to current quota and failures.
 - The V4 AI nodes continue to use those exact IDs.
 - This is a local quota ceiling. If the provider changes its rules or returns a billing/usage response inconsistent with the verified plan, stop and re-audit. The live pricing preflight also blocks if OpenRouter changes either model's price.
@@ -134,4 +135,8 @@ The remediation is committed on `feature/ai-growth-os-v4-workflow`. Key latest c
 - Custom-host rejection test: `2deb81704b1bb28da2548cf39fcfb257f7fee375`
 - Route safety tests for model/provider allowlists: `c486ddc7e65b3f754a626db6aa0620737903512c`
 - Loopback Host/Origin protections: `59e4c16005b7d5957ea0fdf42df6f8bf1e44ab30`
-- Updated V4 run guide: `4136af43683cdd33710e07ec7fcbd85cb1b39282`.
+- Updated V4 run guide: `4136af43683cdd33710e07ec7fcbd85cb1b39282`
+- V4.0.5 version bump and quota-aware workflow: `41967643787b4e55aafe138b5478dc5ec495b392`
+- V4 website-evidence prompt expression correction: `ccaf6b400fd7314e7a5f288b7de817d5daa161e1`
+- Updated two-call quota and CRM persistence report: `01dea0335d89e081d82367d13cf25ea915f2cb72`
+- Updated V4 import guide for quota-aware batches: `72573aee734aa137c8d46a438cd836a9395ed28b`.
