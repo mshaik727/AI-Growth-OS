@@ -241,3 +241,26 @@ Static verification after this edit:
 - V4 remains `active=false`.
 
 These are static checks only. No n8n import, runtime execution, backend integration, or model request was performed.
+
+
+## Continued product-safety and delivery-documentation work (2026-12-23)
+
+### Research-route model consistency
+- The legacy `POST /research/tasks` route called fixed Qwen/Gemma model IDs inside `ResearchOrchestrationService`, while its policy gate previously accepted any non-empty model allowlist.
+- The route now requires the exact ordered pair used by the service before creating a task or starting provider discovery. A different model allowlist returns the zero-cost blocked response.
+- Added a route regression test for a mismatched allowlist. The test is added but has not been executed.
+
+### Removed unsupported free-tier claims from setup material
+- Replaced `.env.example` text that previously described Geoapify and OpenRouter free plans, quotas and model approval as verified. The template now states plainly that no provider/model is approved and that credentials do not open the gate.
+- Rewrote provider credential and configuration guides to match the actual environment variables read by `src/server.ts`, including Tavily and SerpAPI. Removed stale statements that those two variables were not wired.
+- Rewrote the V4 import/run guide to reflect current zero-cost gates, website-candidate semantics, current static checks and product gaps. It explicitly supersedes older guide sections that described a Geoapify smoke test or approved Qwen/Gemma models.
+- Marked December 15 documentation validation and final verification reports as historical, not current release approval.
+- Updated the full-platform plan with current V4 evidence and missing modules.
+- Added a product-level delivery matrix and acceptance checklist at `docs/product/AI-Growth-OS-product-delivery-status.md`.
+- Added a beginner-friendly root `README.md` with safe setup, validation commands, workflow location and current release status.
+
+### Current verification boundaries
+- Route/model consistency and documentation changes are confirmed in Git source.
+- V4 workflow remains 26 nodes, inactive; latest static node-code compilation and connection checks will be re-run after all edits.
+- No TypeScript build, typecheck, automated test suite, n8n import, runtime execution, or live provider/model request has been performed in this session.
+- No provider/model has been approved. No branch has been merged. V2 and V3 remain untouched.
