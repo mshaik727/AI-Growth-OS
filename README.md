@@ -31,10 +31,11 @@ This is not yet the complete target product. The full cascading discovery prompt
 Prerequisite: use the project's supported Node.js runtime and npm. This source uses Node's built-in `.env` loader; Node 24 LTS is the intended local runtime.
 
 1. Open PowerShell in the folder containing this `package.json`.
-2. Install the locked dependencies:
+2. Install the locked dependencies and the Chromium browser used by the website crawler and its security tests:
 
    ```powershell
    npm ci
+   npx playwright install chromium
    ```
 
 3. Copy `.env.example` to `.env`. Generate and set `AI_GROWTH_OS_ADMIN_TOKEN` using the [local administrator setup guide](docs/operations/v4-admin-auth-setup.md). Leave provider values blank unless you have independently verified the exact free/no-card/billing terms. Adding a key does not open any gate.
