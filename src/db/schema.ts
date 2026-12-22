@@ -31,6 +31,15 @@ export interface DatabaseSchema {
     created_at: string;
     completed_at: string | null;
   };
+  discovery_runs: TableDef & {
+    id: string;
+    request_json: string;
+    status: 'processing' | 'completed' | 'failed';
+    report_json: string | null;
+    error_message: string | null;
+    created_at: string;
+    completed_at: string | null;
+  };
   provider_quotas: TableDef & {
     provider: string;
     daily_limit: number;
