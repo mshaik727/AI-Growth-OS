@@ -5,9 +5,9 @@ node_modules/
 dist/
 dist-temp/
 
-# Environment files (keep .env.example for reference)
-# Copy .env.example to .env and fill in your values
-.env
+# Environment files (keep only the committed template)
+.env*
+!.env.example
 
 # SQLite databases (keep structure, not data)
 data/*.db
