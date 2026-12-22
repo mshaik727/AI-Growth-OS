@@ -146,6 +146,39 @@ function runTests(): void {
     const failedRun = db.getDiscoveryRun(failedRunId) as any;
     assert(failedRun?.status === 'failed' && failedRun.error === 'n8n webhook unavailable', 'failure status and safe reason should persist');
 
+    assert(!db.recordContactCheck({
+      leadId: evidenceLead.id, channel: 'email', contactValue: 'wrong@example.test', status: 'verified',
+      method: 'email_challenge', evidenceUrl: 'https://evidence.example/verify', checkedBy: 'test-reviewer'
+    }), 'verification must be tied to the current exact CRM contact value');
+    assert(!db.recordContactCheck({
+      leadId: evidenceLead.id, channel: 'email', contactValue: 'hello@evidence.example', status: 'verified',
+      method: 'email_challenge', checkedBy: 'test-reviewer'
+    }), 'verified status must require an evidence URL');
+    assert(db.recordContactCheck({
+      leadId: evidenceLead.id, channel: 'email', contactValue: 'hello@evidence.example', status: 'verified',
+      method: 'email_challenge', evidenceUrl: 'https://evidence.example/verify?token=fixture-secret',
+      checkedBy: 'test-reviewer'
+    }), 'valid contact verification audit event should be recorded');
+    assert(db.recordPermissionEvent({
+      leadId: evidenceLead.id, channel: 'email', eventType: 'consent_granted',
+      purpose: 'Requested website proposal', evidenceUrl: 'https://evidence.example/consent',
+      recordedBy: 'test-reviewer'
+    }), 'consent grant with evidence should be recorded');
+    assert(db.recordPermissionEvent({
+      leadId: evidenceLead.id, channel: 'email', eventType: 'opt_out',
+      purpose: 'Recipient opted out', recordedBy: 'test-reviewer'
+    }), 'opt-out event should be recorded even without a proof URL');
+    const controls = db.getLeadContactControls(evidenceLead.id) as any;
+    assert(controls.checks.length === 1 && controls.checks[0].status === 'verified', 'contact check audit history should be readable');
+    assert(!JSON.stringify(controls).includes('fixture-secret'), 'verification evidence URLs must redact credential-like query parameters');
+    assert(controls.permissionEvents.length === 2, 'consent and opt-out events must both be retained');
+    assert(controls.permissionEvents.some((event: any) => event.eventType === 'opt_out'), 'opt-out event must remain visible');
+    assert(controls.outreachEnabled === false, 'recorded checks and consent must not enable outreach automatically');
+    let appendOnlyProtected = false;
+    try { (db as any).db.prepare('DELETE FROM lead_permission_events WHERE lead_id = ?').run(evidenceLead.id); }
+    catch { appendOnlyProtected = true; }
+    assert(appendOnlyProtected, 'permission history must reject destructive deletion');
+
     const legacyFile = path.join(os.tmpdir(), `ai-growth-os-legacy-${Date.now()}-${Math.random().toString(16).slice(2)}.db`);
     const legacySetup = new LeadDatabase(legacyFile);
     (legacySetup as any).db.prepare(`
