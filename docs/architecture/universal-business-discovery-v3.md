@@ -104,3 +104,21 @@ Businesses without a verified website receive a `website_development_opportunity
 
 ### New workflow node
 - **Build and Attach SEO Audit Report:** combines observed crawl evidence with the AI assessment, creates either a preliminary SEO audit or a website-development opportunity report, and attaches it before database persistence.
+
+
+## Human-reviewed proposal drafting stage (V3 enhancement)
+Two nodes now run after the preliminary SEO/development-opportunity report and before lead persistence:
+- **Generate Draft Website & SEO Proposal:** asks the currently configured Qwen model for an evidence-grounded draft. Existing website leads receive an SEO/website-improvement angle; leads without a verified website receive a conditional website-development angle. The prompt forbids invented pricing, timelines, rankings, guarantees, testimonials and contact details.
+- **Attach Proposal Draft to Lead:** stores the parsed draft in `lead.metadata.proposalDraft`, with `sent:false` and `approvalRequired:true`. Invalid JSON is retained as raw draft text and flagged for human review.
+
+This is **draft generation only**. It does not send email, WhatsApp or social messages and does not contact a business. A human must verify the evidence, edit the draft and separately approve any future outreach workflow.
+
+## Recommended next engineering stages (not claimed implemented)
+1. Add a dashboard request builder for country, city and multiple business categories, plus backend category fan-out with bounded concurrency.
+2. Add strict provider allowlisting, per-provider quota reservation and hard zero-cost lockout before any paid-capable request.
+3. Add contactability and source-evidence gates after enrichment; keep records without a verified contact channel in a review queue rather than calling them outreach-ready.
+4. Improve deduplication using verified domain, normalized phone, social profile and address signals, with collision review for same-name businesses.
+5. Add verified external social-profile discovery and business-ownership checks; current crawl-based profile links remain candidates only.
+6. Add a typed AI model router with provider-specific adapters only after each provider's free access, model ID, request schema and billing behavior are verified. Qwen/Gemma calls currently use the existing OpenRouter backend route; NVIDIA, direct Gemini and FreeLLMAPI are not integrated here.
+7. Add measured performance/Core Web Vitals, indexation, ranking and backlink integrations only when their data sources and free terms are verified.
+8. Add a dashboard report/proposal viewer and human approval queue. Proposal drafts must never be auto-sent.
