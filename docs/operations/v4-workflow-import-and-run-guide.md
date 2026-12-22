@@ -177,3 +177,7 @@ Google Places, public Nominatim, Bright Data SERP/Web Scraper, LangSearch, Locat
 
 ### Backend network safety
 The backend must remain bound to loopback. It rejects remote bind hosts, foreign Host headers and browser Origins outside the explicit local allowlist. Do not expose port 3000 on a LAN or the public internet.
+
+
+### Free-model batch sizing
+V4 uses two inference calls per lead (Qwen assessment + Gemma independent review). Qwen also drafts the proposal, which Gemma reviews in the same second call; a separate proposal-generation call is no longer used. The default request limit is eight leads. Node 05 reads the shared OpenRouter daily and per-minute quota snapshot and blocks requests above current capacity before any discovery begins. Do not increase the limit to bypass the quota gate.
