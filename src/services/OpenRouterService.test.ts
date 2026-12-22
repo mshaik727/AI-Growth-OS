@@ -24,6 +24,16 @@ async function runTests(): Promise<void> {
   console.log('OpenRouterService Tests');
   console.log('=======================');
 
+  test('constructor rejects non-OpenRouter or non-HTTPS API hosts', () => {
+    let rejected = false;
+    try {
+      new OpenRouterService('fixture-key', 'https://attacker.example/api/v1');
+    } catch (error) {
+      rejected = (error as Error).message.includes('official https://openrouter.ai/api/v1');
+    }
+    assert(rejected, 'custom API hosts must be rejected before credentials can be sent');
+  });
+
   test('validateFreeModel accepts only the exact verified :free model IDs', () => {
     const service = new OpenRouterService('test-key');
     assert(service.validateFreeModel('qwen/qwen3.8-27b:free') === true, 'verified Qwen free variant should be allowed');
