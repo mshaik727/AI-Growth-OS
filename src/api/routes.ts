@@ -263,6 +263,11 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
 
   app.get('/providers/quotas', async (request, reply) => {
     const providerQuotas = registry.getQuotaInfo();
+    const modelQuotas = zeroCostPolicy.eligibleModels.map(modelId => ({
+      modelId,
+      ...openRouterService.getQuotaInfo(modelId),
+    }));
+
     return {
       quotas: providerQuotas,
       quotaAuthority: 'local_adapter_counters_only_not_provider_confirmed_quota',
@@ -272,6 +277,8 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
         enabledByZeroCostAllowlist: zeroCostPolicy.eligibleProviders.some(name => name.toLowerCase() === provider.name.toLowerCase()),
         quotaAuthority: 'local_throttle_not_provider_confirmed_quota',
       })),
+      modelQuotas,
+      modelQuotaAuthority: 'local_shared_openrouter_free_model_reservations',
       zeroCostGate: zeroCostPolicy,
     };
   });
