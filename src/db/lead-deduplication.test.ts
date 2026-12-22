@@ -40,6 +40,52 @@ function runTests(): void {
     assert(renamed.metadata.automationEligible === false, 'merged CRM record must remain ineligible for outreach');
     assert(Array.isArray(renamed.metadata.discoverySources) && renamed.metadata.discoverySources.length === 2,
       'both discovery observations must be retained');
+    const firstEvidence = db.getLeadFieldEvidence(first.id);
+    assert(firstEvidence.length === 0, 'lead without contact fields must not fabricate field evidence');
+
+    const evidenceLead = db.addLead({
+      name: 'Evidence Dental',
+      category: 'dentist',
+      source: 'bright-data-web-scraper',
+      email: 'hello@evidence.example',
+      phone: '+91 80000 00000',
+      website: 'https://evidence.example',
+      address: '9 Evidence Street, Bengaluru',
+      metadata: {
+        providerSource: 'bright-data-web-scraper',
+        sourceUrl: 'https://directory.example/business/evidence-dental',
+        fieldEvidence: { email: { sourceUrl: 'https://evidence.example/contact' } },
+        socialProfiles: ['https://www.linkedin.com/company/evidence-dental'],
+      },
+    });
+    const evidence = db.getLeadFieldEvidence(evidenceLead.id);
+    assert(evidence.length === 5, 'website, email, phone, address and social profile candidates should each have evidence rows');
+    const emailEvidence = evidence.find((item: any) => item.fieldName === 'email') as any;
+    assert(emailEvidence?.sourceUrl === 'https://evidence.example/contact', 'field-specific source URL should take precedence');
+    assert(emailEvidence?.evidenceScope === 'field_level', 'field-specific URL should be marked field-level');
+    assert(emailEvidence?.verificationStatus === 'discovered', 'new contact evidence must never be marked verified automatically');
+    const websiteEvidence = evidence.find((item: any) => item.fieldName === 'website') as any;
+    assert(websiteEvidence?.evidenceScope === 'record_level', 'generic provider source must be labelled record-level');
+    assert(websiteEvidence?.verificationStatus !== 'verified', 'provider record provenance must not imply verification');
+    assert(evidenceLead.metadata.automationEligible === false, 'field evidence must not enable outreach');
+
+    const evidenceRepeat = db.addLead({
+      name: 'Evidence Dental',
+      category: 'dentist',
+      source: 'bright-data-web-scraper',
+      email: 'hello@evidence.example',
+      phone: '+91 80000 00000',
+      website: 'https://evidence.example',
+      address: '9 Evidence Street, Bengaluru',
+      metadata: {
+        providerSource: 'bright-data-web-scraper',
+        sourceUrl: 'https://directory.example/business/evidence-dental',
+        fieldEvidence: { email: { sourceUrl: 'https://evidence.example/contact' } },
+        socialProfiles: ['https://www.linkedin.com/company/evidence-dental'],
+      },
+    });
+    assert(evidenceRepeat.id === evidenceLead.id, 'repeat evidence should attach to the same CRM lead');
+    assert(db.getLeadFieldEvidence(evidenceLead.id).length === 5, 'identical repeated evidence should not create duplicate rows');
 
     const otherProvider = db.addLead({
       name: 'Another North Star',
