@@ -297,6 +297,63 @@ async function runTests(): Promise<TestResult> {
     }
   });
 
+  console.log('\n--- Live Zero-Cost Price Preflight Tests ---');
+
+  await test('blocks model generation before quota reservation when live price is non-zero', async () => {
+    await clearAllQuotas();
+    const originalFetch = global.fetch;
+    let calls = 0;
+    global.fetch = (async () => {
+      calls++;
+      return new Response(JSON.stringify({
+        data: [{ id: 'qwen/qwen3.8-27b:free', pricing: { prompt: '0.001', completion: '0.002' } }]
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }) as typeof fetch;
+    try {
+      const service = new OpenRouterService('test-key');
+      let blocked = false;
+      try {
+        await service.generate({ model: 'qwen/qwen3.8-27b:free', messages: [{ role: 'user', content: 'test' }] });
+      } catch (error) {
+        blocked = (error as Error).message.includes('not currently confirmed at $0');
+      }
+      if (!blocked) throw new Error('non-zero live pricing must block generation');
+      if (calls !== 1) throw new Error('only the pricing catalogue may be called; chat completion must not be sent');
+      if (db.countReservationsTodayUTC() !== 0) throw new Error('blocked price must not consume a completion quota slot');
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
+  await test('allows exact zero-priced model only after live pricing verification', async () => {
+    await clearAllQuotas();
+    const originalFetch = global.fetch;
+    let calls = 0;
+    global.fetch = (async (input: RequestInfo | URL) => {
+      calls++;
+      if (String(input).endsWith('/models')) {
+        return new Response(JSON.stringify({
+          data: [{ id: 'qwen/qwen3.8-27b:free', pricing: { prompt: '0', completion: '0' } }]
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return new Response(JSON.stringify({
+        id: 'fixture-completion', object: 'chat.completion', created: Date.now(),
+        model: 'qwen/qwen3.8-27b:free',
+        choices: [{ index: 0, message: { role: 'assistant', content: 'fixture response' }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }) as typeof fetch;
+    try {
+      const service = new OpenRouterService('test-key');
+      const response = await service.generate({ model: 'qwen/qwen3.8-27b:free', messages: [{ role: 'user', content: 'test' }] });
+      if (response.choices[0]?.message.content !== 'fixture response') throw new Error('expected fixture completion');
+      if (calls !== 2) throw new Error('must verify price then make exactly one completion request');
+      if (db.countReservationsTodayUTC() !== 1) throw new Error('successful free call should reserve exactly one shared quota slot');
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
   console.log('\n--- AbortSignal Any Composition Tests ---');
 
   await test('generate rejects when abort signal is already aborted', async () => {
