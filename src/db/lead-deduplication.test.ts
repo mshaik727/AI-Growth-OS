@@ -226,6 +226,32 @@ function runTests(): void {
     const policyControls = db.getLeadContactControls(policyLead.id) as any;
     assert(policyControls.policyAudit.length >= 2, 'policy decisions should appear in CRM audit history');
 
+    const withdrawalLead = db.addLead({
+      name: 'Withdrawal Test Studio', category: 'agency', source: 'manual',
+      email: 'contact@withdrawal.example',
+    });
+    assert(db.recordContactCheck({
+      leadId: withdrawalLead.id, channel: 'email', contactValue: 'contact@withdrawal.example',
+      status: 'verified', method: 'email_challenge', evidenceUrl: 'https://withdrawal.example/verify',
+      checkedBy: 'reviewer',
+    }), 'withdrawal fixture contact should be verified');
+    assert(db.recordPermissionEvent({
+      leadId: withdrawalLead.id, channel: 'email', eventType: 'consent_granted',
+      purpose: 'requested_proposal', evidenceUrl: 'https://withdrawal.example/consent',
+      recordedBy: 'reviewer', occurredAt: '2026-12-23T10:00:00.000Z',
+    }), 'withdrawal fixture grant should be recorded');
+    assert(db.recordPermissionEvent({
+      leadId: withdrawalLead.id, channel: 'email', eventType: 'consent_withdrawn',
+      purpose: 'requested_proposal', recordedBy: 'recipient',
+      occurredAt: '2026-12-23T10:30:00.000Z',
+    }), 'withdrawal fixture withdrawal should be recorded');
+    const withdrawnDecision = db.evaluateOutreachEligibility({
+      leadId: withdrawalLead.id, channel: 'email', purpose: 'requested_proposal',
+      evaluatedAt: '2026-12-23T11:00:00.000Z',
+    }) as any;
+    assert(withdrawnDecision.reasons.includes('consent_withdrawn'),
+      'consent withdrawn after the latest grant must block that purpose');
+
     assert(db.recordContactCheck({
       leadId: policyLead.id, channel: 'email', contactValue: 'owner@policy.example', status: 'rejected',
       method: 'manual_review', checkedBy: 'reviewer',
