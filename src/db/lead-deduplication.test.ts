@@ -1,0 +1,94 @@
+import { LeadDatabase } from './index';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+
+function assert(condition: boolean, message: string): void {
+  if (!condition) throw new Error(`Assertion failed: ${message}`);
+}
+
+function makeDb(): { db: LeadDatabase; file: string } {
+  const file = path.join(os.tmpdir(), `ai-growth-os-leads-${Date.now()}-${Math.random().toString(16).slice(2)}.db`);
+  return { db: new LeadDatabase(file), file };
+}
+
+function clean(file: string): void {
+  for (const suffix of ['', '-shm', '-wal']) {
+    const target = file + suffix;
+    if (fs.existsSync(target)) fs.unlinkSync(target);
+  }
+}
+
+function runTests(): void {
+  const { db, file } = makeDb();
+  try {
+    const first = db.addLead({
+      name: 'North Star Dental',
+      category: 'dentist',
+      source: 'geoapify',
+      address: '12 Main Road, Bengaluru',
+      metadata: { providerRecordId: 'place-123', providerSource: 'geoapify', sourceUrl: 'https://source.example/one' },
+    });
+    const renamed = db.addLead({
+      name: 'North Star Dental Clinic',
+      category: 'dentist',
+      source: 'geoapify',
+      address: '12 Main Road, Bengaluru',
+      metadata: { providerRecordId: 'place-123', providerSource: 'geoapify', sourceUrl: 'https://source.example/two' },
+    });
+    assert(first.id === renamed.id, 'same provider-native ID must merge even when provider changes the business display name');
+    assert(renamed.metadata.automationEligible === false, 'merged CRM record must remain ineligible for outreach');
+    assert(Array.isArray(renamed.metadata.discoverySources) && renamed.metadata.discoverySources.length === 2,
+      'both discovery observations must be retained');
+
+    const otherProvider = db.addLead({
+      name: 'Another North Star',
+      category: 'dentist',
+      source: 'tavily',
+      metadata: { providerRecordId: 'place-123', providerSource: 'tavily' },
+    });
+    assert(otherProvider.id !== first.id, 'provider-native IDs must be scoped to their provider');
+
+    const sameAddress = db.addLead({
+      name: 'River Dental',
+      category: 'dentist',
+      source: 'geoapify',
+      address: '44 Lake View Road, Bengaluru',
+      metadata: { providerRecordId: 'river-1', providerSource: 'geoapify' },
+    });
+    const crossSourceSameAddress = db.addLead({
+      name: 'River Dental',
+      category: 'dentist',
+      source: 'serpapi',
+      address: '44 Lake View Road, Bengaluru',
+      metadata: { providerRecordId: 'river-2', providerSource: 'serpapi' },
+    });
+    assert(sameAddress.id === crossSourceSameAddress.id, 'exact normalized name and address should merge across sources');
+
+    const branchOne = db.addLead({
+      name: 'Unity Dental',
+      category: 'dentist',
+      source: 'geoapify',
+      latitude: 12.91001,
+      longitude: 77.61001,
+      metadata: { providerRecordId: 'unity-1', providerSource: 'geoapify' },
+    });
+    const branchTwo = db.addLead({
+      name: 'Unity Dental',
+      category: 'dentist',
+      source: 'geoapify',
+      latitude: 12.92001,
+      longitude: 77.62001,
+      metadata: { providerRecordId: 'unity-2', providerSource: 'geoapify' },
+    });
+    assert(branchOne.id !== branchTwo.id, 'same-name businesses at different coordinates must remain separate');
+
+    console.log('Lead CRM deduplication tests passed.');
+  } finally {
+    db.close();
+    clean(file);
+  }
+}
+
+if (require.main === module) runTests();
+export { runTests };
