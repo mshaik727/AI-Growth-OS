@@ -79,7 +79,7 @@ export class BrightDataWebScraperProvider implements DiscoveryProvider {
       const latitude = Number(item.coordinates?.latitude);
       const longitude = Number(item.coordinates?.longitude);
       const name = String(item.name || '').trim();
-      const email = typeof item.email === 'string' && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(item.email) ? item.email : undefined;
+      const email = typeof item.email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item.email) ? item.email : undefined;
       const phone = typeof item.phone === 'string' && item.phone.length <= 80 ? item.phone : undefined;
       return {
         id: `bright-data-web-${item.id || index}`,
