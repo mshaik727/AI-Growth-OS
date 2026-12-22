@@ -61,7 +61,7 @@ function validateLeadPayload(value: unknown, partial: boolean): string | undefin
   }
 
   if (typeof value.email === 'string' && value.email.length > 0 &&
-      !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value.email)) {
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.email)) {
     return 'Email must be a valid email address';
   }
   if (typeof value.website === 'string' && value.website.length > 0) {
@@ -96,7 +96,7 @@ function validateLeadPayload(value: unknown, partial: boolean): string | undefin
 
 function parseBoundedInteger(value: unknown, fallback: number, minimum: number, maximum: number): number | undefined {
   if (value === undefined) return fallback;
-  if (typeof value !== 'string' || !/^\\d+$/.test(value)) return undefined;
+  if (typeof value !== 'string' || !/^\d+$/.test(value)) return undefined;
   const parsed = Number(value);
   if (!Number.isSafeInteger(parsed) || parsed < minimum || parsed > maximum) return undefined;
   return parsed;
