@@ -1,5 +1,9 @@
 # AI Growth OS — Phase 3.1 Documentation Correction and Validation Report
 
+> **Historical report — not current release approval.** This report records a documentation-only review from 2026-12-15. Its historical test counts, model/free-tier descriptions, configuration statements and readiness language must not be treated as current evidence or approval. Since then, the V4 source has changed, the production model/provider allowlists have been closed, and new CRM/provider/workflow safeguards and product gaps have been documented. Current status: NOT READY; runtime build/tests and n8n execution are UNVERIFIED. See [current product delivery status](product/AI-Growth-OS-product-delivery-status.md) and [current V4 import/safety guide](operations/v4-workflow-import-and-run-guide.md).
+
+
+
 **CORRECTED — AWAITING INDEPENDENT REVIEW — NOT APPROVED FOR PUBLICATION**
 
 **Date:** 2026-12-15  
