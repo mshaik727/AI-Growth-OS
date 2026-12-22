@@ -162,6 +162,11 @@ export class GeoapifyProvider implements DiscoveryProvider {
       const phone = String(props.phone || props.contact?.phone || raw.phone || raw['contact:phone'] || '').trim();
       const website = safeHttpUrl(props.website || props.url || raw.website || raw['contact:website']);
       const address = String(props.formatted || [props.address_line1, props.address_line2, props.city, props.state, props.country].filter(Boolean).join(', ') || '').trim();
+      const osmType = String(raw.osm_type || props.datasource?.raw?.osm_type || '');
+      const osmId = String(raw.osm_id || props.datasource?.raw?.osm_id || '');
+      const sourceUrl = ['node', 'way', 'relation'].includes(osmType) && /^\\d+$/.test(osmId)
+        ? `https://www.openstreetmap.org/${osmType}/${osmId}`
+        : undefined;
 
       return {
         id: `geoapify-${String(props.place_id || props.datasource?.raw?.osm_id || index)}`,
@@ -177,6 +182,8 @@ export class GeoapifyProvider implements DiscoveryProvider {
         source: this.name,
         metadata: {
           placeId: props.place_id,
+          sourceUrl,
+          sourceEvidence: sourceUrl ? 'openstreetmap_object_link_from_geoapify_record' : 'geoapify_place_record_only',
           categories,
           datasource: props.datasource?.sourcename || props.datasource?.name,
           attribution: 'Geoapify and OpenStreetMap attribution required by the free plan',
