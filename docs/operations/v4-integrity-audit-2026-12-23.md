@@ -1,4 +1,6 @@
-# V4 Integrity Audit — 2026-12-23
+# V4 Integrity Audit — 2026-12-23 (initial snapshot)
+
+> Superseded by the remediation work recorded in [v4-remediation-progress-2026-12-23.md](v4-remediation-progress-2026-12-23.md). Use that newer report for current provider/model eligibility, CRM/dashboard implementation, security changes and remaining blockers.
 
 ## Scope and safety
 - Repository: `mshaik727/AI-Growth-OS`
