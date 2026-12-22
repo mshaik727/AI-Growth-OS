@@ -72,10 +72,12 @@ export class GeoapifyProvider implements DiscoveryProvider {
   private apiKey: string;
   private baseUrl = 'https://api.geoapify.com';
   private quota: ProviderQuotaInfo = {
-    // This is a local safety throttle, not a representation of Geoapify credits.
-    dailyLimit: 100,
+    // Disabled until exact account eligibility, no-card terms, quota reset,
+    // overage behavior and a provider-side no-charge hard stop are verified.
+    // This is a local counter, never proof of provider credits or billing safety.
+    dailyLimit: 0,
     usedToday: 0,
-    remaining: 1000,
+    remaining: 0,
     resetsAt: new Date(new Date().setUTCHours(24, 0, 0, 0))
   };
 
@@ -94,10 +96,9 @@ export class GeoapifyProvider implements DiscoveryProvider {
     const category = CATEGORY_MAP[categoryInput] ||
       ( /^[a-z0-9_]+(?:\.[a-z0-9_]+)*$/i.test(categoryInput) ? categoryInput : 'office' );
 
-    // Reserve one local search slot before any outbound call. Each search can
-    // cost up to 1 geocoding + 5 Places credits; we enrich at most 8 results
-    // with 1-credit Place Details calls. A 100-search local cap therefore
-    // budgets at most 1,400 of 3,000 free daily credits. Failed attempts count.
+    // Reserve a local test/configured throttle slot before outbound calls.
+    // The counter is NOT an authoritative provider quota or billing hard stop.
+    // Production remains blocked until the separate zero-cost allowlist is approved.
     this.incrementUsage();
 
     // Geoapify Places requires a spatial filter or bias. Resolve the requested
@@ -248,7 +249,7 @@ export class GeoapifyProvider implements DiscoveryProvider {
           socialProfiles,
           categories,
           datasource: props.datasource?.sourcename || props.datasource?.name,
-          attribution: 'Geoapify and OpenStreetMap attribution required by the free plan',
+          attribution: 'Geoapify and OpenStreetMap contributors attribution; confirm current provider terms before enabling',
           websiteStatus: website ? 'candidate_url_unverified' : 'unknown_not_checked',
           contactEvidence: {
             email: email ? 'provider_record_candidate' : 'not_found',
@@ -279,6 +280,6 @@ export class GeoapifyProvider implements DiscoveryProvider {
   }
 
   isAvailable(): boolean {
-    return Boolean(this.apiKey) && this.quota.remaining > 0;
+    return Boolean(this.apiKey) && this.quota.dailyLimit > 0 && this.quota.remaining > 0;
   }
 }
