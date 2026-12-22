@@ -495,3 +495,11 @@ Implemented on `feature/ai-growth-os-v4-workflow`:
 - Added a workflow regression test to ensure the seven protected nodes retain the credential requirement and no token is embedded in workflow JSON.
 - Added `docs/operations/v4-admin-auth-setup.md` with beginner-friendly local token generation, `.env` setup, dashboard sign-in and shared n8n credential instructions.
 - The workflow remains inactive. The user must create the local token and one n8n Header Auth credential, then select it on the seven protected nodes after importing/updating the workflow. These local secrets cannot be configured through GitHub and must not be shared in chat.
+
+
+### CI-discovered clean-checkout SQLite initialization defect (2026-12-23)
+- The first GitHub Actions run successfully installed locked dependencies, then the automated test suite stopped immediately because `data/` is intentionally ignored and absent in a clean checkout; `better-sqlite3` could not open the default `data/leads.db`.
+- Fixed `LeadDatabase` to create the parent directory for file-backed database paths before opening SQLite, while preserving the special `:memory:` mode.
+- Added a CRM regression test that opens a database in a nested directory that does not yet exist and verifies the directory is created.
+- This fixes the observed failure cause in source, but the next CI run must confirm it. The earlier run did not reach typecheck or production build.
+- Dependency installation also reported 10 npm audit findings (1 moderate, 9 high). Their advisories and runtime reachability still need review; no automatic dependency upgrade was applied.
