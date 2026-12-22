@@ -355,6 +355,40 @@
         "jsCode": "const lead=$json;\nconst meta=lead.metadata??{};\nconst e=meta.seoEvidence??{};\nconst raw=meta.aiQualification?.researchAssessment??'';\nlet ai={};\ntry { const cleaned=String(raw).replace(/^```(?:json)?/i,'').replace(/```$/,'').trim(); ai=JSON.parse(cleaned); } catch {}\nconst website=!!lead.website;\nconst checks=[\n{name:'Website crawl',status:meta.websiteCrawlStatus==='success'?'checked':(website?'not_checked':'not_applicable'),detail:meta.websiteCrawlStatus||'unknown'},\n{name:'Page title',status:e.title?(e.title.length>=10&&e.title.length<=60?'pass':'review'):(website?'unknown':'not_applicable'),detail:e.title||'Not available'},\n{name:'Meta description',status:e.metaDescription?(e.metaDescription.length>=70&&e.metaDescription.length<=160?'pass':'review'):(website?'unknown':'not_applicable'),detail:e.metaDescription||'Not available'},\n{name:'H1 heading',status:Number.isFinite(e.h1Count)?(e.h1Count===1?'pass':'review'):(website?'unknown':'not_applicable'),detail:e.h1Count??'Not available'},\n{name:'H2 headings',status:Number.isFinite(e.h2Count)?(e.h2Count>0?'pass':'review'):(website?'unknown':'not_applicable'),detail:e.h2Count??'Not available'},\n{name:'Image alt text',status:Number.isFinite(e.imageCount)?(e.imagesMissingAlt===0?'pass':'review'):(website?'unknown':'not_applicable'),detail:Number.isFinite(e.imageCount)?e.imagesMissingAlt+' of '+e.imageCount+' images missing alt text':'Not available'},\n{name:'Canonical URL',status:e.canonicalUrl?'pass':(e.htmlAvailable?'review':'unknown'),detail:e.canonicalUrl||'Not found in available HTML'},\n{name:'Viewport meta tag',status:typeof e.viewportPresent==='boolean'?(e.viewportPresent?'pass':'review'):'unknown',detail:e.viewportPresent===true?'Present':e.viewportPresent===false?'Not found':'Not available'},\n{name:'Internal links',status:Number.isFinite(e.internalLinkCount)?(e.internalLinkCount>0?'pass':'review'):'unknown',detail:e.internalLinkCount??'Not available'},\n{name:'External links',status:Number.isFinite(e.externalLinkCount)?'informational':'unknown',detail:e.externalLinkCount??'Not available'},\n{name:'Page performance / Core Web Vitals',status:'not_measured',detail:'Requires a separate performance measurement integration'},\n{name:'Search indexation / rankings / backlinks',status:'not_measured',detail:'Not measured by this crawl'}\n];\nconst issues=checks.filter(x=>x.status==='review').map(x=>x.name+': '+x.detail);\nconst report=website?{\nreportType:'preliminary_website_seo_audit',version:1,generatedAt:new Date().toISOString(),websiteUrl:lead.website,crawlStatus:meta.websiteCrawlStatus||'unknown',overallStatus:meta.websiteCrawlStatus==='success'?'preliminary_audit':'crawl_incomplete',checks,issues,aiSummary:ai.seoAuditSummary??null,technicalIssues:Array.isArray(ai.technicalIssues)?ai.technicalIssues:[],onPageRecommendations:Array.isArray(ai.onPageRecommendations)?ai.onPageRecommendations:[],contentRecommendations:Array.isArray(ai.contentRecommendations)?ai.contentRecommendations:[],priorityActions:Array.isArray(ai.priorityActions)?ai.priorityActions:[],seoOpportunityScore:Number.isFinite(Number(ai.seoOpportunityScore))?Number(ai.seoOpportunityScore):null,evidenceLimitations:['Preliminary crawl-based audit, not a complete SEO audit.','Performance, Core Web Vitals, live indexation, rankings, backlinks and full mobile testing were not measured.','Only fields present in the crawler response or HTML are evaluated.']\n}:{\nreportType:'website_development_opportunity',version:1,generatedAt:new Date().toISOString(),websiteUrl:null,overallStatus:'not_applicable_no_verified_website',summary:'No verified website URL was available for an SEO audit. This is a potential website-development lead, not proof that the business has no website.',recommendedActions:['Verify whether the business has an official website.','If confirmed absent, prepare a website-development proposal.','Run an SEO audit after a website is published.']\n};\nreturn {json:{...lead,metadata:{...meta,seoReport:report}}};"
       },
       "id": "a2e2c1a7-4a75-4d91-bc80-010100000004"
+    },
+    {
+      "name": "Generate Draft Website & SEO Proposal",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2928,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:3000/openrouter/generate",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {model:'qwen/qwen3.8-27b:free',messages:[{role:'system',content:'Create a concise first-contact proposal DRAFT for a human salesperson to review. Use only supplied business evidence and the supplied preliminary SEO report. If a website is present, focus on evidence-backed SEO and website improvement opportunities. If no verified website is present, frame it as a possible website-development opportunity and explicitly say website absence is not confirmed. Do not invent business facts, performance results, rankings, guaranteed outcomes, pricing, discounts, timelines, client testimonials, or contact details. Do not send the proposal. Return valid JSON only with: proposalType (website_development|seo_improvement|needs_human_research), subject, opening, observedEvidence (array), proposedScope (array), expectedBusinessBenefits (array phrased as possibilities, not guarantees), questionsForBusiness (array), callToAction, missingInformation (array), humanReviewRequired (true). Keep the tone professional, specific, and non-deceptive.'},{role:'user',content:JSON.stringify({business:{name:$json.name,category:$json.category,website:$json.website,address:$json.address,description:$json.description},seoReport:$json.metadata?.seoReport,seoEvidence:$json.metadata?.seoEvidence,aiQualification:$json.metadata?.aiQualification})}],max_tokens:1000,temperature:0.2} }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "a2e2c1a7-4a75-4d91-bc80-010100000005"
+    },
+    {
+      "name": "Attach Proposal Draft to Lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3152,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const lead=$('Build and Attach SEO Audit Report').item.json;\nconst response=$json;\nconst raw=response?.choices?.[0]?.message?.content ?? null;\nlet parsed=null;\nif(raw){try{const cleaned=String(raw).replace(/^```(?:json)?/i,'').replace(/```$/,'').trim();parsed=JSON.parse(cleaned);}catch{parsed={rawDraft:raw,parseStatus:'invalid_json_requires_human_review'};}}\nreturn {json:{...lead,metadata:{...(lead.metadata??{}),proposalDraft:{status:parsed?'draft_generated_pending_human_review':'generation_failed',model:'qwen/qwen3.8-27b:free',content:parsed,generatedAt:new Date().toISOString(),sent:false,approvalRequired:true}}}};"
+      },
+      "id": "a2e2c1a7-4a75-4d91-bc80-010100000006"
     }
   ],
   "connections": {
@@ -553,6 +587,28 @@
       ]
     },
     "Build and Attach SEO Audit Report": {
+      "main": [
+        [
+          {
+            "node": "Generate Draft Website & SEO Proposal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Draft Website & SEO Proposal": {
+      "main": [
+        [
+          {
+            "node": "Attach Proposal Draft to Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attach Proposal Draft to Lead": {
       "main": [
         [
           {
