@@ -79,7 +79,12 @@ export class OpenRouterService {
   constructor(apiKey?: string, baseUrl: string = 'https://openrouter.ai/api/v1') {
     this.db = getDatabase();
     this.apiKey = apiKey || null;
-    this.baseUrl = baseUrl;
+    const parsedBaseUrl = new URL(baseUrl);
+    if (parsedBaseUrl.protocol !== 'https:' || parsedBaseUrl.hostname !== 'openrouter.ai' ||
+        parsedBaseUrl.pathname.replace(/\/+$/, '') !== '/api/v1' || parsedBaseUrl.search || parsedBaseUrl.hash) {
+      throw new Error('OpenRouter base URL must be the official https://openrouter.ai/api/v1 endpoint; custom hosts are blocked to protect API credentials and pricing verification.');
+    }
+    this.baseUrl = 'https://openrouter.ai/api/v1';
     this.breaker = this.createCircuitBreaker();
     this.halfOpenGate = this.createHalfOpenGate();
   }
@@ -132,6 +137,7 @@ export class OpenRouterService {
         method: 'GET',
         headers: { 'Authorization': `Bearer ${this.apiKey}`, 'Accept': 'application/json' },
         signal: AbortSignal.timeout(10000),
+        redirect: 'error',
       });
     } catch {
       throw new Error('Could not verify current OpenRouter model pricing; generation blocked to protect the zero-cost rule');
@@ -193,6 +199,7 @@ export class OpenRouterService {
           stream: false,
         }),
         signal: combinedSignal,
+        redirect: 'error',
       });
 
       if (response.status === 401 || response.status === 402 || response.status === 403) {
