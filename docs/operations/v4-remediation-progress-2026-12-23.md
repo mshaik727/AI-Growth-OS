@@ -27,6 +27,8 @@ Implementation:
 - Model IDs not in the allowlist, including paid IDs, are rejected.
 - Before every completion, the backend fetches the official OpenRouter `/models` catalogue and requires exact model ID plus prompt and completion prices both equal to zero. Missing catalogue data, missing model, non-zero/unknown pricing, or network failure blocks the request before quota reservation and before sending the prompt.
 - The OpenRouter base URL is pinned to the official HTTPS host; custom hosts and redirects are rejected so the API key cannot be forwarded to an arbitrary endpoint.
+- V4 now uses two model calls per lead: Qwen produces the evidence-based assessment and draft proposal; Gemma independently reviews the assessment and proposal. The proposal remains human-review-only.
+- Node 05 reads the live shared daily and per-minute quota snapshot before discovery. It refuses a run whose requested lead limit exceeds the current capacity. Each run is capped at eight leads (16 inference calls) to leave headroom under the 20-RPM cap; the default request limit is eight. With 50 calls/day, up to 24 leads/day can be processed in three full batches, subject to current quota and failures.
 - The V4 AI nodes continue to use those exact IDs.
 - This is a local quota ceiling. If the provider changes its rules or returns a billing/usage response inconsistent with the verified plan, stop and re-audit. The live pricing preflight also blocks if OpenRouter changes either model's price.
 
@@ -96,7 +98,7 @@ All non-Geoapify discovery providers remain unavailable by default (local limit 
 - Retail exclusion now checks a broader set of common retail terms/categories in the business name and category.
 - Missing website is still reported as unknown/not checked, not proof of no website.
 - Candidate website URLs from general web search are not independently verified.
-- AI assessment and SEO report remain evidence-limited.
+- AI assessment and SEO report remain evidence-limited. The Qwen output includes a proposal draft; Gemma checks the draft and assessment in the same independent review call.
 - Outreach eligibility remains false pending contact verification and consent.
 
 ## Not yet implemented / not yet tested
