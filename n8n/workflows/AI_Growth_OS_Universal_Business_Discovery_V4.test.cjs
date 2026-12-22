@@ -77,7 +77,7 @@ test('normalization preserves provider outcomes and avoids unsafe name-only dedu
   assert.equal(result.acceptedCount, result.leads.length);
 });
 
-test('zero-cost gate requires an allowlisted provider that is locally available', () => {
+test('zero-cost gate requires an allowlisted provider, verified account quotas and sufficient local quota', () => {
   const node = nodes.get('05 — Verify Zero-Cost Provider Gate');
   assert.ok(node);
   const modelIds = ['qwen/qwen3.8-27b:free', 'google/gemma-4-31b-it:free'];
@@ -97,36 +97,19 @@ test('zero-cost gate requires an allowlisted provider that is locally available'
   };
   const selector = () => ({ first: () => ({ json: request }) });
   const input = { first: () => ({ json: response }) };
-  const blocked = new Function('$', '$input', node.parameters.jsCode)(selector, input)[0].json;
-  assert.equal(blocked.zeroCostGateVerified, false, 'unavailable allowlisted provider must block search');
+  const runGate = () => new Function('$', '$input', node.parameters.jsCode)(selector, input)[0].json;
+
+  assert.equal(runGate().zeroCostGateVerified, false,
+    'unavailable allowlisted provider must block search');
 
   response.providerAvailability[0].locallyAvailable = true;
-  const allowed = new Function('
-});
-
-test('final report includes per-provider outcomes', () => {
-  const node = nodes.get('24 — Final Execution Report');
-  assert.ok(node);
-  assert.match(node.parameters.jsCode, /providerExecutionSummary/);
-  assert.match(node.parameters.jsCode, /providerOutcomes/);
-  assert.doesNotThrow(() => new Function('$', '$input', '$json', '$node', node.parameters.jsCode));
-});
-, '$input', node.parameters.jsCode)(selector, input)[0].json;
-  assert.equal(allowed.zeroCostGateVerified, true, 'verified provider, model, account quota and sufficient local quota must pass preflight');
+  assert.equal(runGate().zeroCostGateVerified, true,
+    'verified provider, model, account quota and sufficient local quota must pass preflight');
 
   response.zeroCostGate.quotaVerified = false;
-  const accountQuotaBlocked = new Function('
-});
-
-test('final report includes per-provider outcomes', () => {
-  const node = nodes.get('24 — Final Execution Report');
-  assert.ok(node);
-  assert.match(node.parameters.jsCode, /providerExecutionSummary/);
-  assert.match(node.parameters.jsCode, /providerOutcomes/);
-  assert.doesNotThrow(() => new Function('$', '$input', '$json', '$node', node.parameters.jsCode));
-});
-, '$input', node.parameters.jsCode)(selector, input)[0].json;
-  assert.equal(accountQuotaBlocked.zeroCostGateVerified, false, 'local counters must not substitute for verified account-level quotas');
+  const accountQuotaBlocked = runGate();
+  assert.equal(accountQuotaBlocked.zeroCostGateVerified, false,
+    'local counters must not substitute for verified account-level quotas');
 });
 
 test('final report includes per-provider outcomes', () => {
