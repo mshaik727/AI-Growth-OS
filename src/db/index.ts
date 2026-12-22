@@ -257,7 +257,7 @@ export class LeadDatabase {
       if ((field === 'name' || field === 'category') && !value.trim()) return false;
     }
     if (typeof updates.email === 'string' && updates.email &&
-        !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(updates.email)) return false;
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(updates.email)) return false;
     if (typeof updates.website === 'string' && updates.website) {
       try {
         const website = new URL(updates.website);
