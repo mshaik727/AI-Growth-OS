@@ -109,7 +109,19 @@ export class LeadDatabase {
   }
 
   addLead(input: LeadInput): Lead {
-    const dbRow = LeadModel.toDbRow(input);
+    // A discovered/public contact candidate is not permission to contact. Keep
+    // outreach disabled at the persistence boundary until a dedicated,
+    // auditable consent/ownership verification flow exists.
+    const safeInput: LeadInput = {
+      ...input,
+      metadata: {
+        ...(input.metadata ?? {}),
+        automationEligible: false,
+        outreachEligibility: 'blocked',
+        outreachEligibilityReason: 'Contact ownership, deliverability and permission have not been verified by an approved workflow.',
+      },
+    };
+    const dbRow = LeadModel.toDbRow(safeInput);
 
     const stmt = this.db.prepare(`
       INSERT INTO leads (id, name, email, phone, website, address, latitude, longitude, category, description, source, metadata, created_at, updated_at, deleted_at)
@@ -230,7 +242,15 @@ export class LeadDatabase {
         ? updates.metadata as Record<string, unknown>
         : {};
       fields.push('metadata = ?');
-      values.push(JSON.stringify({ ...currentMetadata, ...incomingMetadata }));
+      values.push(JSON.stringify({
+        ...currentMetadata,
+        ...incomingMetadata,
+        // API/automation callers cannot self-assert outreach permission.
+        // A future dedicated verification workflow must replace this guard.
+        automationEligible: false,
+        outreachEligibility: 'blocked',
+        outreachEligibilityReason: 'Contact ownership, deliverability and permission have not been verified by an approved workflow.',
+      }));
     }
 
     if (fields.length === 0) return false;
