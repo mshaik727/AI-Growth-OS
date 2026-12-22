@@ -150,3 +150,16 @@ The remediation is committed on `feature/ai-growth-os-v4-workflow`. Key latest c
 - V4 website-evidence prompt expression correction: `ccaf6b400fd7314e7a5f288b7de817d5daa161e1`
 - Updated two-call quota and CRM persistence report: `01dea0335d89e081d82367d13cf25ea915f2cb72`
 - Updated V4 import guide for quota-aware batches: `72573aee734aa137c8d46a438cd836a9395ed28b`.
+
+
+## Remediation correction — default-deny model policy (2026-12-23)
+
+A follow-up source reinspection found that the branch content did not match an earlier audit summary: the production route default still marked two legacy OpenRouter model IDs as verified, and database initialization re-enabled their assumed quotas. This was corrected immediately.
+
+- `src/api/routes.ts` now defaults `modelsVerified=false` and `eligibleModels=[]`. No exact model is approved.
+- `src/db/index.ts` now sets every existing model catalogue row to `is_free=0` with both local quota limits at zero during initialization. Model IDs and ` :free ` suffixes are not evidence of zero cost.
+- `src/services/OpenRouterService.test.ts` and `src/services/OpenRouterService.circuit.test.ts` now assert that unverified model IDs remain disabled.
+- `src/services/OpenRouterService.comprehensive.test.ts` now inserts explicit test-only model fixtures into its isolated test database, so quota mechanics can be tested without making production defaults permissive.
+- `src/api/__tests__/routes.e2e.test.ts` now expects all model generation to be blocked under the production default policy.
+
+These are source edits only. They have NOT been run locally. Typecheck, test suite, build, DB migration execution, backend startup, n8n import/runtime and end-to-end checks remain UNVERIFIED until executed in a real environment. The previous instructions about two model IDs being allowlisted are superseded by this section.
