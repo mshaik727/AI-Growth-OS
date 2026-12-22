@@ -101,7 +101,7 @@ async function runTests(): Promise<void> {
         name: 'Test Lead',
         category: 'business',
         source: 'test-source',
-        metadata: {},
+        metadata: { sourceUrl: 'https://example.test/source' },
         createdAt: new Date(),
         updatedAt: new Date()
       };
@@ -114,6 +114,9 @@ async function runTests(): Promise<void> {
       assert(prompt.includes('Maximum Leads Requested: 50'), 'should include max leads');
       assert(prompt.includes('COLLECTED LEADS'), 'should include leads section');
       assert(prompt.includes('Test Lead'), 'should include lead name');
+      assert(prompt.includes('provider: test-source'), 'should include provider provenance');
+      assert(prompt.includes('source evidence: https://example.test/source'), 'should include source URL evidence');
+      assert(prompt.includes('unverified candidates'), 'should warn that records are unverified candidates');
       assert(prompt.includes('INSTRUCTIONS:'), 'should include instructions');
     }),
 
@@ -126,7 +129,7 @@ async function runTests(): Promise<void> {
         name: 'Evidence Lead',
         category: 'business',
         source: 'evidence-source',
-        metadata: {},
+        metadata: { sourceUrl: 'https://example.test/evidence' },
         createdAt: new Date(),
         updatedAt: new Date()
       };
