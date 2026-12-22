@@ -4,12 +4,13 @@ import { getDatabase } from '../db';
 export class LangSearchProvider implements DiscoveryProvider {
   name = 'langsearch';
   private apiKey: string;
-  private baseUrl = 'https://api.langsearch.com';
+  private baseUrl = 'https://api.langsearch.com/v1/web-search';
   private quota: ProviderQuotaInfo = {
-    dailyLimit: 1000,
+    // Local request throttle only; LangSearch enforces its own token allowance.
+    dailyLimit: 500,
     usedToday: 0,
-    remaining: 1000,
-    resetsAt: new Date(new Date().setHours(24, 0, 0, 0))
+    remaining: 500,
+    resetsAt: new Date(new Date().setUTCHours(24, 0, 0, 0))
   };
 
   constructor(apiKey?: string) {
@@ -18,53 +19,73 @@ export class LangSearchProvider implements DiscoveryProvider {
   }
 
   async search(query: string, options: SearchOptions = {}): Promise<DiscoveryResult[]> {
-    if (!this.apiKey) {
-      throw new Error(`LangSearch API key not configured`);
-    }
+    if (!this.apiKey) throw new Error('LangSearch API key not configured');
+    if (!this.isAvailable()) throw new Error('LangSearch local request throttle reached');
 
-    if (!this.isAvailable()) {
-      throw new Error(`LangSearch quota exceeded`);
-    }
+    const location = String(options.location || '').trim();
+    const category = String(options.category || '').trim();
+    const contextualQuery = [query, category, location].filter(Boolean).join(' ');
+    const count = Math.min(50, Math.max(1, Number(options.limit) || 10));
 
-    const url = new URL(`${this.baseUrl}/v1/search`);
-    url.searchParams.set('query', query);
-    url.searchParams.set('key', this.apiKey);
-    url.searchParams.set('location', options.location || 'Bengaluru, India');
-    url.searchParams.set('limit', (options.limit || 10).toString());
-    url.searchParams.set('language', options.language || 'en');
-
-    const response = await fetch(url.toString());
+    const response = await fetch(this.baseUrl, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${this.apiKey}`,
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: JSON.stringify({
+        query: contextualQuery,
+        count,
+        contents: { text: true },
+        freshness: 'noLimit',
+      }),
+      signal: AbortSignal.timeout(30000),
+    });
 
     if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`LangSearch API error: ${response.statusText} - ${errorText}`);
+      // Do not include request headers or credentials in error messages.
+      throw new Error(`LangSearch web search failed with HTTP ${response.status}`);
     }
 
-    const data = (await response.json()) as any;
+    const data = await response.json() as any;
+    const sources = data?.data?.webPages?.value;
     this.incrementUsage();
-
-    return this.parseResults(data.results || [], options);
+    return this.parseResults(Array.isArray(sources) ? sources : [], options);
   }
 
   private parseResults(results: any[], options: SearchOptions): DiscoveryResult[] {
-    return (results || []).slice(0, options.limit || 10).map((item, index) => ({
-      id: `langsearch-${item.id || index}`,
-      name: item.name || item.title || '',
-      email: item.email,
-      phone: item.phone,
-      website: item.url,
-      address: item.address || '',
-      latitude: item.coordinates ? item.coordinates.latitude : 0,
-      longitude: item.coordinates ? item.coordinates.longitude : 0,
-      category: options.category || item.category || 'language_service',
-      description: item.snippet || item.content || '',
-      source: this.name,
-      metadata: {
-        lang: item.lang,
-        relevance: item.relevance,
-        source_type: item.source_type
-      }
-    }));
+    return results.slice(0, options.limit || 10).map((item, index) => {
+      const sourceUrl = typeof item.url === 'string' ? item.url : '';
+      const title = String(item.name || item.title || '').trim();
+      const safeUrl = (() => {
+        try {
+          const parsed = new URL(sourceUrl);
+          return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.toString() : undefined;
+        } catch {
+          return undefined;
+        }
+      })();
+
+      return {
+        id: `langsearch-${String(item.id || index)}`,
+        name: title,
+        website: safeUrl,
+        address: undefined,
+        category: options.category || 'web_search_candidate',
+        description: String(item.snippet || item.text || '').trim() || undefined,
+        source: this.name,
+        metadata: {
+          sourceUrl: safeUrl,
+          sourceTitle: title,
+          sourceType: 'web_search_result_not_verified_business_listing',
+          websiteStatus: 'candidate_url_unverified',
+          websiteSource: 'langsearch_web_search_result',
+          datePublished: item.datePublished,
+          contactEvidence: { email: 'not_found', phone: 'not_found' },
+        },
+      };
+    }).filter(item => Boolean(item.name && item.website));
   }
 
   getQuotaInfo(): ProviderQuotaInfo {
@@ -74,20 +95,15 @@ export class LangSearchProvider implements DiscoveryProvider {
   incrementUsage(): void {
     this.quota.usedToday++;
     this.quota.remaining--;
-    this.saveQuota();
-    getDatabase().incrementProviderUsage(this.name, 'search');
+    getDatabase().incrementProviderUsage(this.name, 'local_search_request');
   }
 
   private loadQuota(): void {
     const today = new Date().toISOString().split('T')[0];
     const usage = getDatabase().getProviderUsage(this.name, today);
     this.quota.usedToday = usage;
-    this.quota.remaining = this.quota.dailyLimit - usage;
-    this.quota.resetsAt = new Date(new Date().setHours(24, 0, 0, 0));
-  }
-
-  private saveQuota(): void {
-    // Quota persisted via database
+    this.quota.remaining = Math.max(0, this.quota.dailyLimit - usage);
+    this.quota.resetsAt = new Date(new Date().setUTCHours(24, 0, 0, 0));
   }
 
   isAvailable(): boolean {
