@@ -173,8 +173,9 @@ async function loadHistory(){
    host.innerHTML=data.runs.map(function(run){
     var report=run.report||{},discovery=report.discovery||{},counts=report.leadCounts||{},summary=discovery.providerExecutionSummary||{};
     var providers=Number(summary.total||0)+' providers · '+Number(summary.succeeded||0)+' succeeded · '+Number(summary.noResults||0)+' no results · '+Number(summary.failed||0)+' failed · '+Number(summary.unavailable||0)+' unavailable · '+Number(summary.blocked||0)+' blocked';
-    var saved=Number(counts.savedAndReadBackVerified??discovery.accepted??0);
-    return '<div style="border:1px solid #e6eaf1;border-radius:8px;padding:9px;margin-top:7px"><div><b>'+esc(run.status)+'</b> · '+esc(run.createdAt||'')+'</div><div class="muted">Run '+esc(run.id)+'</div><div>'+esc(run.request?.city||'')+', '+esc(run.request?.country||'')+' · CRM saved/read-back verified: '+saved+'</div><div class="muted">'+esc(providers)+'</div>'+(run.error?'<div class="muted">Reason: '+esc(run.error)+'</div>':'')+'</div>';
+    var saved=counts.savedAndReadBackVerified??report.crmHandoff?.savedAndReadBackVerified;
+    var savedLabel=saved===undefined?'not reported':String(Number(saved));
+    return '<div style="border:1px solid #e6eaf1;border-radius:8px;padding:9px;margin-top:7px"><div><b>'+esc(run.status)+'</b> · '+esc(run.createdAt||'')+'</div><div class="muted">Run '+esc(run.id)+'</div><div>'+esc(run.request?.city||'')+', '+esc(run.request?.country||'')+' · Candidates found: '+Number(discovery.raw||0)+' · Accepted: '+Number(discovery.accepted||0)+' · CRM saved/read-back verified: '+savedLabel+'</div><div class="muted">'+esc(providers)+'</div>'+(run.error?'<div class="muted">Reason: '+esc(run.error)+'</div>':'')+'</div>';
    }).join('');
   }catch(error){host.textContent='Run history unavailable: '+error.message}
  }
