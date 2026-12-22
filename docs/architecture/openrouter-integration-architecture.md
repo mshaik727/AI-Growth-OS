@@ -1,5 +1,9 @@
 # OpenRouter Integration Architecture
 
+> **Current status (V4 branch): HISTORICAL DESIGN REFERENCE; MODEL USE BLOCKED.** Production model allowlists are empty and database model rows are disabled. Any fixed quota figures in this document are historical application limits, not current OpenRouter account entitlements or billing hard stops. A `:free` suffix or local quota reservation does not prove no-card access or zero billing. Do not use this document to enable a model.
+
+
+
 ## Overview
 
 The OpenRouter Integration Architecture governs how AI Growth OS interacts with external language model providers via OpenRouter while strictly adhering to the **Zero-Paid-API** requirement. The central component implementing this architecture is `OpenRouterService` (`src/services/OpenRouterService.ts`), which provides robust model routing, atomic quota reservation, circuit breaker resilience, timeout enforcement, and error isolation.
