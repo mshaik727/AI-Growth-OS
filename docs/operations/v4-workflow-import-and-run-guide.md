@@ -91,3 +91,35 @@ The two-digit node numbers now follow the connected workflow path rather than th
 - Each node keeps its plain-English Notes explanation.
 
 The node names, connection references, and expressions that refer to other node names have been updated together. This was checked for matching node/connection names in the saved workflow JSON. Actual import into n8n and runtime execution remain unverified.
+
+
+## V4.0.4 — CRM handoff and communication readiness
+
+The V4 lead-discovery workflow now writes CRM lifecycle and communication-readiness metadata into the existing SQLite-backed lead record. This is a CRM data handoff, not a completed CRM dashboard.
+
+Each lead is initially marked:
+- `crmStatus: new`
+- `lifecycleStage: new`
+- `communicationStatus: not_started`
+- `consentStatus: not_recorded`
+- `automationEligible: false`
+- `outreachEligibility: blocked_pending_contact_verification_and_consent`
+
+Email and phone values discovered from provider records or public website text are explicitly marked as unverified candidates with their evidence source. Social links extracted from a website remain unverified candidates. V4 does not infer permission to contact from a public listing or profile.
+
+The final report now includes CRM handoff status, contact-candidate counts, automation-eligible counts, and an explicit statement that communication sending is not part of V4. Email, WhatsApp, social messaging and follow-up automations are intended to be separate workflows that read and update the same CRM records. They must verify contact ownership, platform permissions, consent/opt-out requirements and free-tier/billing constraints before sending.
+
+## Backend zero-cost gate contract
+
+The backend `GET /providers/quotas` response now includes an explicit `zeroCostGate` object. It is deliberately hard-coded to `verified: false` with an empty eligible-provider list until provider terms, card/billing exposure, quotas, reset behavior and hard-stop protections are independently verified. This makes the V4 stop condition explicit; it does not enable search or certify any provider as free.
+
+## V4.0.4 verification status
+
+- IMPLEMENTED: CRM lifecycle metadata and conservative outreach-readiness flags in the V4 workflow.
+- IMPLEMENTED: explicit fail-closed `zeroCostGate` response shape in the backend quota route.
+- IMPLEMENTED: final execution report fields for CRM handoff and automation eligibility.
+- UNVERIFIED: TypeScript build, backend tests, n8n import, n8n execution, database round-trip with the new metadata, provider terms/free quotas, model availability and provider connectivity.
+- BLOCKED: production discovery remains blocked until zero-cost provider verification is completed. Do not manually change the gate to true to bypass this.
+- NOT IMPLEMENTED: CRM frontend/dashboard, model router, external contact verification, consent capture UI, and email/WhatsApp/social/phone sending workflows.
+
+V2 and V3 workflow JSON files were not changed. V4 remains inactive.
