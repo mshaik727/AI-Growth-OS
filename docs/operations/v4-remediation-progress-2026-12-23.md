@@ -393,3 +393,15 @@ Verification status:
 - Test coverage authored and included in npm test: **IMPLEMENTED**.
 - Test execution, TypeScript typecheck, build, and Windows/local SQLite runtime: **NOT RUN** in this GitHub-only session.
 - Provider and model zero-cost gates remain closed; V4 remains inactive.
+
+## Durable V4 discovery run history and dashboard reporting — source implementation (2026-12-23)
+
+Implemented on `feature/ai-growth-os-v4-workflow`:
+- Added a SQLite `discovery_runs` table storing each V4 handoff request, processing/completed/failed status, the returned n8n report, a bounded safe failure reason, and timestamps.
+- Added `GET /discovery/runs` with bounded pagination and `GET /discovery/runs/:id` for one run's full saved report.
+- The `POST /discovery/run` route now creates a durable run record before calling the fixed loopback n8n webhook. If record creation fails, it sends no n8n request. HTTP failures and timeouts are recorded as failed; successful webhook reports are saved with the backend run ID returned to the caller.
+- V4 Node 02 now preserves the backend-generated run ID instead of replacing it with a separate n8n execution ID, allowing the backend history record and n8n report to be correlated.
+- Dashboard now shows the ten most recent runs, location, saved/read-back-verified count, provider success/no-result/failure/unavailable/blocked summary, and safe failure reason.
+- Added regression coverage for successful and failed run persistence, history list/detail APIs, report/provider-outcome retention, and the dashboard history panel.
+
+**Verification boundary:** Source changes and test cases are committed, but TypeScript typecheck, build, automated tests, Windows/SQLite runtime, browser rendering, local n8n import and real n8n execution have not been run in this session. The report is only as complete as the payload returned by n8n; no per-node n8n execution trace is being fabricated by this backend history. The production zero-cost provider/model/quota gate remains closed and V4 remains inactive.
