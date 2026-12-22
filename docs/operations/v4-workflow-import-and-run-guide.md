@@ -64,6 +64,14 @@ This is an example payload shape only. It does not mean the current workflow can
 
 Retail/general retail filtering is a keyword/category filter, not a fully semantic classifier. Ambiguous categories should be reviewed.
 
+## Local administrator authentication
+
+The production backend now protects every API route except the read-only health check, dashboard HTML shell and token-login endpoint. The dashboard requires the local administrator token. The V4 workflow's seven protected HTTP Request nodes require one shared n8n Header Auth credential.
+
+Before using the dashboard or importing/running V4, follow [Local administrator setup](v4-admin-auth-setup.md). Do not embed the token in workflow JSON, node expressions, screenshots or Git. Node 03 health check is the only backend HTTP node that does not require authentication. The other seven nodes must use the saved credential.
+
+Authentication does not open the zero-cost gate. Provider/model use remains blocked, V4 remains inactive, and all live execution remains unapproved until the separate zero-cost verification and test gates pass.
+
 ## Credential handling
 
 Provider and model credentials belong only in the backend project's local `.env` file beside `package.json`. Never put keys in workflow JSON, n8n node fields, browser code, GitHub, screenshots or chat. Do not edit the separate Claude Desktop or FreeLLMAPI configuration.
