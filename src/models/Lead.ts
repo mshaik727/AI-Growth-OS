@@ -229,6 +229,12 @@ function parseDbCoordinate(
   return value;
 }
 
+const LEAD_FIELD_LIMITS: Record<string, number> = {
+  name: 200, email: 320, phone: 80, website: 2048, address: 500,
+  category: 120, description: 4000,
+};
+const MAX_LEAD_METADATA_BYTES = 64 * 1024;
+
 export class LeadModel {
   static generateId(): string {
     return randomUUID();
@@ -299,6 +305,25 @@ export class LeadModel {
       throw new Error('Lead category is required');
     }
 
+    for (const [field, maxLength] of Object.entries(LEAD_FIELD_LIMITS)) {
+      const fieldValue = (input as unknown as Record<string, unknown>)[field];
+      if (fieldValue === undefined || fieldValue === null) continue;
+      if (typeof fieldValue !== 'string') throw new Error(`Invalid lead field type: ${field}`);
+      if (fieldValue.length > maxLength) throw new Error(`Lead field exceeds maximum length: ${field}`);
+      if ((field === 'name' || field === 'category') && !fieldValue.trim()) throw new Error(`Lead field cannot be empty: ${field}`);
+    }
+    if (input.email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(input.email)) {
+      throw new Error('Invalid lead email candidate');
+    }
+    if (input.website) {
+      let website: URL;
+      try { website = new URL(input.website); }
+      catch { throw new Error('Invalid lead website candidate'); }
+      if (website.protocol !== 'http:' && website.protocol !== 'https:') {
+        throw new Error('Lead website candidate must use HTTP or HTTPS');
+      }
+    }
+
     const metadata = parseMetadata(input.metadata);
 
     const normalized = normalizeLeadSource(
@@ -315,6 +340,9 @@ export class LeadModel {
       throw new MetadataValidationError(
         'Lead metadata could not be serialized'
       );
+    }
+    if (Buffer.byteLength(serializedMetadata, 'utf8') > MAX_LEAD_METADATA_BYTES) {
+      throw new MetadataValidationError('Lead metadata exceeds the 64 KB limit');
     }
 
     let latitude: number | null;
