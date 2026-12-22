@@ -17,6 +17,13 @@ test('all n8n Code node scripts compile as JavaScript', () => {
   }
 });
 
+test('Node 02 preserves the backend discovery run ID for durable history correlation', () => {
+  const node = nodes.get('02 — Validate Request + Create Run ID');
+  assert.ok(node);
+  assert.match(node.parameters.jsCode, /body\.workflowRunId/);
+  assert.match(node.parameters.jsCode, /workflowRunId:\(typeof body\.workflowRunId/);
+});
+
 test('all workflow connections point to existing nodes', () => {
   for (const [source, groups] of Object.entries(workflow.connections)) {
     assert.ok(nodes.has(source), 'missing source node: ' + source);
