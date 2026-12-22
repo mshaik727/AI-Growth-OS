@@ -42,8 +42,10 @@ function validateLeadPayload(value: unknown, partial: boolean): string | undefin
   if (!isPlainObject(value)) return 'Request body must be a JSON object';
   const keys = Object.keys(value);
   if (keys.length === 0) return 'Request body must contain at least one supported field';
-  const unsupported = keys.find(key => !LEAD_FIELDS.has(key));
-  if (unsupported) return `Unsupported lead field: ${unsupported}`;
+  const unsupported = keys.find(key => !LEAD_FIELDS.has(key) || (partial && key === 'source'));
+  if (unsupported) return partial && unsupported === 'source'
+    ? 'Lead source is immutable after creation'
+    : `Unsupported lead field: ${unsupported}`;
 
   if (!partial && (typeof value.name !== 'string' || !value.name.trim())) {
     return 'Name is required';
