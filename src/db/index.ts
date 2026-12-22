@@ -131,6 +131,43 @@ export class LeadDatabase {
     }
   }
 
+  getAllLeads(limit: number = 50, offset: number = 0): Lead[] {
+    const safeLimit = Math.min(500, Math.max(1, Math.floor(limit) || 50));
+    const safeOffset = Math.max(0, Math.floor(offset) || 0);
+    const stmt = this.db.prepare(`
+      SELECT * FROM leads
+      WHERE deleted_at IS NULL
+      ORDER BY created_at DESC
+      LIMIT ? OFFSET ?
+    `);
+    return stmt.all(safeLimit, safeOffset).map((row: LeadDbRow) => LeadModel.fromDbRow(row));
+  }
+
+  getLeadStats(): {
+    total: number;
+    withWebsite: number;
+    withEmailCandidate: number;
+    withPhoneCandidate: number;
+    qualified: number;
+    needsReview: number;
+    new: number;
+  } {
+    const rows = this.db.prepare('SELECT website, email, phone, metadata FROM leads WHERE deleted_at IS NULL').all();
+    const stats = { total: rows.length, withWebsite: 0, withEmailCandidate: 0, withPhoneCandidate: 0, qualified: 0, needsReview: 0, new: 0 };
+    for (const row of rows) {
+      if (row.website) stats.withWebsite++;
+      if (row.email) stats.withEmailCandidate++;
+      if (row.phone) stats.withPhoneCandidate++;
+      let metadata: any = {};
+      try { metadata = row.metadata ? JSON.parse(row.metadata) : {}; } catch { metadata = {}; }
+      const status = String(metadata.crmStatus || metadata.lifecycleStage || 'new').toLowerCase();
+      if (status === 'qualified') stats.qualified++;
+      else if (status === 'needs_review' || status === 'needs review') stats.needsReview++;
+      else if (status === 'new') stats.new++;
+    }
+    return stats;
+  }
+
   searchLeads(query: string, limit: number = 50, offset: number = 0): Lead[] {
     const searchStmt = this.db.prepare(`
       SELECT l.* FROM leads l
@@ -177,6 +214,21 @@ export class LeadDatabase {
     if (updates.longitude !== undefined) { fields.push('longitude = ?'); values.push(updates.longitude); }
     if (updates.name !== undefined) { fields.push('name = ?'); values.push(updates.name); }
     if (updates.description !== undefined) { fields.push('description = ?'); values.push(updates.description); }
+    if (updates.metadata !== undefined) {
+      const current = this.db.prepare('SELECT metadata FROM leads WHERE id = ? AND deleted_at IS NULL').get(id);
+      if (!current) return false;
+      let currentMetadata: Record<string, unknown> = {};
+      try {
+        currentMetadata = current.metadata ? JSON.parse(current.metadata) : {};
+      } catch {
+        currentMetadata = {};
+      }
+      const incomingMetadata = updates.metadata && typeof updates.metadata === 'object' && !Array.isArray(updates.metadata)
+        ? updates.metadata as Record<string, unknown>
+        : {};
+      fields.push('metadata = ?');
+      values.push(JSON.stringify({ ...currentMetadata, ...incomingMetadata }));
+    }
 
     if (fields.length === 0) return false;
 
