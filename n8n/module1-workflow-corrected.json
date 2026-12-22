@@ -59,11 +59,47 @@
         }
       },
       "id": "a1b2c3d4-3333-4333-8333-333333333333",
-      "name": "Run AI Growth OS Research Task",
+      "name": "Create and Run Research Task",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
         780,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'http://127.0.0.1:3000/research/tasks/' + encodeURIComponent($json.id) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": false,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "a1b2c3d4-4444-4444-8444-444444444444",
+      "name": "Retrieve Completed Research Task",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1060,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const task = $input.first()?.json ?? {};\nlet results = null;\nif (typeof task.results_json === 'string' && task.results_json.trim()) {\n  try { results = JSON.parse(task.results_json); }\n  catch (error) { throw new Error('Research task returned invalid results_json: ' + error.message); }\n} else if (task.results && typeof task.results === 'object') {\n  results = task.results;\n}\nconst leads = Array.isArray(results?.leads) ? results.leads : [];\nconst status = task.status ?? 'unknown';\nreturn [{ json: {\n  success: status === 'completed',\n  taskId: task.id ?? null,\n  status,\n  query: task.query ?? null,\n  location: task.location ?? null,\n  requestedMaxLeads: task.max_leads ?? null,\n  discoveredLeadCount: leads.length,\n  leads,\n  analysis: results?.analysis ?? null,\n  verification: results?.verification ?? null,\n  sources: Array.isArray(results?.sources) ? results.sources : [],\n  researchStatus: results?.researchStatus ?? null,\n  error: status === 'failed' ? 'Research task failed. Inspect backend logs and provider status.' : null,\n  createdAt: task.created_at ?? null,\n  completedAt: task.completed_at ?? null\n} }];"
+      },
+      "id": "a1b2c3d4-5555-4555-8555-555555555555",
+      "name": "Format Final Lead Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1340,
         300
       ]
     }
@@ -84,7 +120,29 @@
       "main": [
         [
           {
-            "node": "Run AI Growth OS Research Task",
+            "node": "Create and Run Research Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create and Run Research Task": {
+      "main": [
+        [
+          {
+            "node": "Retrieve Completed Research Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retrieve Completed Research Task": {
+      "main": [
+        [
+          {
+            "node": "Format Final Lead Results",
             "type": "main",
             "index": 0
           }
@@ -96,7 +154,7 @@
   "settings": {
     "executionOrder": "v1"
   },
-  "versionId": "1",
+  "versionId": "2",
   "meta": {
     "templateCredsSetupCompleted": true
   },
