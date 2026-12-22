@@ -198,7 +198,7 @@ export class LeadDatabase {
   }
 
   getLeadById(id: string): Lead | undefined {
-    const stmt = this.db.prepare('SELECT * FROM leads WHERE id = ?');
+    const stmt = this.db.prepare('SELECT * FROM leads WHERE id = ? AND deleted_at IS NULL');
     const row = stmt.get(id);
     if (!row) return undefined;
     return LeadModel.fromDbRow(row as LeadDbRow);
@@ -236,7 +236,7 @@ export class LeadDatabase {
 
     values.push(id);
     const stmt = this.db.prepare(`
-      UPDATE leads SET ${fields.join(', ')}, updated_at = CURRENT_TIMESTAMP WHERE id = ?
+      UPDATE leads SET ${fields.join(', ')}, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL
     `);
 
     try {
@@ -252,7 +252,7 @@ export class LeadDatabase {
   }
 
   deleteLead(id: string): boolean {
-    const stmt = this.db.prepare('UPDATE leads SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?');
+    const stmt = this.db.prepare('UPDATE leads SET deleted_at = CURRENT_TIMESTAMP WHERE id = ? AND deleted_at IS NULL');
     try {
       const info = stmt.run(id);
       return info.changes > 0;
