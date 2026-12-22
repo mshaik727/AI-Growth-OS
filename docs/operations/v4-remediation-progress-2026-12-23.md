@@ -516,3 +516,10 @@ Implemented on `feature/ai-growth-os-v4-workflow`:
 - The intended persistence rule is: identical field/value/provider/source evidence is de-duplicated; a genuinely different source URL is a distinct observation and must be retained.
 - Corrected the fixture to repeat the exact same sanitized source URLs for the duplicate assertion, then added a separate second-source observation assertion expecting the new provenance rows to append.
 - This is a regression-test correction, not a relaxation of provenance retention. The next CI run must confirm it.
+
+
+### CI-discovered OpenRouter test fixture scope defect (2026-12-23)
+- Provider, Geoapify, LeadModel and CRM evidence tests now pass in CI.
+- The OpenRouter comprehensive suite then exposed two test callbacks referencing an undefined `db` variable while the isolated database handle is named `testDb`.
+- Corrected both quota assertions to read the isolated test database. Production model/provider gates are unchanged; this is a test-fixture scope correction.
+- Next CI run must confirm the OpenRouter suite and continue through the remaining tests, typecheck and build.
