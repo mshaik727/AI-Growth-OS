@@ -77,6 +77,47 @@ test('normalization preserves provider outcomes and avoids unsafe name-only dedu
   assert.equal(result.acceptedCount, result.leads.length);
 });
 
+test('zero-cost gate requires an allowlisted provider that is locally available', () => {
+  const node = nodes.get('05 — Verify Zero-Cost Provider Gate');
+  assert.ok(node);
+  const modelIds = ['qwen/qwen3.8-27b:free', 'google/gemma-4-31b-it:free'];
+  const request = { limit: 4 };
+  const response = {
+    zeroCostGate: {
+      verified: true,
+      eligibleProviders: ['google-places'],
+      modelsVerified: true,
+      eligibleModels: modelIds,
+    },
+    modelQuotas: modelIds.map(modelId => ({ modelId, remaining: 100, remainingThisMinute: 20 })),
+    providerAvailability: [
+      { name: 'google-places', locallyAvailable: false, enabledByZeroCostAllowlist: true },
+    ],
+  };
+  const selector = () => ({ first: () => ({ json: request }) });
+  const input = { first: () => ({ json: response }) };
+  const blocked = new Function('
+  const node = nodes.get('24 — Final Execution Report');
+  assert.ok(node);
+  assert.match(node.parameters.jsCode, /providerExecutionSummary/);
+  assert.match(node.parameters.jsCode, /providerOutcomes/);
+  assert.doesNotThrow(() => new Function('$', '$input', '$json', '$node', node.parameters.jsCode));
+});
+, '$input', node.parameters.jsCode)(selector, input)[0].json;
+  assert.equal(blocked.zeroCostGateVerified, false, 'unavailable allowlisted provider must block search');
+
+  response.providerAvailability[0].locallyAvailable = true;
+  const allowed = new Function('
+  const node = nodes.get('24 — Final Execution Report');
+  assert.ok(node);
+  assert.match(node.parameters.jsCode, /providerExecutionSummary/);
+  assert.match(node.parameters.jsCode, /providerOutcomes/);
+  assert.doesNotThrow(() => new Function('$', '$input', '$json', '$node', node.parameters.jsCode));
+});
+, '$input', node.parameters.jsCode)(selector, input)[0].json;
+  assert.equal(allowed.zeroCostGateVerified, true, 'verified, allowlisted and locally available provider plus quota must pass preflight');
+});
+
 test('final report includes per-provider outcomes', () => {
   const node = nodes.get('24 — Final Execution Report');
   assert.ok(node);
