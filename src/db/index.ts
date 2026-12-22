@@ -188,6 +188,7 @@ export class LeadDatabase {
           metadata.outreachEligibility === 'blocked' &&
           metadata.outreachEligibilityReason === reason
         ) continue;
+        metadata.consentStatus = 'not_recorded';
         metadata.automationEligible = false;
         metadata.outreachEligibility = 'blocked';
         metadata.outreachEligibilityReason = reason;
@@ -220,6 +221,7 @@ export class LeadDatabase {
           sourceUrl: initialSourceUrl,
           observedAt: new Date().toISOString(),
         }],
+        consentStatus: 'not_recorded',
         automationEligible: false,
         outreachEligibility: 'blocked',
         outreachEligibilityReason: 'Contact ownership, deliverability and permission have not been verified by an approved workflow.',
@@ -680,6 +682,8 @@ export class LeadDatabase {
       const safeMetadata = {
         ...currentMetadata,
         ...incomingMetadata,
+        // Caller-supplied consent labels are not proof; use the append-only permission event ledger.
+        consentStatus: 'not_recorded',
         // API/automation callers cannot self-assert outreach permission.
         // A future dedicated verification workflow must replace this guard.
         automationEligible: false,
