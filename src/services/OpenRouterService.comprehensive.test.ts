@@ -141,7 +141,7 @@ async function runTests(): Promise<TestResult> {
     if (info.remaining !== 49) throw new Error(`remaining should be 49, got ${info.remaining}`);
   });
 
-  await test('quota usage is isolated per model', async () => {
+  await test('quota usage is shared across all free models on the OpenRouter account', async () => {
     await clearAllQuotas();
     const db = getDatabase();
 
@@ -154,8 +154,8 @@ async function runTests(): Promise<TestResult> {
     if (totalReservations !== 10) throw new Error(`should have 10 total reservations, got ${totalReservations}`);
 
     const gemmaQuota = new OpenRouterService('test-key').getQuotaInfo('google/gemma-4-31b-it:free');
-    if (gemmaQuota.usedToday !== 0) throw new Error(`gemma quota should remain unused, got ${gemmaQuota.usedToday}`);
-    if (gemmaQuota.remaining !== 50) throw new Error(`gemma should have its independent 50 test slots, got ${gemmaQuota.remaining}`);
+    if (gemmaQuota.usedToday !== 10) throw new Error(`gemma should see 10 shared reservations, got ${gemmaQuota.usedToday}`);
+    if (gemmaQuota.remaining !== 40) throw new Error(`gemma should show 40 shared requests remaining, got ${gemmaQuota.remaining}`);
   });
 
   await test('rolling 60-second window limit of 20 is enforced', async () => {
@@ -218,9 +218,9 @@ async function runTests(): Promise<TestResult> {
     const blockedByDaily = db.reserveQuotaSlotAtomic('qwen/qwen3.8-27b:free');
     if (blockedByDaily) throw new Error('51st reservation should be blocked by daily limit');
 
-    // Gemma has its own independent test quota and should still have capacity.
+    // Gemma shares the same account-wide daily cap and must be blocked after Qwen used it.
     const gemmaAllowedResult = db.reserveQuotaSlotAtomic('google/gemma-4-31b-it:free');
-    if (!gemmaAllowedResult) throw new Error('Gemma reservation should succeed on its independent model quota');
+    if (gemmaAllowedResult) throw new Error('Gemma reservation should be blocked by the shared account-wide daily cap');
   });
 
   await test('atomic quota reservation with transaction rollback on error', async () => {
