@@ -1,0 +1,494 @@
+{
+  "name": "AI Growth OS — Module 1 — Complete Business Discovery & Lead Generation",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "ai-growth-os/discover",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "6a8c0001-1111-4111-8111-000000000001",
+      "name": "Receive Discovery Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        200,
+        300
+      ],
+      "webhookId": "6a8c0001-1111-4111-8111-000000000099"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const input = $input.first()?.json ?? {};\nconst body = input.body && typeof input.body === 'object' ? input.body : input;\nconst query = typeof body.query === 'string' ? body.query.trim() : '';\nconst location = typeof body.location === 'string' ? body.location.trim() : '';\nconst category = typeof body.category === 'string' ? body.category.trim() : '';\nconst limit = Number(body.limit ?? body.maxLeads ?? 25);\nif (!query) throw new Error('query is required.');\nif (!location) throw new Error('location is required.');\nif (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error('limit must be an integer from 1 to 100.');\nconst workflowRunId = 'wfr_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);\nreturn [{json:{workflowRunId,query,location,category:category || undefined,maxLeads:limit,requestedAt:new Date().toISOString()}}];"
+      },
+      "id": "6a8c0002-2222-4222-8222-000000000002",
+      "name": "Validate Discovery Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        420,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://127.0.0.1:3000/providers/quotas",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": false,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "6a8c0003-3333-4333-8333-000000000003",
+      "name": "Check Provider Availability",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        640,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const request = $('Validate Discovery Request').first().json;\nconst providers = $input.all().map(i => i.json).filter(v => v && typeof v === 'object');\nconst available = providers.filter(p => p.name);\nreturn [{json:{...request,providerAvailability:available.map(p=>({name:p.name,dailyLimit:p.dailyLimit,remaining:p.remaining,usedToday:p.usedToday})),availableProviderCount:available.length,discoveryPlan:{strategy:'provider_registry_search',query:request.query,location:request.location,category:request.category,maxLeads:request.maxLeads,notes:'Only providers registered and available in the backend are queried. Provider errors are isolated by the backend.'}}}];"
+      },
+      "id": "6a8c0004-4444-4444-8444-000000000004",
+      "name": "Plan Discovery",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        860,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://127.0.0.1:3000/providers/search",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "={{ $('Plan Discovery').first().json.query }}"
+            },
+            {
+              "name": "location",
+              "value": "={{ $('Plan Discovery').first().json.location }}"
+            },
+            {
+              "name": "category",
+              "value": "={{ $('Plan Discovery').first().json.category || '' }}"
+            },
+            {
+              "name": "limit",
+              "value": "={{ $('Plan Discovery').first().json.maxLeads }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": false,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 90000
+        }
+      },
+      "id": "6a8c0005-5555-4555-8555-000000000005",
+      "name": "Discover Businesses",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1080,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const plan = $('Plan Discovery').first().json;\nconst raw = $input.all().map(i=>i.json);\nconst candidates = raw.flatMap(v=>Array.isArray(v)?v:[v]).filter(v=>v && typeof v==='object' && !v.error && !v.message);\nconst seen = new Set();\nconst leads = [];\nfor (const r of candidates) {\n  const name = String(r.name || '').trim();\n  if (!name) continue;\n  const website = typeof r.website==='string' ? r.website.trim() : '';\n  const address = typeof r.address==='string' ? r.address.trim() : '';\n  const key = (website ? website.toLowerCase().replace(/^https?:\\/\\//,'').replace(/^www\\./,'').split('/')[0] : name.toLowerCase().replace(/[^a-z0-9]/g,'')+'|'+address.toLowerCase().replace(/\\s+/g,' '));\n  if (!key || seen.has(key)) continue;\n  seen.add(key);\n  leads.push({...r,name,website:website || undefined,address:address || undefined,category:r.category || plan.category || 'business',metadata:{...(r.metadata && typeof r.metadata==='object'?r.metadata:{}),discoverySource:r.source || 'unknown'}});\n  if (leads.length >= plan.maxLeads) break;\n}\nconst urls = [...new Set(leads.map(l=>l.website).filter(u=>typeof u==='string' && /^https?:\\/\\//i.test(u)))].slice(0,Math.min(plan.maxLeads,50));\nreturn [{json:{workflowRunId:plan.workflowRunId,request:{query:plan.query,location:plan.location,category:plan.category,maxLeads:plan.maxLeads},providerAvailability:plan.providerAvailability,discoveredCount:candidates.length,uniqueLeadCount:leads.length,leads,urls}}];"
+      },
+      "id": "6a8c0006-6666-4666-8666-000000000006",
+      "name": "Normalize and Deduplicate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1300,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:3000/crawl",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ urls: $json.urls, options: { batchSize: 5, delay: 1000, timeout: 20000, maxPages: 1, maxDepth: 0 } }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": false,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 180000
+        }
+      },
+      "id": "6a8c0007-7777-4777-8777-000000000007",
+      "name": "Enrich Business Websites",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1520,
+        300
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const crawlItems = $input.all().map(i=>i.json).filter(v=>v && typeof v==='object');\nconst source = $('Normalize and Deduplicate').first()?.json ?? {};\nconst leads = Array.isArray(source.leads) ? source.leads : [];\nconst byUrl = new Map(crawlItems.filter(c=>c.url).map(c=>[String(c.url).replace(/\\/$/,''),c]));\nfunction unique(values){return [...new Set(values.filter(Boolean))];}\nreturn leads.map(lead=>{\n  const website = lead.website || '';\n  const crawl = website ? (byUrl.get(website.replace(/\\/$/,'')) || crawlItems.find(c=>String(c.url||'').replace(/\\/$/,'')===website.replace(/\\/$/,''))) : undefined;\n  const html = typeof crawl?.content==='string' ? crawl.content : '';\n  const emails = unique((html.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi)||[]).map(v=>v.toLowerCase())).filter(e=>! /\\.(png|jpg|jpeg|gif|webp|svg)$/i.test(e));\n  const phones = unique((html.match(/(?:\\+?\\d[\\d\\s().-]{7,}\\d)/g)||[]).map(v=>v.trim()).filter(v=>v.replace(/\\D/g,'').length>=8 && v.replace(/\\D/g,'').length<=15));\n  const email = lead.email || emails[0];\n  const phone = lead.phone || phones[0];\n  return {json:{...lead,email,phone,website,websiteCrawl:{attempted:!!website,success:!!crawl?.success,url:crawl?.url||website,error:crawl?.error||null,title:crawl?.title||null},contactEvidence:{emailsFound:emails,phonesFound:phones,sourceUrl:crawl?.url||null,extractedFromPublicWebsite:!!crawl?.success},workflowRunId:source.workflowRunId,request:source.request}};\n});"
+      },
+      "id": "6a8c0008-8888-4888-8888-000000000008",
+      "name": "Extract Public Contacts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1740,
+        300
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return $input.all().map(({json:lead})=>{\n  const issues=[];\n  if(!lead.name) issues.push('Missing business name');\n  if(!lead.website) issues.push('No website available');\n  if(!lead.address) issues.push('No address available');\n  if(!lead.email) issues.push('No public email found');\n  if(!lead.phone) issues.push('No public phone found');\n  const hasSource=!!(lead.source || lead.metadata?.sourceUrl || lead.metadata?.discoverySource);\n  if(!hasSource) issues.push('No provider source label');\n  const evidenceScore=[!!lead.name,!!lead.website,!!lead.address,!!lead.email,!!lead.phone,hasSource,!!lead.websiteCrawl?.success].filter(Boolean).length/7;\n  return {json:{...lead,evidence:{source:lead.source||lead.metadata?.discoverySource||'unreported',websiteUrl:lead.websiteCrawl?.url||null,websiteCrawlSucceeded:!!lead.websiteCrawl?.success,contactEvidence:lead.contactEvidence||null,issues,confidence:evidenceScore},verificationStatus:issues.length===0?'review_ready':'needs_review'}};\n});"
+      },
+      "id": "6a8c0009-9999-4999-8999-000000000009",
+      "name": "Verify Lead Evidence",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1960,
+        300
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:3000/openrouter/generate",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ model: 'qwen/qwen3.8-27b:free', messages: [{ role: 'system', content: 'You qualify business leads using only supplied evidence. Return strict JSON with score (0-100), fit (potential_fit or not_fit), and rationale. Never invent facts.' }, { role: 'user', content: JSON.stringify({ query: $json.request?.query, location: $json.request?.location, lead: { name: $json.name, category: $json.category, website: $json.website, email: $json.email, phone: $json.phone, address: $json.address, description: $json.description, source: $json.source, evidence: $json.evidence } }) }], max_tokens: 500, temperature: 0.1 }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 45000
+        },
+        "onError": "continueRegularOutput"
+      },
+      "id": "6a8c0010-aaaa-4aaa-8aaa-000000000010",
+      "name": "AI Lead Qualification",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2180,
+        300
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const aiItems=$input.all();\nconst evidenceItems=$('Verify Lead Evidence').all();\nreturn evidenceItems.map((item,index)=>{\n  const lead=item.json;\n  const response=aiItems[index]?.json ?? {};\n  const text=response.choices?.[0]?.message?.content || response.data?.choices?.[0]?.message?.content || response.body?.choices?.[0]?.message?.content || '';\n  let parsed=null;\n  if(typeof text==='string'){\n    const match=text.match(/\\{[\\s\\S]*\\}/);\n    if(match){try{parsed=JSON.parse(match[0]);}catch{}}\n  }\n  const fallback=Math.round((lead.evidence?.confidence||0)*100);\n  const score=Number.isFinite(Number(parsed?.score))?Math.max(0,Math.min(100,Number(parsed.score))):fallback;\n  return {json:{...lead,qualification:{score,fit:typeof parsed?.fit==='string'?parsed.fit:(score>=70?'potential_fit':'needs_manual_review'),rationale:typeof parsed?.rationale==='string'?parsed.rationale:'Deterministic evidence-completeness fallback; AI response unavailable or not valid JSON.',aiUsed:!!parsed,model:'qwen/qwen3.8-27b:free'},metadata:{...(lead.metadata||{}),workflowRunId:lead.workflowRunId}}};\n});"
+      },
+      "id": "6a8c0011-bbbb-4bbb-8bbb-000000000011",
+      "name": "Apply AI Qualification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2400,
+        300
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:3000/leads",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ name: $json.name, email: $json.email, phone: $json.phone, website: $json.website, address: $json.address, latitude: $json.latitude, longitude: $json.longitude, category: $json.category || 'business', description: $json.description, source: $json.source || 'other', metadata: { ...( $json.metadata || {} ), workflowRunId: $json.workflowRunId, evidence: $json.evidence, contactEvidence: $json.contactEvidence, qualification: $json.qualification, verificationStatus: $json.verificationStatus } }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": false,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 30000
+        },
+        "onError": "continueRegularOutput"
+      },
+      "id": "6a8c0012-cccc-4ccc-8ccc-000000000012",
+      "name": "Persist Qualified Leads",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2620,
+        300
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "url": "http://127.0.0.1:3000/leads",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "workflowRunId",
+              "value": "={{ $('Validate Discovery Request').first().json.workflowRunId }}"
+            },
+            {
+              "name": "limit",
+              "value": "500"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": false,
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 20000
+        }
+      },
+      "id": "6a8c0013-dddd-4ddd-8ddd-000000000013",
+      "name": "Verify Database Persistence",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2840,
+        300
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const saved=$input.all().map(i=>i.json).filter(v=>v && typeof v==='object' && v.id && v.name);\nconst scored=$('Apply AI Qualification').all().map(i=>i.json);\nconst request=$('Validate Discovery Request').first().json;\nconst expected=scored.length;\nconst failed=saved.length!==expected;\nreturn [{json:{success:!failed,workflow:'AI Growth OS — Module 1 — Complete Business Discovery & Lead Generation',workflowRunId:request.workflowRunId,status:failed?'partial_persistence':'completed',request:{query:request.query,location:request.location,category:request.category,maxLeads:request.maxLeads},summary:{discovered: $('Normalize and Deduplicate').first().json.discoveredCount,unique: $('Normalize and Deduplicate').first().json.uniqueLeadCount,qualified:scored.length,persisted:saved.length,failedPersistence:Math.max(0,expected-saved.length),aiQualified:scored.filter(l=>l.qualification?.aiUsed).length,manualReview:scored.filter(l=>l.verificationStatus!=='review_ready').length},databaseVerification:{verifiedByReadAfterWrite:true,workflowRunId:request.workflowRunId,returnedRows:saved.length},leads:saved,qualification:scored.map(l=>({name:l.name,score:l.qualification?.score,fit:l.qualification?.fit,aiUsed:l.qualification?.aiUsed})),notes:['Public contacts are only included when returned by a discovery provider or extracted from the business website.','AI scoring falls back to evidence completeness if the configured free model endpoint is unavailable.','Provider availability and free-tier eligibility must be verified independently; configured credentials do not establish free usage.']}}];"
+      },
+      "id": "6a8c0014-eeee-4eee-8eee-000000000014",
+      "name": "Return Complete Lead Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3060,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Receive Discovery Request": {
+      "main": [
+        [
+          {
+            "node": "Validate Discovery Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Discovery Request": {
+      "main": [
+        [
+          {
+            "node": "Check Provider Availability",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Provider Availability": {
+      "main": [
+        [
+          {
+            "node": "Plan Discovery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan Discovery": {
+      "main": [
+        [
+          {
+            "node": "Discover Businesses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Discover Businesses": {
+      "main": [
+        [
+          {
+            "node": "Normalize and Deduplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize and Deduplicate": {
+      "main": [
+        [
+          {
+            "node": "Enrich Business Websites",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enrich Business Websites": {
+      "main": [
+        [
+          {
+            "node": "Extract Public Contacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Public Contacts": {
+      "main": [
+        [
+          {
+            "node": "Verify Lead Evidence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Lead Evidence": {
+      "main": [
+        [
+          {
+            "node": "AI Lead Qualification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Lead Qualification": {
+      "main": [
+        [
+          {
+            "node": "Apply AI Qualification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply AI Qualification": {
+      "main": [
+        [
+          {
+            "node": "Persist Qualified Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Persist Qualified Leads": {
+      "main": [
+        [
+          {
+            "node": "Verify Database Persistence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Database Persistence": {
+      "main": [
+        [
+          {
+            "node": "Return Complete Lead Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true
+  },
+  "pinData": {},
+  "versionId": "6a8c0015-ffff-4fff-8fff-000000000015",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}
