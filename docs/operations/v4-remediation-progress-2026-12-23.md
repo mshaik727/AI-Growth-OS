@@ -25,8 +25,10 @@ Implementation:
 - Quota reservations are account-wide across free model IDs and happen before a model request.
 - Direct model-generation route checks exact model allowlist membership.
 - Model IDs not in the allowlist, including paid IDs, are rejected.
+- Before every completion, the backend fetches the official OpenRouter `/models` catalogue and requires exact model ID plus prompt and completion prices both equal to zero. Missing catalogue data, missing model, non-zero/unknown pricing, or network failure blocks the request before quota reservation and before sending the prompt.
+- The OpenRouter base URL is pinned to the official HTTPS host; custom hosts and redirects are rejected so the API key cannot be forwarded to an arbitrary endpoint.
 - The V4 AI nodes continue to use those exact IDs.
-- This is a local quota ceiling. If the provider changes its rules or returns a billing/usage response inconsistent with the verified plan, stop and re-audit.
+- This is a local quota ceiling. If the provider changes its rules or returns a billing/usage response inconsistent with the verified plan, stop and re-audit. The live pricing preflight also blocks if OpenRouter changes either model's price.
 
 Official references:
 - https://openrouter.ai/collections/free-models
