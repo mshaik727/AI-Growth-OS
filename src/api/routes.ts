@@ -16,6 +16,7 @@ import { OpenRouterService } from '../services/OpenRouterService';
 import { ResearchOrchestrationService, ResearchResult } from '../services/ResearchOrchestrationService';
 import { Lead, LeadInput, LeadModel, normalizeLeadSource, MetadataValidationError } from '../models/Lead';
 import { randomUUID } from 'crypto';
+import { dashboardHtml } from '../dashboard/dashboardHtml';
 
 export interface RouteDependencies {
   registry?: ProviderRegistry;
@@ -76,6 +77,10 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
 
   app.get('/health', async (request, reply) => {
     return { status: 'ok', timestamp: new Date().toISOString() };
+  });
+
+  app.get('/dashboard', async (request, reply) => {
+    return reply.type('text/html; charset=utf-8').send(dashboardHtml);
   });
 
   app.get('/leads', async (request, reply) => {
