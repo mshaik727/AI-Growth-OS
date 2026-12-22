@@ -97,10 +97,15 @@ async function runTests(): Promise<TestResult> {
     }
   });
 
-  await test('OpenStreetMapProvider works without API key', async () => {
+  await test('Public Nominatim discovery is blocked by default', async () => {
     const provider = new OpenStreetMapProvider('');
-    const result = await provider.search('Bengaluru');
-    if (result.length === 0) throw new Error('OpenStreetMap should return results without API key');
+    if (provider.isAvailable()) throw new Error('public Nominatim must not be locally available');
+    try {
+      await provider.search('Bengaluru');
+      throw new Error('public Nominatim search should have been blocked');
+    } catch (error) {
+      if (!(error as Error).message.includes('systematic POI downloads')) throw error;
+    }
   });
 
   await test('TavilyProvider throws when API key not configured', async () => {
@@ -238,6 +243,20 @@ async function runTests(): Promise<TestResult> {
     if (response.statusCode !== 503) throw new Error(`default zero-cost gate should block ${request.url}, got ${response.statusCode}`);
   }
   await failClosedApp.close();
+
+  // Health check and local dashboard
+  await test('GET /dashboard serves the CRM dashboard', async () => {
+    const response = await app.inject({ method: 'GET', url: '/dashboard' });
+    if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}`);
+    if (!response.body.includes('AI Growth OS') || !response.body.includes('Shared CRM leads')) throw new Error('dashboard HTML should contain the CRM interface');
+  });
+
+  await test('GET /dashboard/stats returns CRM statistics', async () => {
+    const response = await app.inject({ method: 'GET', url: '/dashboard/stats' });
+    if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}`);
+    const body = JSON.parse(response.body);
+    if (typeof body.total !== 'number' || typeof body.withWebsite !== 'number') throw new Error('dashboard stats should contain lead counts');
+  });
 
   // Health check
   await test('GET /health returns status ok', async () => {
