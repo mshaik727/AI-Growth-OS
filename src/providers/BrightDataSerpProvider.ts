@@ -90,7 +90,10 @@ export class BrightDataSerpProvider implements DiscoveryProvider {
           engine: item.engine,
           search_time: item.search_time,
           websiteStatus: website ? 'candidate_url_unverified' : 'unknown_not_checked',
-          contactEvidence: { email: 'not_verified_from_search_snippet', phone: 'not_verified_from_search_snippet' },
+          contactEvidence: {
+            email: item.email ? 'provider_record_candidate' : 'not_found',
+            phone: item.phone ? 'provider_record_candidate' : 'not_found',
+          },
         },
       };
     }).filter(item => Boolean(item.name));
