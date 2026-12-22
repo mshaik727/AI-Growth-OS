@@ -302,6 +302,17 @@ async function runTests(): Promise<TestResult> {
     if (!response.body.includes('AI Growth OS') || !response.body.includes('Shared CRM leads')) throw new Error('dashboard HTML should contain the CRM interface');
   });
 
+  await test('dashboard administrator login and inline JavaScript remain present and syntactically valid', async () => {
+    const response = await app.inject({ method: 'GET', url: '/dashboard' });
+    if (response.statusCode !== 200) throw new Error(`dashboard status should be 200, got ${response.statusCode}`);
+    if (!response.body.includes('authForm') || !response.body.includes('adminTokenInput')) {
+      throw new Error('dashboard must present the local administrator sign-in form');
+    }
+    const scripts = Array.from(response.body.matchAll(/<script>([\\s\\S]*?)<\\/script>/g));
+    if (scripts.length !== 1) throw new Error('dashboard should contain exactly one inline application script');
+    new Function(scripts[0][1]);
+  });
+
   await test('GET /dashboard/stats returns CRM statistics', async () => {
     const response = await app.inject({ method: 'GET', url: '/dashboard/stats' });
     if (response.statusCode !== 200) throw new Error(`status should be 200, got ${response.statusCode}`);
