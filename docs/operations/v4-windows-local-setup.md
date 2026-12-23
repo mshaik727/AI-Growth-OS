@@ -6,7 +6,7 @@ This guide is for the owner running the project on Windows. It deliberately avoi
 
 - Keep .env on your own computer in the repository root beside package.json.
 - Never upload .env, paste its contents into chat, commit it, or put keys in n8n workflow JSON.
-- The interactive setup CLI generates the administrator token locally and never prints its value.
+- The interactive setup CLI generates the administrator token locally. It offers an explicit one-time display prompt so you can copy it for local dashboard/n8n setup; keep the terminal private and never paste the value into chat.
 - Do not edit Claude Desktop or FreeLLMAPI settings as part of this project setup.
 - Keep the backend bound to 127.0.0.1.
 - V4 must remain inactive while zero-cost provider/model approval is blocked.
@@ -29,7 +29,7 @@ The CLI will:
 - If neither file exists, create .env from .env.example.
 - Ask before generating a secure administrator token.
 - If a valid token already exists, ask whether to keep it or rotate it.
-- Save the token in .env without displaying it.
+- Save the token in .env, then optionally display it once in the terminal only if you choose Yes. Choose No to keep it hidden.
 - Stop safely if duplicate administrator-token entries are found.
 
 The CLI uses Node.js built-in crypto and does not require a paid service or internet access. It does not transmit credentials, test provider APIs, approve providers/models, or open any zero-cost gate.
@@ -60,7 +60,7 @@ Leave this PowerShell window open. The backend should report that it is listenin
 
 In a browser, open http://127.0.0.1:3000/health. A successful health response confirms only that the backend process is responding; it does not approve providers or models.
 
-Open http://127.0.0.1:3000/dashboard and sign in with the local administrator token. To obtain it for local sign-in, use the secure local token display/recovery procedure documented by the project maintainers; do not paste it into chat. (The setup CLI intentionally does not print secrets.)
+Open http://127.0.0.1:3000/dashboard and sign in with the local administrator token you copied when the setup CLI offered to display it. If you chose No or lost the value, rerun `npm run setup:local`, choose to rotate the token, and opt in to its one-time display. Rotating it means you must update the n8n Header Auth credential too. Never paste the token into chat. (The setup CLI intentionally does not print secrets.)
 
 ## 5. Configure local n8n only after the backend checks pass
 
