@@ -216,6 +216,19 @@ async function runTests(): Promise<TestResult> {
   class MockOpenRouterService extends OpenRouterService {
     readonly requests: Array<{ model: string; messages: OpenRouterMessage[] }> = [];
     constructor() { super('mock-only-key'); }
+    // Route serialization tests use a deterministic service fixture. Shared quota
+    // accounting is covered independently by OpenRouterService tests.
+    override getQuotaInfo(_modelId: string) {
+      return {
+        dailyLimit: 50,
+        usedToday: 0,
+        remaining: 50,
+        rateLimitPerMinute: 20,
+        usedThisMinute: 0,
+        remainingThisMinute: 20,
+        resetsAt: new Date()
+      };
+    }
     override async generate(request: OpenRouterRequest): Promise<OpenRouterResponse> {
       this.requests.push({ model: request.model, messages: request.messages });
       const content = request.model === 'qwen/qwen3.8-27b:free'
