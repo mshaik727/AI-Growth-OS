@@ -400,6 +400,78 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     return { leadId: id, ...db.getLeadContactControls(id) };
   });
 
+  // These write routes are protected by registerAdminAuth's global bearer-token
+  // preHandler. The actor is assigned server-side; callers cannot impersonate reviewers.
+  app.post('/leads/:id/contact-checks', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    if (typeof id !== 'string' || !id.trim() || id.length > 100) {
+      return reply.status(400).send({ error: 'Lead ID is invalid' });
+    }
+    const lead = db.getLeadById(id);
+    if (!lead) return reply.status(404).send({ error: 'Lead not found' });
+    if (!isPlainObject(request.body)) return reply.status(400).send({ error: 'Request body must be a JSON object' });
+    const body = request.body as Record<string, unknown>;
+    const allowed = new Set(['channel', 'contactValue', 'status', 'method', 'evidenceUrl', 'checkedAt', 'expiresAt', 'notes']);
+    const unsupported = Object.keys(body).find(key => !allowed.has(key));
+    if (unsupported) return reply.status(400).send({ error: `Unsupported contact-check field: ${unsupported}` });
+    if (body.channel !== 'email' && body.channel !== 'phone') return reply.status(400).send({ error: 'channel must be email or phone' });
+    if (!['candidate', 'verified', 'rejected', 'stale'].includes(String(body.status))) return reply.status(400).send({ error: 'Invalid contact-check status' });
+    if (!['business_website_confirmation', 'email_challenge', 'phone_otp', 'manual_review', 'other'].includes(String(body.method))) return reply.status(400).send({ error: 'Invalid contact-check method' });
+    if (typeof body.contactValue !== 'string' || !body.contactValue.trim() || body.contactValue.length > 320) return reply.status(400).send({ error: 'contactValue is required and must be at most 320 characters' });
+    for (const field of ['evidenceUrl', 'checkedAt', 'expiresAt', 'notes'] as const) {
+      const value = body[field];
+      const max = field === 'notes' ? 1000 : 2048;
+      if (value !== undefined && (typeof value !== 'string' || value.length > max)) return reply.status(400).send({ error: `${field} must be a string of at most ${max} characters` });
+    }
+    const saved = db.recordContactCheck({
+      leadId: id,
+      channel: body.channel,
+      contactValue: body.contactValue,
+      status: body.status as 'candidate' | 'verified' | 'rejected' | 'stale',
+      method: body.method as 'business_website_confirmation' | 'email_challenge' | 'phone_otp' | 'manual_review' | 'other',
+      evidenceUrl: body.evidenceUrl as string | undefined,
+      checkedBy: 'local_admin',
+      checkedAt: body.checkedAt as string | undefined,
+      expiresAt: body.expiresAt as string | undefined,
+      notes: body.notes as string | undefined,
+    });
+    if (!saved) return reply.status(400).send({ error: 'Contact check was rejected. Confirm the exact current CRM value, evidence URL, method and timestamps.' });
+    return reply.status(201).send({ success: true, leadId: id, contactControls: db.getLeadContactControls(id) });
+  });
+
+  app.post('/leads/:id/permission-events', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    if (typeof id !== 'string' || !id.trim() || id.length > 100) {
+      return reply.status(400).send({ error: 'Lead ID is invalid' });
+    }
+    if (!db.getLeadById(id)) return reply.status(404).send({ error: 'Lead not found' });
+    if (!isPlainObject(request.body)) return reply.status(400).send({ error: 'Request body must be a JSON object' });
+    const body = request.body as Record<string, unknown>;
+    const allowed = new Set(['channel', 'eventType', 'purpose', 'evidenceUrl', 'occurredAt', 'notes']);
+    const unsupported = Object.keys(body).find(key => !allowed.has(key));
+    if (unsupported) return reply.status(400).send({ error: `Unsupported permission-event field: ${unsupported}` });
+    if (!['email', 'phone', 'whatsapp', 'social', 'all'].includes(String(body.channel))) return reply.status(400).send({ error: 'Invalid permission-event channel' });
+    if (!['consent_granted', 'consent_withdrawn', 'opt_out', 'complaint', 'do_not_contact'].includes(String(body.eventType))) return reply.status(400).send({ error: 'Invalid permission-event type' });
+    if (typeof body.purpose !== 'string' || !body.purpose.trim() || body.purpose.length > 300) return reply.status(400).send({ error: 'purpose is required and must be at most 300 characters' });
+    for (const field of ['evidenceUrl', 'occurredAt', 'notes'] as const) {
+      const value = body[field];
+      const max = field === 'notes' ? 1000 : 2048;
+      if (value !== undefined && (typeof value !== 'string' || value.length > max)) return reply.status(400).send({ error: `${field} must be a string of at most ${max} characters` });
+    }
+    const saved = db.recordPermissionEvent({
+      leadId: id,
+      channel: body.channel as 'email' | 'phone' | 'whatsapp' | 'social' | 'all',
+      eventType: body.eventType as 'consent_granted' | 'consent_withdrawn' | 'opt_out' | 'complaint' | 'do_not_contact',
+      purpose: body.purpose,
+      evidenceUrl: body.evidenceUrl as string | undefined,
+      recordedBy: 'local_admin',
+      occurredAt: body.occurredAt as string | undefined,
+      notes: body.notes as string | undefined,
+    });
+    if (!saved) return reply.status(400).send({ error: 'Permission event was rejected. Consent grants require supporting evidence and timestamps must be valid.' });
+    return reply.status(201).send({ success: true, leadId: id, contactControls: db.getLeadContactControls(id) });
+  });
+
   app.post('/leads', async (request, reply) => {
     const validationError = validateLeadPayload(request.body, false);
     if (validationError) return reply.status(400).send({ error: validationError });
