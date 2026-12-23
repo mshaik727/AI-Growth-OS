@@ -111,7 +111,14 @@ async function main() {
   }
 
   console.log('\nSUCCESS: A new administrator token was generated and saved in the local .env file.');
-  console.log('The token value was not displayed. Keep .env private and never commit or upload it.');
+  const reveal = await ask('Display the new token once in this terminal so you can copy it into the local dashboard/n8n credential? Keep your screen private.', false);
+  if (reveal) {
+    console.log('\nLOCAL ADMIN TOKEN (do not share or paste into chat):');
+    console.log(token);
+    console.log('Copy it now, then clear the terminal or close this window.');
+  } else {
+    console.log('Token value not displayed. Keep .env private; never commit or upload it.');
+  }
   console.log('Existing provider API-key lines were preserved. No provider/model zero-cost gate was changed.');
   console.log('Next: run npm run dev. Keep the V4 n8n workflow inactive.');
   rl.close();
