@@ -218,14 +218,17 @@ async function runTests(): Promise<TestResult> {
     constructor() { super('mock-only-key'); }
     // Route serialization tests use a deterministic service fixture. Shared quota
     // accounting is covered independently by OpenRouterService tests.
-    override getQuotaInfo(_modelId: string) {
+    override getQuotaInfo(modelId: string) {
+      // Only the two explicitly seeded test models receive fixture capacity.
+      // Unknown model IDs must retain zero capacity, matching the production fail-closed contract.
+      const isFixtureModel = modelId === 'qwen/qwen3.8-27b:free' || modelId === 'google/gemma-4-31b-it:free';
       return {
-        dailyLimit: 50,
+        dailyLimit: isFixtureModel ? 50 : 0,
         usedToday: 0,
-        remaining: 50,
-        rateLimitPerMinute: 20,
+        remaining: isFixtureModel ? 50 : 0,
+        rateLimitPerMinute: isFixtureModel ? 20 : 0,
         usedThisMinute: 0,
-        remainingThisMinute: 20,
+        remainingThisMinute: isFixtureModel ? 20 : 0,
         resetsAt: new Date()
       };
     }
