@@ -76,9 +76,9 @@ The final dashboard should include:
 ## Required product delivery sequence
 
 ### Release Gate 0 — Safety and correctness
-- [x] Add local administrator bearer-token authentication to production API routes, rate-limited dashboard sign-in, and n8n Header Auth requirements (source changes; tests/CI pending).
-- [x] Resolve backend model-route consistency and add bounded validation to CRM lead create/update/list endpoints (source changes only; tests still pending).
-- [ ] Run TypeScript production and test typechecks.
+- [x] Add local administrator bearer-token authentication to production API routes, rate-limited dashboard sign-in, and n8n Header Auth requirements (source implemented; GitHub CI passed).
+- [x] Resolve backend model-route consistency and add bounded validation to CRM lead create/update/list endpoints (source implemented; GitHub CI passed).
+- [x] Run TypeScript production and test typechecks in GitHub Actions (PASS); repeat on the user's Windows machine before local release.
 - [ ] Run all automated tests on Windows.
 - [ ] Verify the server stays loopback-only and host/origin checks behave as expected.
 - [ ] Confirm all provider/model routes are blocked under the production default policy.
@@ -146,7 +146,7 @@ The V4 branch now validates lead create/update/list inputs at the API boundary:
 
 Regression cases were added for malformed email, unsafe URL schemes, oversized metadata, unsupported fields, invalid coordinates, empty patches and invalid pagination/search length. Public Nominatim's disabled quota display was also corrected to zero and covered by a regression assertion.
 
-**Evidence status:** IMPLEMENTED in Git source; NOT TESTED. No TypeScript typecheck, build or test suite has been run in the user's Windows environment. The zero-cost provider and model allowlists remain empty, V4 remains inactive, and no branch has been merged. Historical provider/model investigation notes in the remediation log are explicitly superseded and are not approvals.
+**Evidence status:** IMPLEMENTED in Git source; GitHub Actions CI PASS on 2026-12-23 (automated tests, TypeScript typecheck and production build). Windows-local runtime validation remains NOT TESTED. The zero-cost provider and model allowlists remain empty, V4 remains inactive, and no branch has been merged. Historical provider/model investigation notes in the remediation log are explicitly superseded and are not approvals.
 
 ### Additional source-review work (2026-12-23)
 - CRM category updates are supported; the FTS index is refreshed after updates to searchable lead fields.
@@ -156,7 +156,7 @@ Regression cases were added for malformed email, unsafe URL schemes, oversized m
 - Bright Data adapter scaffolding no longer puts its API key in the URL or hardcodes India, and search results are labeled as unverified candidates.
 - Regression tests added for these behaviours and for all nine providers remaining unavailable even when a test API key is supplied.
 
-**Status remains IMPLEMENTED / NOT TESTED.** No local TypeScript typecheck, build, test suite, live provider test or n8n runtime test has run. No provider/model is approved, and V4 is inactive.
+**Status: IMPLEMENTED / GITHUB CI PASS; WINDOWS AND LIVE RUNTIME NOT TESTED.** GitHub Actions passed automated tests, TypeScript typecheck and production build on 2026-12-23. No live provider test or n8n runtime test has run. No provider/model is approved, and V4 is inactive.
 ### Persistence and AI evidence-quality safeguards (2026-12-23)
 - CRM persistence now independently validates field types/lengths, email syntax, HTTP/HTTPS website URLs, coordinates and metadata size; update operations receive equivalent database-boundary checks.
 - Research task processing skips malformed individual provider candidates and reports discovered, persisted and rejected counts separately.
