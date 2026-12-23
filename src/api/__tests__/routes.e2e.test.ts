@@ -559,12 +559,47 @@ async function runTests(): Promise<TestResult> {
     const controls = JSON.parse(controlsResponse.body);
     if (controls.outreachEnabled !== false || !Array.isArray(controls.checks) || !Array.isArray(controls.permissionEvents))
       throw new Error('contact control endpoint must expose read-only histories and keep outreach disabled');
-    const attemptedConsentWrite = await app.inject({
-      method: 'POST', url: `/leads/${created.id}/contact-controls`,
-      payload: { eventType: 'consent_granted', channel: 'email', purpose: 'test', recordedBy: 'caller' }
+    const forgedActor = await app.inject({
+      method: 'POST', url: `/leads/${created.id}/permission-events`,
+      payload: { eventType: 'consent_granted', channel: 'email', purpose: 'test', recordedBy: 'caller', evidenceUrl: 'https://example.test/consent' }
     });
-    if (attemptedConsentWrite.statusCode !== 404 && attemptedConsentWrite.statusCode !== 405)
-      throw new Error('unauthenticated consent write endpoint must not exist');
+    if (forgedActor.statusCode !== 400) throw new Error('caller-supplied actor identity must be rejected');
+
+    const invalidContactCheck = await app.inject({
+      method: 'POST', url: `/leads/${created.id}/contact-checks`,
+      payload: { channel: 'email', contactValue: 'wrong@example.test', status: 'verified', method: 'manual_review', evidenceUrl: 'https://example.test/contact' }
+    });
+    if (invalidContactCheck.statusCode !== 400) throw new Error('contact verification must match the exact current CRM value');
+
+    const verifiedContact = await app.inject({
+      method: 'POST', url: `/leads/${created.id}/contact-checks`,
+      payload: { channel: 'email', contactValue: 'candidate@example.test', status: 'verified', method: 'manual_review', evidenceUrl: 'https://example.test/contact-confirmation', notes: 'Admin-reviewed fixture' }
+    });
+    if (verifiedContact.statusCode !== 201) throw new Error(`valid contact check should be recorded, got ${verifiedContact.statusCode}: ${verifiedContact.body}`);
+    const verifiedControls = JSON.parse(verifiedContact.body).contactControls;
+    if (verifiedControls.checks[0].checkedBy !== 'local_admin' || verifiedControls.checks[0].currentlyApplies !== true)
+      throw new Error('contact check must record server-side actor and apply only to the exact current contact value');
+
+    const missingConsentEvidence = await app.inject({
+      method: 'POST', url: `/leads/${created.id}/permission-events`,
+      payload: { eventType: 'consent_granted', channel: 'email', purpose: 'service updates' }
+    });
+    if (missingConsentEvidence.statusCode !== 400) throw new Error('consent grant without evidence must be rejected');
+
+    const consent = await app.inject({
+      method: 'POST', url: `/leads/${created.id}/permission-events`,
+      payload: { eventType: 'consent_granted', channel: 'email', purpose: 'service updates', evidenceUrl: 'https://example.test/consent-record' }
+    });
+    if (consent.statusCode !== 201) throw new Error(`consent with evidence should be recorded, got ${consent.statusCode}: ${consent.body}`);
+
+    const optOut = await app.inject({
+      method: 'POST', url: `/leads/${created.id}/permission-events`,
+      payload: { eventType: 'opt_out', channel: 'email', purpose: 'recipient request' }
+    });
+    if (optOut.statusCode !== 201) throw new Error(`opt-out should be recorded, got ${optOut.statusCode}: ${optOut.body}`);
+    const finalControls = JSON.parse(optOut.body).contactControls;
+    if (finalControls.outreachEnabled !== false || !finalControls.permissionEvents.some((item: any) => item.eventType === 'opt_out'))
+      throw new Error('recording consent or opt-out must never enable outreach');
   });
 
   await test('CRM merges repeat discovery records without collapsing same-name businesses', async () => {
