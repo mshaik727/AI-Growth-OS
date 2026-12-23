@@ -27,8 +27,11 @@ if (-not (Test-Path -LiteralPath ".\.env" -PathType Leaf)) {
 }
 
 $nodeVersionText = (& node --version 2>$null)
-if ($LASTEXITCODE -ne 0 -or $nodeVersionText -notmatch '^v(\d+)\.') {
+if ($LASTEXITCODE -ne 0) {
     Stop-WithError "Node.js could not be detected. Install the supported Node.js 24 runtime, reopen PowerShell, and retry."
+}
+if ($nodeVersionText -notmatch '^v(\d+)\.') {
+    Stop-WithError "Could not read the installed Node.js version. Detected output: $nodeVersionText."
 }
 $nodeMajor = [int]$Matches[1]
 if ($nodeMajor -lt 24) {
