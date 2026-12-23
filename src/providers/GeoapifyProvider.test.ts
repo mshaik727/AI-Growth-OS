@@ -90,7 +90,7 @@ async function runTests(): Promise<void> {
     assert(results[0].latitude === 12.9716 && results[0].longitude === 77.5946, 'coordinates should be preserved in latitude/longitude order');
     assert(results[0].metadata.websiteStatus === 'candidate_url_unverified', 'provider website must remain an unverified candidate');
     assert(results[0].metadata.detailsApiStatus === 'retrieved', 'Place Details enrichment status should be recorded');
-    assert(results[0].metadata.socialProfiles.length === 1, 'public social profile candidates should be extracted from Place Details');
+    assert(Array.isArray(results[0].metadata.socialProfiles) && results[0].metadata.socialProfiles.length === 1, 'public social profile candidates should be extracted from Place Details');
     assert(results[0].metadata.sourceUrl === 'https://www.openstreetmap.org/node/1234', 'OSM source evidence URL should be retained');
 
     let missingLocationRejected = false;
