@@ -15,13 +15,24 @@ const key = 'AI_GROWTH_OS_ADMIN_TOKEN';
 const tokenPattern = /^[A-Za-z0-9_-]{43,}$/;
 
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-function ask(question, defaultYes = true) {
+const answerQueue = [];
+const answerWaiters = [];
+rl.on('line', line => {
+  const waiter = answerWaiters.shift();
+  if (waiter) waiter(line);
+  else answerQueue.push(line);
+});
+function nextAnswer() {
+  if (answerQueue.length) return Promise.resolve(answerQueue.shift());
+  return new Promise(resolve => answerWaiters.push(resolve));
+}
+async function ask(question, defaultYes = true) {
   const suffix = defaultYes ? ' [Y/n] ' : ' [y/N] ';
-  return new Promise(resolve => rl.question(question + suffix, answer => {
-    const value = answer.trim().toLowerCase();
-    if (!value) return resolve(defaultYes);
-    resolve(['y', 'yes'].includes(value));
-  }));
+  process.stdout.write(question + suffix);
+  const answer = await nextAnswer();
+  const value = answer.trim().toLowerCase();
+  if (!value) return defaultYes;
+  return ['y', 'yes'].includes(value);
 }
 function stop(message) {
   console.error('\nSETUP BLOCKED: ' + message);
