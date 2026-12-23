@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// Local-only setup helper. It never prints secret values or sends them anywhere.
+// Local-only setup helper. It never sends secrets anywhere; display is opt-in and one-time.
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
