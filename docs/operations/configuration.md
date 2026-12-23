@@ -19,7 +19,7 @@ HOST=127.0.0.1
 CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173,http://localhost:5678,http://127.0.0.1:5678
 ```
 
-The backend intentionally accepts only loopback bind hosts (`127.0.0.1`, `localhost`, `::1`). Do not expose it to a LAN or public internet: application authentication and authorization are not implemented. Host headers and browser origins are checked against local allowlists.
+The backend intentionally accepts only loopback bind hosts (`127.0.0.1`, `localhost`, `::1`). Do not expose it to a LAN or public internet: local administrator bearer-token authentication is implemented for protected API routes. Keep the backend loopback-only; it is not designed for LAN or public exposure. Host headers and browser origins are checked against local allowlists.
 
 ### Business discovery / enrichment credentials
 
