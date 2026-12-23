@@ -105,7 +105,7 @@ async function runTests(): Promise<TestResult> {
   });
 
   await test('Public Nominatim discovery is blocked by default', async () => {
-    const provider = new OpenStreetMapProvider('');
+    const provider = new OpenStreetMapProvider();
     if (provider.isAvailable()) throw new Error('public Nominatim must not be locally available');
     if (provider.getQuotaInfo().remaining !== 0) throw new Error('disabled public Nominatim must not advertise remaining quota');
     try {
