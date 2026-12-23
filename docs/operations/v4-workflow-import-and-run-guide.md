@@ -107,7 +107,7 @@ npm test
 npm run build
 ```
 
-These commands have **not** been run against the current branch in the user's Windows environment. If any command fails, stop and capture the full error output before attempting changes. Do not import or activate V4 until these checks pass.
+GitHub Actions has passed the automated test suite, TypeScript typecheck and production build for the current V4 commit. These commands have **not** yet been run against the current branch in the user's Windows environment. If any command fails, stop and capture the full error output before attempting changes. Do not import or activate V4 until these checks pass.
 
 ## Evidence status
 
@@ -121,8 +121,8 @@ These commands have **not** been run against the current branch in the user's Wi
 | Provider gate closed by default | IMPLEMENTED; static inspection only |
 | CRM outreach blocked on create/update/startup migration | IMPLEMENTED; tests added but not executed |
 | Crawl/extract bounds and DNS mixed-answer fix | IMPLEMENTED; tests added but not executed |
-| TypeScript typecheck/build | UNVERIFIED |
-| Automated test suite | UNVERIFIED |
+| TypeScript typecheck/build | TESTED — GitHub Actions PASS (2026-12-23); Windows-local run pending |
+| Automated test suite | TESTED — GitHub Actions PASS (2026-12-23); Windows-local run pending |
 | Import into local n8n | UNVERIFIED |
 | n8n execution / live node run indicators | UNVERIFIED |
 | Provider account terms and no-charge hard stops | BLOCKED / NOT VERIFIED |
