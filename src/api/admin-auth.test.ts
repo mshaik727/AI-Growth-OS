@@ -28,6 +28,18 @@ async function run(): Promise<void> {
   const protectedApp = Fastify({ logger: false });
   registerAdminAuth(protectedApp, strongToken);
   protectedApp.get('/private', async () => ({ ok: true }));
+  protectedApp.post('/leads/:id/contact-checks', async () => ({ ok: true }));
+  protectedApp.post('/leads/:id/permission-events', async () => ({ ok: true }));
+  const anonymousContactCheck = await protectedApp.inject({
+    method: 'POST', url: '/leads/test-lead/contact-checks',
+    payload: { channel: 'email', contactValue: 'test@example.test' }
+  });
+  if (anonymousContactCheck.statusCode !== 401) throw new Error('contact verification writes must require administrator authentication');
+  const anonymousPermissionEvent = await protectedApp.inject({
+    method: 'POST', url: '/leads/test-lead/permission-events',
+    payload: { channel: 'email', eventType: 'opt_out', purpose: 'test' }
+  });
+  if (anonymousPermissionEvent.statusCode !== 401) throw new Error('consent and opt-out writes must require administrator authentication');
   const anonymous = await protectedApp.inject({ method: 'GET', url: '/private' });
   if (anonymous.statusCode !== 401) throw new Error('anonymous API request must be rejected');
   const wrong = await protectedApp.inject({ method: 'GET', url: '/private', headers: { authorization: 'Bearer wrong' } });
