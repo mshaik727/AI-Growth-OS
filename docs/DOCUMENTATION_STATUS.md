@@ -53,3 +53,59 @@ All documentation has been verified against:
 - Some implementation details may have evolved since original documentation was written
 - Configuration examples are based on current `.env` patterns
 - API endpoints reflect current implementation state
+---
+
+## Current-state update — 2026-12-23
+
+This section records the latest documentation and V4-clean inspection status. It supplements the historical reconstruction record above.
+
+### Documentation updated and verified
+
+| Document | Current status | Notes |
+|---|---|---|
+| `operations/configuration.md` | UPDATED — VERIFIED | Distinguishes configured credentials from implemented provider integrations. |
+| `operations/provider-credentials-setup.md` | UPDATED — VERIFIED | Documents credential handling, provider status and zero-cost safeguards. |
+| `architecture/ai-orchestration.md` | UPDATED — VERIFIED | Separates existing OpenRouter orchestration from the proposed multi-provider gateway. |
+
+### Current V4 implementation status
+
+| Component | Evidence-based status |
+|---|---|
+| OpenRouter adapter | IMPLEMENTED IN SOURCE |
+| OpenRouter research and verification pipeline | IMPLEMENTED IN SOURCE |
+| OpenRouter pricing and quota safeguards | IMPLEMENTED IN SOURCE |
+| Google AI Studio credential | CONFIGURED LOCALLY, as reported by the user |
+| Google AI Studio application adapter | MISSING |
+| Internal AI Gateway | MISSING |
+| Unified multi-provider model registry | NOT IMPLEMENTED |
+| Central provider-independent quota enforcement | NOT IMPLEMENTED |
+| n8n V4 workflow | PRESENT, INACTIVE |
+| Production zero-cost approval | BLOCKED pending verification |
+
+A configured Google AI Studio credential does not establish application integration, successful connectivity, free-tier eligibility or production approval.
+
+### Latest local test evidence
+
+The user reported successful execution in `D:\AI Growth OS\V4-clean` of:
+
+- `npm.cmd run typecheck`
+- `npm.cmd test`
+
+The reported test run included setup, provider, OpenRouter, circuit-breaker, research, routes, workflow and authentication checks, with approximately 150 individual passing tests reported.
+
+These results establish local test evidence only. They do not establish live provider connectivity, account-specific free-tier eligibility, provider billing behaviour or production readiness.
+
+The n8n V4 workflow remains inactive. Production workflow activation and end-to-end runtime testing are not established by the reported test results.
+
+### Important distinctions
+
+- Application quota counters are not authoritative provider billing or quota records.
+- Mocked provider tests do not prove live account eligibility.
+- An API key being present does not prove that it is valid or that its provider adapter is implemented.
+- The proposed Internal AI Gateway remains a future architecture decision awaiting a fresh audit and explicit implementation approval.
+- No implementation or workflow activation is authorized by this documentation update.
+
+### Next action
+
+Conduct a fresh, read-only audit of the exact `D:\AI Growth OS\V4-clean` project. Reconcile source code, documentation, configuration variable names and test evidence before preparing an implementation blueprint.
+
