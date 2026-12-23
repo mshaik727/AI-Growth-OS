@@ -299,7 +299,8 @@ async function runTests(): Promise<TestResult> {
     payload: { model: 'qwen/qwen3.8-27b:free', messages: [{ role: 'user', content: 'test' }] }
   });
   if (freeModelResponse.statusCode !== 503) throw new Error(`unverified :free model ID must also be blocked by the default-closed gate, got ${freeModelResponse.statusCode}`);
-  await failClosedApp.close();
+  // Keep failClosedApp open: later tests reuse it to assert that protected routes
+  // remain blocked. It is closed once during final test cleanup below.
 
   // Health check and local dashboard
   await test('GET /dashboard serves the CRM dashboard', async () => {
