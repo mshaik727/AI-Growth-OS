@@ -6,7 +6,7 @@ This guide is for the owner running the project on Windows. It deliberately avoi
 
 - Keep .env on your own computer in the repository root beside package.json.
 - Never upload .env, paste its contents into chat, commit it, or put keys in n8n workflow JSON.
-- Do not share the administrator token. The Windows preflight script checks its format without displaying it.
+- The interactive setup CLI generates the administrator token locally and never prints its value.
 - Do not edit Claude Desktop or FreeLLMAPI settings as part of this project setup.
 - Keep the backend bound to 127.0.0.1.
 - V4 must remain inactive while zero-cost provider/model approval is blocked.
@@ -17,15 +17,26 @@ Open File Explorer and open the AI Growth OS repository folder — the folder co
 
 Open PowerShell in that folder. You can click the File Explorer address bar, type powershell, and press Enter.
 
-## 2. Confirm the local .env
+## 2. Run the interactive local setup
 
-The .env file must be in this same folder. If you have not generated the administrator token yet, follow [Local administrator setup](v4-admin-auth-setup.md).
+Run:
 
-The .env file should contain exactly one line beginning with AI_GROWTH_OS_ADMIN_TOKEN=. Keep the value unquoted. Provider keys may be added locally, but adding a key does not approve that provider or make it safe to call.
+    npm run setup:local
+
+The CLI will:
+- If .env already exists, preserve its provider API-key entries.
+- If .env is missing but api.env exists, ask whether to use api.env as the starting configuration. The original api.env is kept unchanged.
+- If neither file exists, create .env from .env.example.
+- Ask before generating a secure administrator token.
+- If a valid token already exists, ask whether to keep it or rotate it.
+- Save the token in .env without displaying it.
+- Stop safely if duplicate administrator-token entries are found.
+
+The CLI uses Node.js built-in crypto and does not require a paid service or internet access. It does not transmit credentials, test provider APIs, approve providers/models, or open any zero-cost gate.
 
 ## 3. Run the automated Windows preflight
 
-Run this command in PowerShell:
+After setup finishes, run:
 
     powershell -ExecutionPolicy Bypass -File .\scripts\verify-windows-setup.ps1
 
@@ -49,7 +60,7 @@ Leave this PowerShell window open. The backend should report that it is listenin
 
 In a browser, open http://127.0.0.1:3000/health. A successful health response confirms only that the backend process is responding; it does not approve providers or models.
 
-Open http://127.0.0.1:3000/dashboard and sign in with the local administrator token. Never send the token to ChatGPT.
+Open http://127.0.0.1:3000/dashboard and sign in with the local administrator token. To obtain it for local sign-in, use the secure local token display/recovery procedure documented by the project maintainers; do not paste it into chat. (The setup CLI intentionally does not print secrets.)
 
 ## 5. Configure local n8n only after the backend checks pass
 
