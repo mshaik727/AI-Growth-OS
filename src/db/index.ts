@@ -184,6 +184,32 @@ export class LeadDatabase {
       SET is_free = 0, daily_limit = 0, rate_limit_per_minute = 0,
           display_name = 'UNVERIFIED - DISABLED';
 
+      -- Provider-neutral AI policy starts empty. Credentials never create approval.
+      CREATE TABLE IF NOT EXISTS ai_model_approvals (
+        provider TEXT NOT NULL CHECK (provider IN ('freellmapi', 'openrouter', 'google-ai-studio')),
+        model TEXT NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)),
+        zero_cost_verified INTEGER NOT NULL DEFAULT 0 CHECK (zero_cost_verified IN (0, 1)),
+        account_quota_verified INTEGER NOT NULL DEFAULT 0 CHECK (account_quota_verified IN (0, 1)),
+        billing_hard_stop_verified INTEGER NOT NULL DEFAULT 0 CHECK (billing_hard_stop_verified IN (0, 1)),
+        commercial_use_verified INTEGER NOT NULL DEFAULT 0 CHECK (commercial_use_verified IN (0, 1)),
+        daily_limit INTEGER NOT NULL DEFAULT 0 CHECK (daily_limit >= 0),
+        requests_per_minute INTEGER NOT NULL DEFAULT 0 CHECK (requests_per_minute >= 0),
+        evidence_reference TEXT,
+        reviewed_at TEXT,
+        PRIMARY KEY (provider, model)
+      );
+
+      CREATE TABLE IF NOT EXISTS ai_quota_reservations (
+        id TEXT PRIMARY KEY,
+        provider TEXT NOT NULL CHECK (provider IN ('freellmapi', 'openrouter', 'google-ai-studio')),
+        model TEXT NOT NULL,
+        timestamp INTEGER NOT NULL,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_ai_quota_provider_model_time
+        ON ai_quota_reservations(provider, model, timestamp);
+
       CREATE INDEX IF NOT EXISTS idx_leads_category ON leads(category);
       CREATE INDEX IF NOT EXISTS idx_leads_source ON leads(source);
       CREATE INDEX IF NOT EXISTS idx_leads_location ON leads(latitude, longitude);
@@ -1129,6 +1155,86 @@ export class LeadDatabase {
       remaining,
       resetsAt,
     };
+  }
+
+  getEnabledAiModelApprovals(): Array<{
+    provider: 'freellmapi' | 'openrouter' | 'google-ai-studio';
+    model: string;
+    enabled: boolean;
+    zeroCostVerified: boolean;
+    accountQuotaVerified: boolean;
+    billingHardStopVerified: boolean;
+    commercialUseVerified: boolean;
+    dailyLimit: number;
+    requestsPerMinute: number;
+  }> {
+    const rows = this.db.prepare(`
+      SELECT provider, model, enabled, zero_cost_verified, account_quota_verified,
+        billing_hard_stop_verified, commercial_use_verified, daily_limit, requests_per_minute
+      FROM ai_model_approvals
+      WHERE enabled = 1
+      ORDER BY CASE provider
+        WHEN 'freellmapi' THEN 1 WHEN 'openrouter' THEN 2 ELSE 3 END, model
+    `).all();
+    return rows.map((row: any) => ({
+      provider: row.provider,
+      model: row.model,
+      enabled: row.enabled === 1,
+      zeroCostVerified: row.zero_cost_verified === 1,
+      accountQuotaVerified: row.account_quota_verified === 1,
+      billingHardStopVerified: row.billing_hard_stop_verified === 1,
+      commercialUseVerified: row.commercial_use_verified === 1,
+      dailyLimit: row.daily_limit,
+      requestsPerMinute: row.requests_per_minute,
+    }));
+  }
+
+  reserveAiQuotaSlot(provider: string, model: string, dailyLimit: number, requestsPerMinute: number): boolean {
+    if (!['freellmapi', 'openrouter', 'google-ai-studio'].includes(provider) ||
+        typeof model !== 'string' || !model.trim() ||
+        !Number.isSafeInteger(dailyLimit) || dailyLimit <= 0 ||
+        !Number.isSafeInteger(requestsPerMinute) || requestsPerMinute <= 0) return false;
+
+    const now = Date.now();
+    const startOfUtcDay = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate());
+    const endOfUtcDay = startOfUtcDay + 86400000;
+    const minuteCutoff = now - 60000;
+
+    try {
+      const reserve = this.db.transaction(() => {
+        const approval = this.db.prepare(`
+          SELECT enabled, zero_cost_verified, account_quota_verified,
+            billing_hard_stop_verified, commercial_use_verified, daily_limit, requests_per_minute
+          FROM ai_model_approvals WHERE provider = ? AND model = ?
+        `).get(provider, model);
+        if (!approval || approval.enabled !== 1 ||
+            approval.zero_cost_verified !== 1 || approval.account_quota_verified !== 1 ||
+            approval.billing_hard_stop_verified !== 1 || approval.commercial_use_verified !== 1 ||
+            approval.daily_limit !== dailyLimit || approval.requests_per_minute !== requestsPerMinute) return false;
+
+        const daily = this.db.prepare(`
+          SELECT COUNT(*) AS count FROM ai_quota_reservations
+          WHERE provider = ? AND model = ? AND timestamp >= ? AND timestamp < ?
+        `).get(provider, model, startOfUtcDay, endOfUtcDay);
+        if ((daily?.count ?? 0) >= dailyLimit) return false;
+
+        const perMinute = this.db.prepare(`
+          SELECT COUNT(*) AS count FROM ai_quota_reservations
+          WHERE provider = ? AND model = ? AND timestamp > ? AND timestamp <= ?
+        `).get(provider, model, minuteCutoff, now);
+        if ((perMinute?.count ?? 0) >= requestsPerMinute) return false;
+
+        const info = this.db.prepare(`
+          INSERT INTO ai_quota_reservations (id, provider, model, timestamp)
+          VALUES (?, ?, ?, ?)
+        `).run(require('crypto').randomUUID(), provider, model, now);
+        return info.changes === 1;
+      });
+      return reserve();
+    } catch {
+      // Any database/policy error fails closed; never log provider credentials or request data.
+      return false;
+    }
   }
 
   close(): void {
