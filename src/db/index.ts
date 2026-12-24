@@ -377,7 +377,15 @@ export class LeadDatabase {
         return String(value.provider ?? '') + '|' + String(value.providerRecordId ?? '') + '|' + String(value.sourceUrl ?? '') === sourceKey;
       });
       if (!alreadyRecorded) discoverySources.push(sourceRecord);
-      const mergedMetadata = { ...existingMetadata, discoverySources };
+      const incomingResearchProvenance = incomingMetadata.researchProvenance;
+      const mergedMetadata = {
+        ...existingMetadata,
+        discoverySources,
+        ...(incomingResearchProvenance && typeof incomingResearchProvenance === 'object' &&
+            !Array.isArray(incomingResearchProvenance)
+          ? { researchProvenance: incomingResearchProvenance }
+          : {}),
+      };
       const updates: Record<string, unknown> = { metadata: mergedMetadata };
       for (const field of ['email', 'phone', 'website', 'address', 'latitude', 'longitude', 'description'] as const) {
         const existingValue = duplicate[field];
