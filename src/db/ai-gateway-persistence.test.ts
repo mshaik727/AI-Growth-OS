@@ -96,3 +96,28 @@ test('AI gateway quota reservations enforce provider-shared daily and per-minute
     db.close();
   }
 });
+
+
+test('OpenRouter approval synchronises only the exact approved model into its legacy catalogue', () => {
+  const db = new LeadDatabase(':memory:');
+  try {
+    const before = db.getOpenRouterModels();
+    assert.ok(before.every(model => model.is_free === 0 && model.daily_limit === 0 && model.rate_limit_per_minute === 0));
+
+    approve(db, 'openrouter', 'publisher/verified-model:free', 50, 20);
+
+    const approved = db.getModelInfo('publisher/verified-model:free');
+    assert.ok(approved);
+    assert.equal(approved.is_free, 1);
+    assert.equal(approved.daily_limit, 50);
+    assert.equal(approved.rate_limit_per_minute, 20);
+    assert.equal(approved.display_name, 'publisher/verified-model:free');
+
+    const unrelated = db.getOpenRouterModels().filter(model => model.model_id !== 'publisher/verified-model:free');
+    assert.ok(unrelated.every(model => model.is_free === 0 && model.daily_limit === 0 && model.rate_limit_per_minute === 0));
+    assert.equal(db.reserveQuotaSlotAtomic('publisher/verified-model:free'), true);
+    assert.equal(db.reserveQuotaSlotAtomic('qwen/qwen3.8-27b:free'), false);
+  } finally {
+    db.close();
+  }
+});
