@@ -755,6 +755,12 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
       return reply.status(400).send({ error: 'limit must be a whole number between 1 and 100' });
     }
 
+    const persistedApprovals = db.getAiModelApprovals().filter(item =>
+      item.enabled && item.zeroCostVerified && item.accountQuotaVerified &&
+      item.billingHardStopVerified && item.commercialUseVerified &&
+      Number.isSafeInteger(item.dailyLimit) && item.dailyLimit > 0 &&
+      Number.isSafeInteger(item.requestsPerMinute) && item.requestsPerMinute > 0
+    );
     const approvedModelIds = dependencies.zeroCostPolicy
       ? zeroCostPolicy.eligibleModels
       : persistedApprovals.map(item => item.model);
