@@ -108,6 +108,7 @@ export class ResearchOrchestrationService {
 
     const analysisResponse = await this.gateway.generate({
       model: 'auto',
+      preferredModel: ResearchOrchestrationService.QWEN_MODEL,
       messages,
       maxTokens: 4000,
       temperature: 0.3,
@@ -116,7 +117,7 @@ export class ResearchOrchestrationService {
 
     const analysis = analysisResponse.content;
     const verificationResult = await this.verifyAnalysis(
-      analysis, leads, query, location, abortSignal, analysisResponse.provider
+      analysis, leads, query, location, abortSignal, analysisResponse.model
     );
 
     const result: ResearchResult = {
@@ -180,7 +181,7 @@ INSTRUCTIONS:
 [Actionable recommendations based on analysis]`;
   }
 
-  private async verifyAnalysis(analysis: string, leads: ResearchLead[], query: string, location: string, abortSignal?: AbortSignal, excludeProvider?: 'freellmapi' | 'openrouter' | 'google-ai-studio'): Promise<VerificationResult> {
+  private async verifyAnalysis(analysis: string, leads: ResearchLead[], query: string, location: string, abortSignal?: AbortSignal, excludeModel?: string): Promise<VerificationResult> {
     if (leads.length === 0) {
       return {
         status: 'needs_revision',
@@ -202,12 +203,13 @@ INSTRUCTIONS:
     try {
       const verificationResponse = await this.gateway.generate({
         model: 'auto',
+        preferredModel: ResearchOrchestrationService.GEMMA_MODEL,
         messages: verificationMessages,
         maxTokens: 2000,
         temperature: 0.1,
         abortSignal,
-        // Verification must use a different provider from the analysis call.
-        ...(excludeProvider ? { excludeProviders: [excludeProvider] } : {}),
+        // Verification must use a different exact model from the analysis call.
+        ...(excludeModel ? { excludeModels: [excludeModel] } : {}),
       });
       return this.parseVerificationResponse(verificationResponse.content);
     } catch {
