@@ -339,6 +339,36 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     return { status: 'ok', timestamp: new Date().toISOString() };
   });
 
+  app.get('/ai-gateway/status', async () => {
+    const approvals = db.getAiModelApprovals();
+    const approved = approvals.filter(item =>
+      item.enabled && item.zeroCostVerified && item.accountQuotaVerified &&
+      item.billingHardStopVerified && item.commercialUseVerified &&
+      Number.isSafeInteger(item.dailyLimit) && item.dailyLimit > 0 &&
+      Number.isSafeInteger(item.requestsPerMinute) && item.requestsPerMinute > 0
+    );
+    return {
+      status: approved.length > 0 ? 'approval_configured_dispatch_still_policy_gated' : 'blocked_default_deny',
+      zeroCostGate: 'CLOSED unless exact provider/model approvals and quotas are independently verified',
+      approvedModelCount: approved.length,
+      providers: ['freellmapi', 'openrouter', 'google-ai-studio'],
+      priority: ['freellmapi', 'openrouter', 'google-ai-studio'],
+      approvals: approvals.map(item => ({
+        provider: item.provider,
+        model: item.model,
+        enabled: item.enabled,
+        zeroCostVerified: item.zeroCostVerified,
+        accountQuotaVerified: item.accountQuotaVerified,
+        billingHardStopVerified: item.billingHardStopVerified,
+        commercialUseVerified: item.commercialUseVerified,
+        dailyLimit: item.dailyLimit,
+        requestsPerMinute: item.requestsPerMinute,
+      })),
+      credentialsExposed: false,
+      liveProviderCallsMade: false,
+    };
+  });
+
   app.get('/dashboard', async (request, reply) => {
     return reply.type('text/html; charset=utf-8').send(dashboardHtml);
   });
