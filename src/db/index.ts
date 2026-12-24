@@ -1174,11 +1174,12 @@ export class LeadDatabase {
     commercialUseVerified: boolean;
     dailyLimit: number;
     requestsPerMinute: number;
+    evidenceJson: string;
   }> {
     const rows = this.db.prepare(`
       SELECT provider, model, enabled, zero_cost_verified, account_quota_verified,
              billing_hard_stop_verified, commercial_use_verified, daily_limit,
-             requests_per_minute
+             requests_per_minute, evidence_json
       FROM ai_model_approvals
       ORDER BY CASE provider
         WHEN 'freellmapi' THEN 1
@@ -1196,6 +1197,7 @@ export class LeadDatabase {
       commercialUseVerified: row.commercial_use_verified === 1,
       dailyLimit: row.daily_limit,
       requestsPerMinute: row.requests_per_minute,
+      evidenceJson: typeof row.evidence_json === 'string' ? row.evidence_json : '{}',
     }));
   }
 
