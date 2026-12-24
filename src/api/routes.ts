@@ -851,9 +851,17 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
 
   app.get('/providers/quotas', async (request, reply) => {
     const providerQuotas = registry.getQuotaInfo();
-    const modelQuotas = zeroCostPolicy.eligibleModels.map(modelId => ({
-      modelId,
-      ...openRouterService.getQuotaInfo(modelId),
+    const modelQuotas = db.getAiModelApprovals().map(item => ({
+      modelId: item.model,
+      provider: item.provider,
+      dailyLimit: item.dailyLimit,
+      requestsPerMinute: item.requestsPerMinute,
+      approvalEnabled: item.enabled,
+      zeroCostVerified: item.zeroCostVerified,
+      accountQuotaVerified: item.accountQuotaVerified,
+      billingHardStopVerified: item.billingHardStopVerified,
+      commercialUseVerified: item.commercialUseVerified,
+      quotaAuthority: 'provider-shared local reservation enforced before dispatch',
     }));
 
     return {
@@ -866,8 +874,11 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
         quotaAuthority: 'local_throttle_not_provider_confirmed_quota',
       })),
       modelQuotas,
-      modelQuotaAuthority: 'local_shared_openrouter_reservations_not_provider_confirmed_account_quota',
-      modelAccountQuotaVerified: zeroCostPolicy.quotaVerified === true,
+      modelQuotaAuthority: 'provider-shared local reservations; account-level limits require independent evidence',
+      modelAccountQuotaVerified: modelQuotas.length > 0 && modelQuotas.every(item =>
+        item.enabled && item.zeroCostVerified && item.accountQuotaVerified &&
+        item.billingHardStopVerified && item.commercialUseVerified
+      ),
       zeroCostGate: zeroCostPolicy,
     };
   });
