@@ -1197,25 +1197,46 @@ export class LeadDatabase {
     if (input.provider === 'freellmapi' && (!input.evidence.expectedRoutedVia?.trim() || input.evidence.expectedRoutedVia.length > 200)) return false;
 
     try {
-      this.db.prepare(`
-        INSERT INTO ai_model_approvals (
-          provider, model, enabled, zero_cost_verified, account_quota_verified,
-          billing_hard_stop_verified, commercial_use_verified, daily_limit,
-          requests_per_minute, evidence_json, approved_by, approved_at, updated_at
-        ) VALUES (?, ?, 1, 1, 1, 1, 1, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-        ON CONFLICT(provider, model) DO UPDATE SET
-          enabled = 1, zero_cost_verified = 1, account_quota_verified = 1,
-          billing_hard_stop_verified = 1, commercial_use_verified = 1,
-          daily_limit = excluded.daily_limit,
-          requests_per_minute = excluded.requests_per_minute,
-          evidence_json = excluded.evidence_json,
-          approved_by = excluded.approved_by,
-          approved_at = excluded.approved_at,
-          updated_at = CURRENT_TIMESTAMP
-      `).run(
-        input.provider, input.model.trim(), input.dailyLimit, input.requestsPerMinute,
-        JSON.stringify(input.evidence), input.approvedBy.trim(), input.evidence.verifiedAt,
-      );
+      const persistApproval = this.db.transaction(() => {
+        this.db.prepare(`
+          INSERT INTO ai_model_approvals (
+            provider, model, enabled, zero_cost_verified, account_quota_verified,
+            billing_hard_stop_verified, commercial_use_verified, daily_limit,
+            requests_per_minute, evidence_json, approved_by, approved_at, updated_at
+          ) VALUES (?, ?, 1, 1, 1, 1, 1, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+          ON CONFLICT(provider, model) DO UPDATE SET
+            enabled = 1, zero_cost_verified = 1, account_quota_verified = 1,
+            billing_hard_stop_verified = 1, commercial_use_verified = 1,
+            daily_limit = excluded.daily_limit,
+            requests_per_minute = excluded.requests_per_minute,
+            evidence_json = excluded.evidence_json,
+            approved_by = excluded.approved_by,
+            approved_at = excluded.approved_at,
+            updated_at = CURRENT_TIMESTAMP
+        `).run(
+          input.provider, input.model.trim(), input.dailyLimit, input.requestsPerMinute,
+          JSON.stringify(input.evidence), input.approvedBy.trim(), input.evidence.verifiedAt,
+        );
+
+        // OpenRouterService still performs its live /models price preflight and
+        // legacy quota reservation. Synchronise only an evidence-approved exact
+        // model so the two policy stores cannot disagree. Other catalogue rows
+        // remain disabled; no :free suffix is treated as proof of zero cost.
+        if (input.provider === 'openrouter') {
+          this.db.prepare(`
+            INSERT INTO openrouter_models (
+              model_id, provider, display_name, is_free, daily_limit, rate_limit_per_minute
+            ) VALUES (?, 'OpenRouter', ?, 1, ?, ?)
+            ON CONFLICT(model_id) DO UPDATE SET
+              provider = excluded.provider,
+              display_name = excluded.display_name,
+              is_free = 1,
+              daily_limit = excluded.daily_limit,
+              rate_limit_per_minute = excluded.rate_limit_per_minute
+          `).run(input.model.trim(), input.model.trim(), input.dailyLimit, input.requestsPerMinute);
+        }
+      });
+      persistApproval();
       return true;
     } catch {
       return false;
