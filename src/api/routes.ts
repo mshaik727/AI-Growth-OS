@@ -761,8 +761,10 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     const approvedModelIds = dependencies.zeroCostPolicy
       ? zeroCostPolicy.eligibleModels
       : persistedApprovals.map(item => item.model);
+    const testModelPolicyReady = !dependencies.zeroCostPolicy ||
+      (zeroCostPolicy.modelsVerified === true && zeroCostPolicy.quotaVerified === true);
     if (zeroCostPolicy.verified !== true || zeroCostPolicy.eligibleProviders.length === 0 ||
-        approvedModelIds.length < 2) {
+        !testModelPolicyReady || new Set(approvedModelIds).size < 2) {
       return reply.status(503).send({
         error: 'Blocked by zero-cost policy: approved discovery providers and at least two exact, independently verified AI models with account-level quotas are required before a discovery run.',
         type: 'zero_cost_gate_blocked',
@@ -848,18 +850,25 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
 
   app.get('/providers/quotas', async (request, reply) => {
     const providerQuotas = registry.getQuotaInfo();
-    const modelQuotas = db.getAiModelApprovals().map(item => ({
-      modelId: item.model,
-      provider: item.provider,
-      dailyLimit: item.dailyLimit,
-      requestsPerMinute: item.requestsPerMinute,
-      approvalEnabled: item.enabled,
-      zeroCostVerified: item.zeroCostVerified,
-      accountQuotaVerified: item.accountQuotaVerified,
-      billingHardStopVerified: item.billingHardStopVerified,
-      commercialUseVerified: item.commercialUseVerified,
-      quotaAuthority: 'provider-shared local reservation enforced before dispatch',
-    }));
+    const modelQuotas = dependencies.zeroCostPolicy
+      ? zeroCostPolicy.eligibleModels.map(modelId => ({
+          modelId,
+          provider: 'openrouter',
+          ...openRouterService.getQuotaInfo(modelId),
+          quotaAuthority: 'test fixture local counters only',
+        }))
+      : db.getAiModelApprovals().map(item => ({
+          modelId: item.model,
+          provider: item.provider,
+          dailyLimit: item.dailyLimit,
+          requestsPerMinute: item.requestsPerMinute,
+          approvalEnabled: item.enabled,
+          zeroCostVerified: item.zeroCostVerified,
+          accountQuotaVerified: item.accountQuotaVerified,
+          billingHardStopVerified: item.billingHardStopVerified,
+          commercialUseVerified: item.commercialUseVerified,
+          quotaAuthority: 'provider-shared local reservation enforced before dispatch',
+        }));
 
     return {
       quotas: providerQuotas,
