@@ -1177,6 +1177,7 @@ export class LeadDatabase {
       billingHardStopSource: string;
       commercialUseSource: string;
       verifiedAt: string;
+      expectedRoutedVia?: string;
     };
   }): boolean {
     if (!input.model?.trim() || input.model.length > 200 ||
@@ -1193,6 +1194,7 @@ export class LeadDatabase {
     ];
     if (evidenceValues.some(value => typeof value !== 'string' || !/^https:\/\//i.test(value) || value.length > 2048)) return false;
     if (!input.evidence.verifiedAt || !Number.isFinite(Date.parse(input.evidence.verifiedAt))) return false;
+    if (input.provider === 'freellmapi' && (!input.evidence.expectedRoutedVia?.trim() || input.evidence.expectedRoutedVia.length > 200)) return false;
 
     try {
       this.db.prepare(`
