@@ -56,7 +56,7 @@
       "notesInFlow": true,
       "retryOnFail": true,
       "maxTries": 3,
-      "waitBetweenTries": 1000
+      "waitBetweenTries": 2000
     },
     {
       "name": "04 — Check Provider Availability",
