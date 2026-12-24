@@ -41,17 +41,29 @@ function runTests(): void {
       category: 'dentist',
       source: 'geoapify',
       address: '12 Main Road, Bengaluru',
-      metadata: { providerRecordId: 'place-123', providerSource: 'geoapify', sourceUrl: 'https://source.example/one' },
+      metadata: {
+        providerRecordId: 'place-123', providerSource: 'geoapify', sourceUrl: 'https://source.example/one',
+        researchProvenance: { taskId: 'task-1', recordStatus: 'discovery_candidate_unverified', analysisStatus: 'analysis_unavailable', verificationStatus: 'not_run', businessIdentityVerified: false, contactDetailsVerified: false, outreachAuthorized: false },
+      },
     });
     const renamed = db.addLead({
       name: 'North Star Dental Clinic',
       category: 'dentist',
       source: 'geoapify',
       address: '12 Main Road, Bengaluru',
-      metadata: { providerRecordId: 'place-123', providerSource: 'geoapify', sourceUrl: 'https://source.example/two' },
+      metadata: {
+        providerRecordId: 'place-123', providerSource: 'geoapify', sourceUrl: 'https://source.example/two',
+        researchProvenance: { taskId: 'task-2', recordStatus: 'discovery_candidate_unverified', analysisStatus: 'analysis_verified', verificationStatus: 'verified', businessIdentityVerified: false, contactDetailsVerified: false, outreachAuthorized: false },
+      },
     });
     assert(first.id === renamed.id, 'same provider-native ID must merge even when provider changes the business display name');
     assert(renamed.metadata.automationEligible === false, 'merged CRM record must remain ineligible for outreach');
+    assert((renamed.metadata.researchProvenance as any)?.taskId === 'task-2',
+      'latest research provenance should be retained when a duplicate candidate is merged');
+    assert((renamed.metadata.researchProvenance as any)?.businessIdentityVerified === false &&
+      (renamed.metadata.researchProvenance as any)?.contactDetailsVerified === false &&
+      (renamed.metadata.researchProvenance as any)?.outreachAuthorized === false,
+      'an AI-verified analysis must never mark the business, contact details, or outreach permission as verified');
     assert(Array.isArray(renamed.metadata.discoverySources) && renamed.metadata.discoverySources.length === 2,
       'both discovery observations must be retained');
     const firstEvidence = db.getLeadFieldEvidence(first.id);
