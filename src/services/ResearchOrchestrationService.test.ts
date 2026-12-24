@@ -30,6 +30,7 @@ async function runTests(): Promise<void> {
     private responses: OpenRouterResponse[] = [];
     private currentResponseIndex = 0;
     private callCount = 0;
+    private requestedModels: string[] = [];
 
     constructor() {
       super('mock-api-key');
@@ -47,6 +48,7 @@ async function runTests(): Promise<void> {
       abortSignal?: AbortSignal;
     }): Promise<OpenRouterResponse> {
       this.callCount++;
+      this.requestedModels.push(request.model);
       if (request.abortSignal?.aborted) {
         throw new Error('Request cancelled by caller');
       }
@@ -71,11 +73,16 @@ async function runTests(): Promise<void> {
     reset(): void {
       this.currentResponseIndex = 0;
       this.callCount = 0;
+      this.requestedModels = [];
       this.responses = [];
     }
 
     getCallCount(): number {
       return this.callCount;
+    }
+
+    getRequestedModels(): string[] {
+      return [...this.requestedModels];
     }
   }
 
@@ -289,6 +296,9 @@ async function runTests(): Promise<void> {
       assert(result.analysis.includes('ANALYSIS SUMMARY') || result.analysis.includes('test analysis'), 'analysis should have content');
       assert(result.verification.status === 'verified', 'clean evidence-free fixture response should preserve the mock verification status');
       assert(result.leads.length === 1, 'leads should be preserved');
+      assert(mockOpenRouter.getRequestedModels().join(',') ===
+        'qwen/qwen3.8-27b:free,google/gemma-4-31b-it:free',
+        'analysis and independent verification must request their exact approved model IDs');
     }),
 
     test('orchestrateResearch does not call verifier when no leads were collected', async () => {
