@@ -198,7 +198,7 @@ function updateDiscoveryControls(){
  el('customPrompt').disabled=el('promptTemplate').value!=='custom';
  el('run').disabled=!(gateReady&&valid&&withinQuota);
  el('run').textContent=!gateReady?'Start discovery — safely locked':(!valid?'Complete search details':(!withinQuota?'Reduce limit to '+maxSafeLeads+' or fewer':'Start discovery'));
- el('capacity').textContent=gateReady?'Safe batch capacity: '+maxSafeLeads:'Search locked';
+ el('capacity').textContent=gateReady?'Maximum batch size: '+maxSafeLeads:'Search locked';
  el('capacity').className='pill '+(gateReady?'ok':'blocked');
 }
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
@@ -222,26 +222,23 @@ async function loadHistory(){
  }
  async function load(){
  try{
-  var values=await Promise.all([json('/dashboard/stats'),json('/providers/quotas')]);
-  var s=values[0],p=values[1],g=p.zeroCostGate||{};
+  var values=await Promise.all([json('/dashboard/stats'),json('/providers/quotas'),json('/ai-gateway/status')]);
+  var s=values[0],p=values[1],ai=values[2],g=p.zeroCostGate||{};
   el('total').textContent=s.total||0;el('qualified').textContent=s.qualified||0;el('review').textContent=s.needsReview||0;el('websites').textContent=s.withWebsite||0;
-  var required=['qwen/qwen3.8-27b:free','google/gemma-4-31b-it:free'];
   var providersPolicy=g.verified===true&&Array.isArray(g.eligibleProviders)&&g.eligibleProviders.length>0;
   var providerReady=providersPolicy&&(p.providerAvailability||[]).some(function(x){return g.eligibleProviders.some(function(name){return String(name).toLowerCase()===String(x.name).toLowerCase()})&&x.locallyAvailable===true&&x.enabledByZeroCostAllowlist===true});
-  var modelsReady=g.modelsVerified===true&&Array.isArray(g.eligibleModels)&&g.eligibleModels.length===required.length&&required.every(function(id,index){return g.eligibleModels[index]===id});
-  var accountQuotaReady=g.quotaVerified===true&&p.modelAccountQuotaVerified===true;
-  var quotas=p.modelQuotas||[],quotaRows=required.map(function(id){return quotas.find(function(q){return q.modelId===id})}).filter(Boolean);
-  var quotaValid=quotaRows.length===required.length&&quotaRows.every(function(q){return Number.isFinite(Number(q.remaining))&&Number.isFinite(Number(q.remainingThisMinute))});
-  maxSafeLeads=quotaValid?Math.max(0,Math.min(8,Math.floor(Math.min.apply(null,quotaRows.map(function(q){return Number(q.remaining)}))/2),Math.floor(Math.min.apply(null,quotaRows.map(function(q){return Number(q.remainingThisMinute)}))/2))):0;
+  var approvals=ai.approvals||[],distinctModels=new Set(approvals.map(function(x){return x.model}));
+  var modelsReady=ai.approvedModelCount>=2&&distinctModels.size>=2;
+  var accountQuotaReady=modelsReady&&approvals.filter(function(x){return x.enabled}).length>=2&&approvals.every(function(x){return x.enabled&&x.zeroCostVerified&&x.accountQuotaVerified&&x.billingHardStopVerified&&x.commercialUseVerified});
+  var quotaValid=modelsReady&&approvals.every(function(x){return Number.isSafeInteger(x.dailyLimit)&&x.dailyLimit>0&&Number.isSafeInteger(x.requestsPerMinute)&&x.requestsPerMinute>0});
+  maxSafeLeads=providerReady&&modelsReady&&accountQuotaReady&&quotaValid?8:0;
   gateReady=providerReady&&modelsReady&&accountQuotaReady&&quotaValid&&maxSafeLeads>0;
   el('system').textContent=gateReady?'Ready for gated tests':'Discovery safely paused';el('system').className='pill '+(gateReady?'ok':'blocked');
-  var gateText=gateReady?'Backend confirms the exact V4 provider/model allowlists, independently verified account quotas and configured local capacity.':'Zero-cost gate is closed. '+(g.reason||'No provider/model pair has been approved and verified yet.');
-  if(providerReady&&modelsReady&&!accountQuotaReady) gateText='Account-level free quotas, reset rules and hard-stop protections are not independently verified. Local counters are not proof of provider account limits.';
-  if(providerReady&&modelsReady&&accountQuotaReady&&!quotaValid) gateText='Configured local model quota counters are missing or invalid. Discovery stays blocked.';
-  if(!providerReady&&providersPolicy) gateText='An allowlisted provider is not currently locally available. No search request can start.';
-  if(providerReady&&modelsReady&&quotaValid&&maxSafeLeads===0) gateText='No safe model quota capacity remains. Discovery stays blocked.';
+  var gateText=gateReady?'Backend confirms approved providers and distinct AI models. Quotas are reserved atomically before each AI request.':'Zero-cost gate is closed. '+(ai.zeroCostGate||g.reason||'No provider/model pair has been approved and verified yet.');
+  if(providerReady&&modelsReady&&!accountQuotaReady) gateText='Provider account eligibility, quotas, billing hard-stops and commercial terms are not all independently verified.';
+  if(!providerReady&&providersPolicy) gateText='An allowlisted discovery provider is not currently locally available. No search request can start.';
   el('gate').textContent=gateText;
-  el('discoveryGate').textContent=gateText+' '+(gateReady?'Maximum safe batch now: '+maxSafeLeads+'.':'No paid fallback is permitted.');
+  el('discoveryGate').textContent=gateText+' '+(gateReady?'Maximum batch size: '+maxSafeLeads+'.':'No paid fallback is permitted.');
   el('providers').innerHTML=(p.providerAvailability||[]).map(function(x){var allowed=x.enabledByZeroCostAllowlist&&x.locallyAvailable;return '<div class="provider"><span>'+esc(x.name)+'</span><span class="pill '+(allowed?'ok':'blocked')+'">'+(allowed?'Allowlisted':'Blocked')+'</span></div>'}).join('')||'<span class="muted">No providers registered.</span>';
   updateDiscoveryControls();
   await loadLeads();
