@@ -46,13 +46,13 @@
       ],
       "parameters": {
         "method": "GET",
-        "url": "http://localhost:3001/health",
+        "url": "http://127.0.0.1:3001/health",
         "options": {
           "timeout": 15000
         }
       },
       "id": "deaaccad-ba9f-47c1-b73c-478740bf955f",
-      "notes": "WHAT THIS NODE DOES (plain English)\nChecks that the local AI Growth OS server is running.\n\nExecution sequence: 3 of 29.\n\nCONNECTION HARDENING: Windows Node.js n8n uses localhost for the same-machine backend and retries transient startup/refusal errors three times. This setting does not bypass backend availability.",
+      "notes": "WHAT THIS NODE DOES (plain English)\nChecks that the local AI Growth OS server is running.\n\nExecution sequence: 3 of 29.\n\nCONNECTION CONFIGURATION: Uses the backend's explicit IPv4 loopback bind (127.0.0.1). Do not replace with localhost: on Node.js 17+ localhost may resolve to IPv6 ::1 first, while the backend listens only on 127.0.0.1. Retries transient failures up to three attempts.",
       "notesInFlow": true,
       "retryOnFail": true,
       "maxTries": 3,
