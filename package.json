@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.tests.json",
     "test": "npm run test:setup && npm run test:providers && npm run test:crm && npm run test:openrouter && npm run test:ai-gateway && npm run test:research && npm run test:routes && npm run test:workflow && npm run test:auth",
     "test:openrouter": "tsx src/services/OpenRouterService.test.ts && tsx src/services/OpenRouterService.comprehensive.test.ts && tsx src/services/OpenRouterService.circuit.test.ts",
-    "test:ai-gateway": "node --import tsx --test src/services/AiGateway.test.ts",
+    "test:ai-gateway": "node --import tsx --test src/services/AiGateway.test.ts src/services/AiProviderAdapters.test.ts",
     "test:research": "tsx src/services/ResearchOrchestrationService.test.ts",
     "test:routes": "tsx src/api/__tests__/routes.e2e.test.ts",
     "test:providers": "tsx src/providers/ProviderRegistry.test.ts && tsx src/providers/GeoapifyProvider.test.ts && tsx src/models/Lead.test.ts",
