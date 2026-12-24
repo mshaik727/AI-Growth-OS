@@ -2,7 +2,7 @@
 
 **Status:** Approved target architecture; production routing remains disabled by default.
 **Scope:** Existing AI Growth OS V4 backend and its existing n8n workflow.
-**Implementation branch:** `feature/ai-gateway-zero-cost`
+**Implementation branch:** `feature/ai-gateway-runtime-integration`
 
 ## Decision
 
@@ -10,9 +10,9 @@ All production AI work must pass through one backend-owned Internal AI Gateway. 
 
 The intended provider order is:
 
-1. Google AI Studio (direct Gemini API adapter).
+1. FreeLLMAPI (the user's local gateway at `http://127.0.0.1:31415/v1`, when locally reachable).
 2. OpenRouter (official OpenRouter API adapter).
-3. FreeLLMAPI (the user's local gateway at `http://127.0.0.1:31415/v1`, when locally reachable).
+3. Google AI Studio (direct Gemini API adapter).
 
 This order is a routing preference, not permission to use a provider or model. Each exact provider/model/account combination must independently pass the zero-cost approval gate before it can be selected.
 
@@ -52,24 +52,26 @@ AI Growth OS Internal AI Gateway
 
 ## Implementation sequence
 
-1. Add provider-neutral request/response contracts and deterministic mock tests.
-2. Wrap the existing OpenRouter service without weakening its safeguards.
-3. Add a direct Google AI Studio adapter with strict official-host enforcement and fail-closed model eligibility.
-4. Add a FreeLLMAPI adapter restricted to loopback addresses and the authenticated local gateway; do not expose the key in logs, workflow JSON, or frontend code.
-5. Add provider/model policy registry, per-provider quota reservations, circuit breakers, and sequential failover classification.
-6. Route existing research and verification tasks through the gateway while preserving evidence prompts and task cancellation.
-7. Add backend readiness/status reporting and update the existing workflow's gate contract only where necessary.
-8. Run mocked unit/integration tests, TypeScript checks, build and workflow validation. No live generation calls in this phase.
-9. Verify each upstream provider's current account-specific free terms, quotas, resets, commercial rights, payment/card exposure, overage rules and hard-stop behavior using authoritative evidence.
-10. Keep all providers blocked until the evidence is recorded and explicitly approved; keep n8n inactive until a separate activation approval.
+1. Provider-neutral request/response contracts, deterministic mock tests, and adapters for FreeLLMAPI, OpenRouter, and Google AI Studio have been merged into `feature/ai-gateway-zero-cost`.
+2. The gateway coordinator enforces FreeLLMAPI → OpenRouter → Google AI Studio priority and requires exact per-model approvals plus a quota reservation implementation.
+3. **Remaining:** wire provider credentials/adapters into backend startup without enabling them; production configuration must default to no approvals.
+4. **Remaining:** implement persistent, provider-specific quota reservations and a persistent exact provider/model approval registry. Existing OpenRouter quota storage is provider-specific and must not be treated as proof for FreeLLMAPI or Google AI Studio.
+5. **Remaining:** route existing research and verification tasks through the gateway, removing direct provider bypasses while preserving evidence prompts and cancellation.
+6. **Remaining:** add safe backend readiness/status reporting and update the existing workflow's gate contract only where necessary.
+7. Run mocked unit/integration tests, TypeScript checks, build and workflow validation. No live generation calls in this phase.
+8. Verify each upstream provider's current account-specific free terms, quotas, resets, commercial rights, payment/card exposure, overage rules and hard-stop behavior using authoritative evidence.
+9. Keep all providers blocked until the evidence is recorded and explicitly approved; keep n8n inactive until a separate activation approval.
 
 ## Current verified facts
 
-- OpenRouter adapter exists and has live pricing verification, local quota reservation, circuit breaker, timeout/cancellation, and disabled provider fallback.
-- Google AI Studio credential is configured locally, but its production adapter is not implemented.
-- FreeLLMAPI local gateway is reachable on `127.0.0.1:31415`; the updated `FREE_LLMAPI_API_KEY` authenticated successfully to the read-only `GET /v1/models` endpoint (HTTP 200). The alternate `FREE_LLM_API_KEY` returned HTTP 401.
+- OpenRouter adapter exists and wraps the existing service, which has live pricing verification, local OpenRouter quota reservation, circuit breaker, timeout/cancellation, and disabled provider fallback.
+- Google AI Studio direct Gemini adapter and FreeLLMAPI loopback adapter have been implemented with mocked contract tests; neither has been approved for live generation.
+- The gateway coordinator exists and remains default-deny, but it is not yet wired into backend startup or the existing research/verification paths. The API route and research service still contain direct OpenRouter calls; eliminating these bypasses is a required integration task.
+- The backend startup configuration currently reads OpenRouter credentials only; FreeLLMAPI and Gemini environment variables are not yet wired into the adapter construction.
+- FreeLLMAPI local gateway was previously reachable on `127.0.0.1:31415`; the updated `FREE_LLMAPI_API_KEY` authenticated successfully to the read-only `GET /v1/models` endpoint (HTTP 200). The alternate `FREE_LLM_API_KEY` returned HTTP 401.
 - The configured public hostname `free-llm-api.com` failed DNS resolution in the user's environment. The confirmed local desktop gateway is the only endpoint approved for adapter design at this stage.
 - Successful authentication and a model catalogue response do not prove upstream free eligibility or zero billing exposure.
+- No provider/model approval records are enabled. The production gateway must remain closed until persistent approval and quota controls are implemented and separately reviewed.
 - Existing V4 n8n workflow is present and inactive.
 
 ## Out of scope
