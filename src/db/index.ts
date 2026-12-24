@@ -163,6 +163,35 @@ export class LeadDatabase {
         created_at TEXT DEFAULT CURRENT_TIMESTAMP
       );
 
+      -- Provider-neutral gateway policy is persistent and default-deny. No
+      -- rows are seeded; all verification flags and quota limits default closed.
+      CREATE TABLE IF NOT EXISTS ai_model_approvals (
+        provider TEXT NOT NULL CHECK (provider IN ('freellmapi', 'openrouter', 'google-ai-studio')),
+        model TEXT NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)),
+        zero_cost_verified INTEGER NOT NULL DEFAULT 0 CHECK (zero_cost_verified IN (0, 1)),
+        account_quota_verified INTEGER NOT NULL DEFAULT 0 CHECK (account_quota_verified IN (0, 1)),
+        billing_hard_stop_verified INTEGER NOT NULL DEFAULT 0 CHECK (billing_hard_stop_verified IN (0, 1)),
+        commercial_use_verified INTEGER NOT NULL DEFAULT 0 CHECK (commercial_use_verified IN (0, 1)),
+        daily_limit INTEGER NOT NULL DEFAULT 0 CHECK (daily_limit >= 0),
+        requests_per_minute INTEGER NOT NULL DEFAULT 0 CHECK (requests_per_minute >= 0),
+        evidence_json TEXT NOT NULL DEFAULT '{}',
+        approved_by TEXT,
+        approved_at TEXT,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (provider, model)
+      );
+
+      CREATE TABLE IF NOT EXISTS ai_quota_reservations (
+        id TEXT PRIMARY KEY,
+        provider TEXT NOT NULL CHECK (provider IN ('freellmapi', 'openrouter', 'google-ai-studio')),
+        model TEXT NOT NULL,
+        timestamp INTEGER NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_ai_quota_provider_model_time
+        ON ai_quota_reservations(provider, model, timestamp);
+
       CREATE TABLE IF NOT EXISTS openrouter_models (
         model_id TEXT PRIMARY KEY,
         provider TEXT NOT NULL,
@@ -1129,6 +1158,93 @@ export class LeadDatabase {
       remaining,
       resetsAt,
     };
+  }
+
+  /**
+   * Read only exact provider/model approvals. Empty table means the gateway is
+   * closed. No model catalogue or provider key can implicitly create approval.
+   */
+  getAiModelApprovals(): Array<{
+    provider: 'freellmapi' | 'openrouter' | 'google-ai-studio';
+    model: string;
+    enabled: boolean;
+    zeroCostVerified: boolean;
+    accountQuotaVerified: boolean;
+    billingHardStopVerified: boolean;
+    commercialUseVerified: boolean;
+    dailyLimit: number;
+    requestsPerMinute: number;
+  }> {
+    const rows = this.db.prepare(`
+      SELECT provider, model, enabled, zero_cost_verified, account_quota_verified,
+             billing_hard_stop_verified, commercial_use_verified, daily_limit,
+             requests_per_minute
+      FROM ai_model_approvals
+      ORDER BY CASE provider
+        WHEN 'freellmapi' THEN 1
+        WHEN 'openrouter' THEN 2
+        WHEN 'google-ai-studio' THEN 3
+        ELSE 4 END, model
+    `).all();
+    return rows.map((row: any) => ({
+      provider: row.provider,
+      model: row.model,
+      enabled: row.enabled === 1,
+      zeroCostVerified: row.zero_cost_verified === 1,
+      accountQuotaVerified: row.account_quota_verified === 1,
+      billingHardStopVerified: row.billing_hard_stop_verified === 1,
+      commercialUseVerified: row.commercial_use_verified === 1,
+      dailyLimit: row.daily_limit,
+      requestsPerMinute: row.requests_per_minute,
+    }));
+  }
+
+  /**
+   * Atomic provider+model quota reservation. The limits are supplied from the
+   * exact approval record; zero, negative, fractional or unsafe limits block.
+   * A transaction prevents concurrent requests from exceeding either window.
+   */
+  reserveAiQuotaSlotAtomic(
+    provider: 'freellmapi' | 'openrouter' | 'google-ai-studio',
+    model: string,
+    dailyLimit: number,
+    requestsPerMinute: number,
+    now = Date.now(),
+  ): boolean {
+    if (!model || !Number.isSafeInteger(dailyLimit) || dailyLimit <= 0 ||
+        !Number.isSafeInteger(requestsPerMinute) || requestsPerMinute <= 0 ||
+        !Number.isSafeInteger(now) || now <= 0) return false;
+
+    const startOfDay = new Date(now);
+    startOfDay.setUTCHours(0, 0, 0, 0);
+    const dayStart = startOfDay.getTime();
+    const minuteStart = now - 60000;
+
+    try {
+      const reserve = this.db.transaction(() => {
+        const daily = this.db.prepare(`
+          SELECT COUNT(*) AS count FROM ai_quota_reservations
+          WHERE provider = ? AND model = ? AND timestamp >= ? AND timestamp <= ?
+        `).get(provider, model, dayStart, now)?.count ?? 0;
+        if (daily >= dailyLimit) return false;
+
+        const minute = this.db.prepare(`
+          SELECT COUNT(*) AS count FROM ai_quota_reservations
+          WHERE provider = ? AND model = ? AND timestamp > ? AND timestamp <= ?
+        `).get(provider, model, minuteStart, now)?.count ?? 0;
+        if (minute >= requestsPerMinute) return false;
+
+        const inserted = this.db.prepare(`
+          INSERT INTO ai_quota_reservations (id, provider, model, timestamp)
+          VALUES (?, ?, ?, ?)
+        `).run(require('crypto').randomUUID(), provider, model, now);
+        return inserted.changes === 1;
+      });
+      return reserve();
+    } catch {
+      // Fail closed if storage is unavailable or a reservation cannot be written.
+      return false;
+    }
   }
 
   close(): void {
