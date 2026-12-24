@@ -1116,6 +1116,15 @@ async function processResearchTask(
           result.source ?? 'manual'
         );
 
+        const verificationStatus = researchResult?.verification.status ?? 'not_run';
+        const analysisStatus = researchResult
+          ? (researchResult.verification.status === 'verified'
+            ? 'analysis_verified'
+            : researchResult.verification.status === 'needs_revision'
+              ? 'analysis_needs_revision'
+              : 'analysis_verification_failed')
+          : (quotaError ? 'analysis_quota_limited' : 'analysis_unavailable');
+
         const leadInput: LeadInput = {
           name: result.name,
           email: result.email ?? undefined,
@@ -1130,6 +1139,18 @@ async function processResearchTask(
           metadata: {
             ...result.metadata,
             ...(legacySource ? { _legacySource: legacySource } : {}),
+            researchProvenance: {
+              taskId: id,
+              recordStatus: 'discovery_candidate_unverified',
+              analysisStatus,
+              verificationStatus,
+              assessedAt: researchResult?.timestamp.toISOString() ?? null,
+              // A verified analysis is not verification of the business identity,
+              // contact details, website ownership, or permission to contact.
+              businessIdentityVerified: false,
+              contactDetailsVerified: false,
+              outreachAuthorized: false,
+            },
           } as Record<string, unknown>,
         };
 
