@@ -1161,6 +1161,66 @@ export class LeadDatabase {
   }
 
   /**
+   * Persist a provider/model approval only when the evidence packet is complete.
+   * This method is intentionally not exposed as an unauthenticated HTTP route.
+   */
+  saveAiModelApproval(input: {
+    provider: 'freellmapi' | 'openrouter' | 'google-ai-studio';
+    model: string;
+    dailyLimit: number;
+    requestsPerMinute: number;
+    approvedBy: string;
+    evidence: {
+      zeroCostSource: string;
+      accountEligibilitySource: string;
+      quotaSource: string;
+      billingHardStopSource: string;
+      commercialUseSource: string;
+      verifiedAt: string;
+    };
+  }): boolean {
+    if (!input.model?.trim() || input.model.length > 200 ||
+        !input.approvedBy?.trim() || input.approvedBy.length > 120 ||
+        !Number.isSafeInteger(input.dailyLimit) || input.dailyLimit <= 0 ||
+        !Number.isSafeInteger(input.requestsPerMinute) || input.requestsPerMinute <= 0) return false;
+
+    const evidenceValues = [
+      input.evidence?.zeroCostSource,
+      input.evidence?.accountEligibilitySource,
+      input.evidence?.quotaSource,
+      input.evidence?.billingHardStopSource,
+      input.evidence?.commercialUseSource,
+    ];
+    if (evidenceValues.some(value => typeof value !== 'string' || !/^https:\/\//i.test(value) || value.length > 2048)) return false;
+    if (!input.evidence.verifiedAt || !Number.isFinite(Date.parse(input.evidence.verifiedAt))) return false;
+
+    try {
+      this.db.prepare(`
+        INSERT INTO ai_model_approvals (
+          provider, model, enabled, zero_cost_verified, account_quota_verified,
+          billing_hard_stop_verified, commercial_use_verified, daily_limit,
+          requests_per_minute, evidence_json, approved_by, approved_at, updated_at
+        ) VALUES (?, ?, 1, 1, 1, 1, 1, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        ON CONFLICT(provider, model) DO UPDATE SET
+          enabled = 1, zero_cost_verified = 1, account_quota_verified = 1,
+          billing_hard_stop_verified = 1, commercial_use_verified = 1,
+          daily_limit = excluded.daily_limit,
+          requests_per_minute = excluded.requests_per_minute,
+          evidence_json = excluded.evidence_json,
+          approved_by = excluded.approved_by,
+          approved_at = excluded.approved_at,
+          updated_at = CURRENT_TIMESTAMP
+      `).run(
+        input.provider, input.model.trim(), input.dailyLimit, input.requestsPerMinute,
+        JSON.stringify(input.evidence), input.approvedBy.trim(), input.evidence.verifiedAt,
+      );
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
    * Read only exact provider/model approvals. Empty table means the gateway is
    * closed. No model catalogue or provider key can implicitly create approval.
    */
@@ -1224,17 +1284,39 @@ export class LeadDatabase {
 
     try {
       const reserve = this.db.transaction(() => {
+        const exactApproval = this.db.prepare(`
+          SELECT daily_limit, requests_per_minute FROM ai_model_approvals
+          WHERE provider = ? AND model = ? AND enabled = 1
+            AND zero_cost_verified = 1 AND account_quota_verified = 1
+            AND billing_hard_stop_verified = 1 AND commercial_use_verified = 1
+        `).get(provider, model);
+        if (!exactApproval || exactApproval.daily_limit !== dailyLimit ||
+            exactApproval.requests_per_minute !== requestsPerMinute) return false;
+
+        // Providers may share account-level limits across multiple models.
+        // Apply the strictest approved limit and count all models together.
+        const providerLimits = this.db.prepare(`
+          SELECT MIN(daily_limit) AS daily_limit, MIN(requests_per_minute) AS requests_per_minute
+          FROM ai_model_approvals
+          WHERE provider = ? AND enabled = 1 AND zero_cost_verified = 1
+            AND account_quota_verified = 1 AND billing_hard_stop_verified = 1
+            AND commercial_use_verified = 1
+        `).get(provider);
+        const effectiveDailyLimit = providerLimits?.daily_limit ?? 0;
+        const effectiveMinuteLimit = providerLimits?.requests_per_minute ?? 0;
+        if (effectiveDailyLimit <= 0 || effectiveMinuteLimit <= 0) return false;
+
         const daily = this.db.prepare(`
           SELECT COUNT(*) AS count FROM ai_quota_reservations
-          WHERE provider = ? AND model = ? AND timestamp >= ? AND timestamp <= ?
-        `).get(provider, model, dayStart, now)?.count ?? 0;
-        if (daily >= dailyLimit) return false;
+          WHERE provider = ? AND timestamp >= ? AND timestamp <= ?
+        `).get(provider, dayStart, now)?.count ?? 0;
+        if (daily >= effectiveDailyLimit) return false;
 
         const minute = this.db.prepare(`
           SELECT COUNT(*) AS count FROM ai_quota_reservations
-          WHERE provider = ? AND model = ? AND timestamp > ? AND timestamp <= ?
-        `).get(provider, model, minuteStart, now)?.count ?? 0;
-        if (minute >= requestsPerMinute) return false;
+          WHERE provider = ? AND timestamp > ? AND timestamp <= ?
+        `).get(provider, minuteStart, now)?.count ?? 0;
+        if (minute >= effectiveMinuteLimit) return false;
 
         const inserted = this.db.prepare(`
           INSERT INTO ai_quota_reservations (id, provider, model, timestamp)
