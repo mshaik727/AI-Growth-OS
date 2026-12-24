@@ -881,7 +881,9 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
       })),
       modelQuotas,
       modelQuotaAuthority: 'provider-shared local reservations; account-level limits require independent evidence',
-      modelAccountQuotaVerified: modelQuotas.length > 0 && modelQuotas.every(item =>
+      modelAccountQuotaVerified: dependencies.zeroCostPolicy
+        ? zeroCostPolicy.quotaVerified === true
+        : modelQuotas.length > 0 && modelQuotas.every(item =>
         item.enabled && item.zeroCostVerified && item.accountQuotaVerified &&
         item.billingHardStopVerified && item.commercialUseVerified
       ),
