@@ -606,7 +606,7 @@
       ],
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "const rows=$input.all().map(x=>x.json??{});return [{json:{status:\"completed\",resultStatus:\"no_contact_qualified_leads\",workflowRunId:$('02 — Validate Request + Create Run ID').first().json.workflowRunId,examined:rows.length,qualified:0,persisted:0,reason:\"No candidate had a phone number, email address, or social-profile link. No AI assessment or CRM write was attempted for these candidates.\",outreachMessagesSent:0,realProviderCalls:0,realCrmWrites:0}}];"
+        "jsCode": "const rows=$input.all().map(x=>x.json??{});return [{json:{status:\"completed\",resultStatus:\"no_contact_qualified_leads\",workflowRunId:$('02 — Validate Request + Create Run ID').first().json.workflowRunId,examined:rows.length,qualified:0,persisted:0,reason:\"No candidate had a phone number, email address, or social-profile link. No AI assessment or CRM write was attempted for these candidates.\",outreachMessagesSent:0,providerSearchExecuted:true,realAIProviderCalls:0,realCrmWrites:0}}];"
       },
       "id": "v4-safe-stop-no-contact",
       "notes": "Execution sequence 29 of 29. Stops candidates without a contact channel before AI assessment and CRM persistence."
