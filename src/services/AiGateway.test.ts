@@ -55,10 +55,10 @@ testRunner('uses FreeLLMAPI → OpenRouter → Google AI Studio priority and fai
 testRunner('does not fail over on authentication or billing errors', async () => {
   let fallbackCalled = false;
   const gateway = new AiGateway([
-    adapter('google-ai-studio', async () => { throw new Error('HTTP 401 unauthorized'); }),
+    adapter('freellmapi', async () => { throw new Error('HTTP 401 unauthorized'); }),
     adapter('openrouter', async () => { fallbackCalled = true; return { content: 'should not run' }; }),
   ], [
-    approval('google-ai-studio', 'gemini-model'),
+    approval('freellmapi', 'local-model'),
     approval('openrouter', 'openrouter-model'),
   ], quota);
 
@@ -82,10 +82,10 @@ testRunner('moves to next provider when local quota reservation is denied', asyn
     reserve: async provider => provider === 'openrouter',
   };
   const gateway = new AiGateway([
-    adapter('google-ai-studio', async () => ({ content: 'unused' })),
+    adapter('freellmapi', async () => ({ content: 'unused' })),
     adapter('openrouter', async () => { secondCalled = true; return { content: 'ok' }; }),
   ], [
-    approval('google-ai-studio', 'gemini-model'),
+    approval('freellmapi', 'local-model'),
     approval('openrouter', 'openrouter-model'),
   ], reservations);
   const result = await gateway.generate(request);
@@ -103,10 +103,10 @@ testRunner('does not call providers for quota-exhausted or unapproved models', a
 
 testRunner('unavailable provider can be skipped without exposing secrets', async () => {
   const gateway = new AiGateway([
-    { id: 'google-ai-studio', isConfigured: () => false, generate: async () => { throw new Error('must not run'); } },
+    { id: 'freellmapi', isConfigured: () => false, generate: async () => { throw new Error('must not run'); } },
     adapter('openrouter', async () => ({ content: 'ok' })),
   ], [
-    approval('google-ai-studio', 'gemini-model'),
+    approval('freellmapi', 'local-model'),
     approval('openrouter', 'openrouter-model'),
   ], quota);
   const result = await gateway.generate(request);

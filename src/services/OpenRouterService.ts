@@ -89,6 +89,10 @@ export class OpenRouterService {
     this.halfOpenGate = this.createHalfOpenGate();
   }
 
+  isConfigured(): boolean {
+    return Boolean(this.apiKey);
+  }
+
   isFreeModel(modelId: string): boolean {
     const modelInfo = this.db.getModelInfo(modelId);
     return modelInfo?.is_free === 1;
