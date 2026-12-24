@@ -9,6 +9,7 @@ const evidence = {
   billingHardStopSource: 'https://provider.example/billing-controls',
   commercialUseSource: 'https://provider.example/terms',
   verifiedAt: '2026-12-24T00:00:00.000Z',
+  expectedRoutedVia: 'fixture-upstream-route',
 };
 
 function approve(db: LeadDatabase, provider: 'freellmapi' | 'openrouter' | 'google-ai-studio', model: string, dailyLimit = 2, requestsPerMinute = 1) {
