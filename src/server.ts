@@ -32,6 +32,10 @@ const config = {
   // Current LLM adapter. This does not approve a model as zero-cost.
   OPENROUTER_API_KEY: process.env.OPENROUTER_API_KEY || '',
   OPENROUTER_BASE_URL: process.env.OPENROUTER_BASE_URL || 'https://openrouter.ai/api/v1',
+  // Credentials configure adapters only; persistent approvals remain default-deny.
+  FREE_LLMAPI_API_KEY: process.env.FREE_LLMAPI_API_KEY || '',
+  FREE_LLMAPI_BASE_URL: process.env.FREE_LLMAPI_BASE_URL || 'http://127.0.0.1:31415/v1',
+  GEMINI_API_KEY: process.env.GEMINI_API_KEY || '',
 };
 
 async function createServer() {

@@ -13,14 +13,12 @@ import { SerpApiProvider } from '../providers/SerpApiProvider';
 import { CrawlerService } from '../services/CrawlerService';
 import { ContentExtractor } from '../services/ContentExtractor';
 import { OpenRouterService } from '../services/OpenRouterService';
+import { AiGateway } from '../services/AiGateway';
+import { OpenRouterAiAdapter } from '../services/AiProviderAdapters';
+import { createRuntimeAiGateway } from '../services/AiGatewayRuntime';
 import { ResearchOrchestrationService, ResearchResult } from '../services/ResearchOrchestrationService';
 import { Lead, LeadInput, LeadModel, normalizeLeadSource, MetadataValidationError } from '../models/Lead';
 import { randomUUID } from 'crypto';
-
-// The current ResearchOrchestrationService deliberately uses these two exact
-// model IDs. Never allow a different policy list to pass the task route while
-// the service still calls hard-coded model identifiers.
-const RESEARCH_REQUIRED_MODELS = ['qwen/qwen3.8-27b:free', 'google/gemma-4-31b-it:free'] as const;
 
 const MAX_LEAD_METADATA_BYTES = 64 * 1024;
 const LEAD_STRING_LIMITS: Record<string, number> = {
@@ -200,7 +198,7 @@ function updateDiscoveryControls(){
  el('customPrompt').disabled=el('promptTemplate').value!=='custom';
  el('run').disabled=!(gateReady&&valid&&withinQuota);
  el('run').textContent=!gateReady?'Start discovery — safely locked':(!valid?'Complete search details':(!withinQuota?'Reduce limit to '+maxSafeLeads+' or fewer':'Start discovery'));
- el('capacity').textContent=gateReady?'Safe batch capacity: '+maxSafeLeads:'Search locked';
+ el('capacity').textContent=gateReady?'Maximum batch size: '+maxSafeLeads:'Search locked';
  el('capacity').className='pill '+(gateReady?'ok':'blocked');
 }
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
@@ -224,26 +222,23 @@ async function loadHistory(){
  }
  async function load(){
  try{
-  var values=await Promise.all([json('/dashboard/stats'),json('/providers/quotas')]);
-  var s=values[0],p=values[1],g=p.zeroCostGate||{};
+  var values=await Promise.all([json('/dashboard/stats'),json('/providers/quotas'),json('/ai-gateway/status')]);
+  var s=values[0],p=values[1],ai=values[2],g=p.zeroCostGate||{};
   el('total').textContent=s.total||0;el('qualified').textContent=s.qualified||0;el('review').textContent=s.needsReview||0;el('websites').textContent=s.withWebsite||0;
-  var required=['qwen/qwen3.8-27b:free','google/gemma-4-31b-it:free'];
   var providersPolicy=g.verified===true&&Array.isArray(g.eligibleProviders)&&g.eligibleProviders.length>0;
   var providerReady=providersPolicy&&(p.providerAvailability||[]).some(function(x){return g.eligibleProviders.some(function(name){return String(name).toLowerCase()===String(x.name).toLowerCase()})&&x.locallyAvailable===true&&x.enabledByZeroCostAllowlist===true});
-  var modelsReady=g.modelsVerified===true&&Array.isArray(g.eligibleModels)&&g.eligibleModels.length===required.length&&required.every(function(id,index){return g.eligibleModels[index]===id});
-  var accountQuotaReady=g.quotaVerified===true&&p.modelAccountQuotaVerified===true;
-  var quotas=p.modelQuotas||[],quotaRows=required.map(function(id){return quotas.find(function(q){return q.modelId===id})}).filter(Boolean);
-  var quotaValid=quotaRows.length===required.length&&quotaRows.every(function(q){return Number.isFinite(Number(q.remaining))&&Number.isFinite(Number(q.remainingThisMinute))});
-  maxSafeLeads=quotaValid?Math.max(0,Math.min(8,Math.floor(Math.min.apply(null,quotaRows.map(function(q){return Number(q.remaining)}))/2),Math.floor(Math.min.apply(null,quotaRows.map(function(q){return Number(q.remainingThisMinute)}))/2))):0;
+  var approvals=ai.approvals||[],distinctModels=new Set(approvals.map(function(x){return x.model}));
+  var modelsReady=ai.approvedModelCount>=2&&distinctModels.size>=2;
+  var accountQuotaReady=modelsReady&&approvals.filter(function(x){return x.enabled}).length>=2&&approvals.every(function(x){return x.enabled&&x.zeroCostVerified&&x.accountQuotaVerified&&x.billingHardStopVerified&&x.commercialUseVerified});
+  var quotaValid=modelsReady&&approvals.every(function(x){return Number.isSafeInteger(x.dailyLimit)&&x.dailyLimit>0&&Number.isSafeInteger(x.requestsPerMinute)&&x.requestsPerMinute>0});
+  maxSafeLeads=providerReady&&modelsReady&&accountQuotaReady&&quotaValid?8:0;
   gateReady=providerReady&&modelsReady&&accountQuotaReady&&quotaValid&&maxSafeLeads>0;
   el('system').textContent=gateReady?'Ready for gated tests':'Discovery safely paused';el('system').className='pill '+(gateReady?'ok':'blocked');
-  var gateText=gateReady?'Backend confirms the exact V4 provider/model allowlists, independently verified account quotas and configured local capacity.':'Zero-cost gate is closed. '+(g.reason||'No provider/model pair has been approved and verified yet.');
-  if(providerReady&&modelsReady&&!accountQuotaReady) gateText='Account-level free quotas, reset rules and hard-stop protections are not independently verified. Local counters are not proof of provider account limits.';
-  if(providerReady&&modelsReady&&accountQuotaReady&&!quotaValid) gateText='Configured local model quota counters are missing or invalid. Discovery stays blocked.';
-  if(!providerReady&&providersPolicy) gateText='An allowlisted provider is not currently locally available. No search request can start.';
-  if(providerReady&&modelsReady&&quotaValid&&maxSafeLeads===0) gateText='No safe model quota capacity remains. Discovery stays blocked.';
+  var gateText=gateReady?'Backend confirms approved providers and distinct AI models. Quotas are reserved atomically before each AI request.':'Zero-cost gate is closed. '+(ai.zeroCostGate||g.reason||'No provider/model pair has been approved and verified yet.');
+  if(providerReady&&modelsReady&&!accountQuotaReady) gateText='Provider account eligibility, quotas, billing hard-stops and commercial terms are not all independently verified.';
+  if(!providerReady&&providersPolicy) gateText='An allowlisted discovery provider is not currently locally available. No search request can start.';
   el('gate').textContent=gateText;
-  el('discoveryGate').textContent=gateText+' '+(gateReady?'Maximum safe batch now: '+maxSafeLeads+'.':'No paid fallback is permitted.');
+  el('discoveryGate').textContent=gateText+' '+(gateReady?'Maximum batch size: '+maxSafeLeads+'.':'No paid fallback is permitted.');
   el('providers').innerHTML=(p.providerAvailability||[]).map(function(x){var allowed=x.enabledByZeroCostAllowlist&&x.locallyAvailable;return '<div class="provider"><span>'+esc(x.name)+'</span><span class="pill '+(allowed?'ok':'blocked')+'">'+(allowed?'Allowlisted':'Blocked')+'</span></div>'}).join('')||'<span class="muted">No providers registered.</span>';
   updateDiscoveryControls();
   await loadLeads();
@@ -288,6 +283,7 @@ showLogin('');
 export interface RouteDependencies {
   registry?: ProviderRegistry;
   openRouterService?: OpenRouterService;
+  aiGateway?: AiGateway;
   crawler?: CrawlerService;
   extractor?: ContentExtractor;
   // Explicit dependency injection for deterministic tests only. Production startup
@@ -309,6 +305,17 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
   const crawler = dependencies.crawler || new CrawlerService();
   const extractor = dependencies.extractor || new ContentExtractor();
   const openRouterService = dependencies.openRouterService || new OpenRouterService(config.OPENROUTER_API_KEY, config.OPENROUTER_BASE_URL);
+  // The legacy policy injection exists only for deterministic route tests. Real
+  // startup always loads exact approvals from SQLite and has no seeded models.
+  const aiGateway = dependencies.aiGateway || (dependencies.zeroCostPolicy
+    ? new AiGateway([new OpenRouterAiAdapter(openRouterService)],
+        (dependencies.zeroCostPolicy.eligibleModels || []).map((model: string) => ({
+          provider: 'openrouter' as const, model, enabled: true, zeroCostVerified: true,
+          accountQuotaVerified: true, billingHardStopVerified: true, commercialUseVerified: true,
+          dailyLimit: 50, requestsPerMinute: 20,
+        })),
+        { reserve: async () => true })
+    : createRuntimeAiGateway(db, config));
 
   // Register every adapter so the dashboard can show configured and blocked
   // providers. Missing credentials and zero-cost policy are checked before use.
@@ -327,6 +334,36 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
 
   app.get('/health', async (request, reply) => {
     return { status: 'ok', timestamp: new Date().toISOString() };
+  });
+
+  app.get('/ai-gateway/status', async () => {
+    const approvals = db.getAiModelApprovals();
+    const approved = approvals.filter(item =>
+      item.enabled && item.zeroCostVerified && item.accountQuotaVerified &&
+      item.billingHardStopVerified && item.commercialUseVerified &&
+      Number.isSafeInteger(item.dailyLimit) && item.dailyLimit > 0 &&
+      Number.isSafeInteger(item.requestsPerMinute) && item.requestsPerMinute > 0
+    );
+    return {
+      status: approved.length > 0 ? 'approval_configured_dispatch_still_policy_gated' : 'blocked_default_deny',
+      zeroCostGate: 'CLOSED unless exact provider/model approvals and quotas are independently verified',
+      approvedModelCount: approved.length,
+      providers: ['freellmapi', 'openrouter', 'google-ai-studio'],
+      priority: ['freellmapi', 'openrouter', 'google-ai-studio'],
+      approvals: approvals.map(item => ({
+        provider: item.provider,
+        model: item.model,
+        enabled: item.enabled,
+        zeroCostVerified: item.zeroCostVerified,
+        accountQuotaVerified: item.accountQuotaVerified,
+        billingHardStopVerified: item.billingHardStopVerified,
+        commercialUseVerified: item.commercialUseVerified,
+        dailyLimit: item.dailyLimit,
+        requestsPerMinute: item.requestsPerMinute,
+      })),
+      credentialsExposed: false,
+      liveProviderCallsMade: false,
+    };
   });
 
   app.get('/dashboard', async (request, reply) => {
@@ -598,8 +635,19 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     if (unsupportedTaskField) {
       return reply.status(400).send({ error: `Unsupported research task field: ${unsupportedTaskField}` });
     }
-    if (zeroCostPolicy.verified !== true || zeroCostPolicy.eligibleProviders.length === 0 || zeroCostPolicy.modelsVerified !== true || zeroCostPolicy.quotaVerified !== true || zeroCostPolicy.eligibleModels.length !== RESEARCH_REQUIRED_MODELS.length || !RESEARCH_REQUIRED_MODELS.every((modelId, index) => zeroCostPolicy.eligibleModels[index] === modelId)) {
-      return reply.status(503).send({ error: 'Blocked by zero-cost policy: discovery providers, AI models and account-level model quotas are not all verified and allowlisted.', type: 'zero_cost_gate_blocked' });
+    const persistedApprovals = db.getAiModelApprovals().filter(item =>
+      item.enabled && item.zeroCostVerified && item.accountQuotaVerified &&
+      item.billingHardStopVerified && item.commercialUseVerified &&
+      Number.isSafeInteger(item.dailyLimit) && item.dailyLimit > 0 &&
+      Number.isSafeInteger(item.requestsPerMinute) && item.requestsPerMinute > 0
+    );
+    const testApprovalsPresent = Boolean(dependencies.zeroCostPolicy &&
+      dependencies.zeroCostPolicy.modelsVerified === true &&
+      dependencies.zeroCostPolicy.quotaVerified === true &&
+      (dependencies.zeroCostPolicy.eligibleModels?.length || 0) >= 2);
+    if (zeroCostPolicy.verified !== true || zeroCostPolicy.eligibleProviders.length === 0 ||
+        (persistedApprovals.length < 2 && !testApprovalsPresent)) {
+      return reply.status(503).send({ error: 'Blocked by zero-cost policy: discovery providers and at least two independently approved AI models with account-level quotas and billing hard-stops are required.', type: 'zero_cost_gate_blocked' });
     }
     const id = randomUUID();
 
@@ -616,7 +664,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     }
 
     try {
-      await processResearchTask(id, db, registry, openRouterService, extractor, zeroCostPolicy.eligibleProviders);
+      await processResearchTask(id, db, registry, aiGateway, extractor, zeroCostPolicy.eligibleProviders);
     } catch (error) {
       console.error('Research task processing error:', error);
     }
@@ -704,12 +752,21 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
       return reply.status(400).send({ error: 'limit must be a whole number between 1 and 100' });
     }
 
-    const modelsMatchWorkflow = zeroCostPolicy.eligibleModels.length === RESEARCH_REQUIRED_MODELS.length &&
-      RESEARCH_REQUIRED_MODELS.every((modelId, index) => zeroCostPolicy.eligibleModels[index] === modelId);
+    const persistedApprovals = db.getAiModelApprovals().filter(item =>
+      item.enabled && item.zeroCostVerified && item.accountQuotaVerified &&
+      item.billingHardStopVerified && item.commercialUseVerified &&
+      Number.isSafeInteger(item.dailyLimit) && item.dailyLimit > 0 &&
+      Number.isSafeInteger(item.requestsPerMinute) && item.requestsPerMinute > 0
+    );
+    const approvedModelIds = dependencies.zeroCostPolicy
+      ? zeroCostPolicy.eligibleModels
+      : persistedApprovals.map(item => item.model);
+    const testModelPolicyReady = !dependencies.zeroCostPolicy ||
+      (zeroCostPolicy.modelsVerified === true && zeroCostPolicy.quotaVerified === true);
     if (zeroCostPolicy.verified !== true || zeroCostPolicy.eligibleProviders.length === 0 ||
-        zeroCostPolicy.modelsVerified !== true || zeroCostPolicy.quotaVerified !== true || !modelsMatchWorkflow) {
+        !testModelPolicyReady || new Set(approvedModelIds).size < 2) {
       return reply.status(503).send({
-        error: 'Blocked by zero-cost policy: approved providers, the exact V4 model pair and independently verified account-level model quotas are required before a discovery run.',
+        error: 'Blocked by zero-cost policy: approved discovery providers and at least two exact, independently verified AI models with account-level quotas are required before a discovery run.',
         type: 'zero_cost_gate_blocked',
       });
     }
@@ -722,20 +779,22 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
       });
     }
 
-    const quotaRows = RESEARCH_REQUIRED_MODELS.map(modelId => ({
-      modelId,
-      ...openRouterService.getQuotaInfo(modelId),
-    }));
-    const quotaDataValid = quotaRows.length === 2 && quotaRows.every(row =>
+    // The production gateway reserves provider-shared quota atomically immediately
+    // before each model dispatch. This legacy preflight is retained only for
+    // deterministic route fixtures; it is not the production quota authority.
+    const quotaRows = dependencies.zeroCostPolicy
+      ? approvedModelIds.map(modelId => ({ modelId, ...openRouterService.getQuotaInfo(modelId) }))
+      : [];
+    const quotaDataValid = !dependencies.zeroCostPolicy || quotaRows.every(row =>
       Number.isFinite(Number(row.remaining)) && Number.isFinite(Number(row.remainingThisMinute))
     );
-    const maxSafeLeads = quotaDataValid
+    const maxSafeLeads = dependencies.zeroCostPolicy
       ? Math.max(0, Math.min(8, ...quotaRows.map(row => Math.floor(Number(row.remaining) / 2)),
           ...quotaRows.map(row => Math.floor(Number(row.remainingThisMinute) / 2))))
-      : 0;
+      : limit;
     if (!quotaDataValid || maxSafeLeads < 1 || limit > maxSafeLeads) {
       return reply.status(503).send({
-        error: 'The requested lead limit exceeds the currently verified model quota capacity. No n8n run was started.',
+        error: 'The requested lead limit exceeds the currently available local quota capacity. No n8n run was started.',
         type: 'model_quota_capacity_blocked',
         maxSafeLeads,
       });
@@ -791,10 +850,31 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
 
   app.get('/providers/quotas', async (request, reply) => {
     const providerQuotas = registry.getQuotaInfo();
-    const modelQuotas = zeroCostPolicy.eligibleModels.map(modelId => ({
-      modelId,
-      ...openRouterService.getQuotaInfo(modelId),
-    }));
+    const modelQuotas = dependencies.zeroCostPolicy
+      ? zeroCostPolicy.eligibleModels.map(modelId => ({
+          modelId,
+          provider: 'openrouter',
+          enabled: true,
+          zeroCostVerified: true,
+          accountQuotaVerified: true,
+          billingHardStopVerified: true,
+          commercialUseVerified: true,
+          ...openRouterService.getQuotaInfo(modelId),
+          quotaAuthority: 'test fixture local counters only',
+        }))
+      : db.getAiModelApprovals().map(item => ({
+          modelId: item.model,
+          provider: item.provider,
+          dailyLimit: item.dailyLimit,
+          requestsPerMinute: item.requestsPerMinute,
+          enabled: item.enabled,
+          approvalEnabled: item.enabled,
+          zeroCostVerified: item.zeroCostVerified,
+          accountQuotaVerified: item.accountQuotaVerified,
+          billingHardStopVerified: item.billingHardStopVerified,
+          commercialUseVerified: item.commercialUseVerified,
+          quotaAuthority: 'provider-shared local reservation enforced before dispatch',
+        }));
 
     return {
       quotas: providerQuotas,
@@ -806,8 +886,13 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
         quotaAuthority: 'local_throttle_not_provider_confirmed_quota',
       })),
       modelQuotas,
-      modelQuotaAuthority: 'local_shared_openrouter_reservations_not_provider_confirmed_account_quota',
-      modelAccountQuotaVerified: zeroCostPolicy.quotaVerified === true,
+      modelQuotaAuthority: 'provider-shared local reservations; account-level limits require independent evidence',
+      modelAccountQuotaVerified: dependencies.zeroCostPolicy
+        ? zeroCostPolicy.quotaVerified === true
+        : modelQuotas.length > 0 && modelQuotas.every(item =>
+        item.enabled && item.zeroCostVerified && item.accountQuotaVerified &&
+        item.billingHardStopVerified && item.commercialUseVerified
+      ),
       zeroCostGate: zeroCostPolicy,
     };
   });
@@ -905,8 +990,10 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
   });
 
   app.post('/openrouter/generate', async (request, reply) => {
-    if (zeroCostPolicy.modelsVerified !== true || zeroCostPolicy.quotaVerified !== true || zeroCostPolicy.eligibleModels.length === 0) {
-      return reply.status(503).send({ error: 'Blocked by zero-cost policy: model access, account-level free quotas and hard-stop protections are not all independently verified.', type: 'zero_cost_gate_blocked' });
+    if (!db.getAiModelApprovals().some(item => item.enabled && item.zeroCostVerified &&
+      item.accountQuotaVerified && item.billingHardStopVerified && item.commercialUseVerified &&
+      item.dailyLimit > 0 && item.requestsPerMinute > 0) && !dependencies.zeroCostPolicy) {
+      return reply.status(503).send({ error: 'Blocked by zero-cost policy: no exact provider/model approval is stored.', type: 'zero_cost_gate_blocked' });
     }
     const data = request.body as {
       model: string;
@@ -923,19 +1010,35 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     if (!data.messages || !Array.isArray(data.messages)) {
       return reply.status(400).send({ error: 'messages array required' });
     }
-    if (!zeroCostPolicy.eligibleModels.includes(data.model)) {
-      return reply.status(403).send({ error: 'Requested model is not on the exact verified zero-cost allowlist.', type: 'model_not_allowlisted' });
+    const persistedModelApproval = db.getAiModelApprovals().some(item =>
+      item.model === data.model && item.enabled && item.zeroCostVerified &&
+      item.accountQuotaVerified && item.billingHardStopVerified && item.commercialUseVerified &&
+      Number.isSafeInteger(item.dailyLimit) && item.dailyLimit > 0 &&
+      Number.isSafeInteger(item.requestsPerMinute) && item.requestsPerMinute > 0
+    );
+    const testModelApproval = Boolean(dependencies.zeroCostPolicy &&
+      dependencies.zeroCostPolicy.modelsVerified === true &&
+      dependencies.zeroCostPolicy.quotaVerified === true &&
+      dependencies.zeroCostPolicy.eligibleModels.includes(data.model));
+    if (!persistedModelApproval && !testModelApproval) {
+      return reply.status(403).send({ error: 'Requested model is not on the exact persistent zero-cost approval allowlist.', type: 'model_not_allowlisted' });
     }
 
     try {
-      const response = await openRouterService.generate({
+      const response = await aiGateway.generate({
         model: data.model,
         messages: data.messages,
-        max_tokens: data.max_tokens,
+        maxTokens: data.max_tokens,
         temperature: data.temperature,
-        top_p: data.top_p,
       });
-      return response;
+      return {
+        id: response.providerRequestId,
+        provider: response.provider,
+        model: response.model,
+        choices: [{ index: 0, message: { role: 'assistant', content: response.content }, finish_reason: 'stop' }],
+        usage: response.usage,
+        attempts: response.attempts,
+      };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
       if (message.includes('operator-reset') || message.includes('Quota reservation failed')) {
@@ -950,7 +1053,7 @@ async function processResearchTask(
   id: string,
   db: LeadDatabase,
   registry: ProviderRegistry,
-  openRouterService: OpenRouterService,
+  aiGateway: AiGateway,
   extractor: ContentExtractor,
   allowedProviderNames: string[]
 ) {
@@ -973,7 +1076,7 @@ async function processResearchTask(
     const searchResult = searchOutcome.results;
 
     // Step 2: Create orchestration service and run AI analysis
-    const orchestrator = new ResearchOrchestrationService(openRouterService, db);
+    const orchestrator = new ResearchOrchestrationService(aiGateway, db);
 
     let researchResult: ResearchResult | null = null;
     let quotaError = false;

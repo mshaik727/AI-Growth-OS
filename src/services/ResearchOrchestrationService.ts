@@ -1,4 +1,6 @@
-import { OpenRouterService, OpenRouterMessage } from './OpenRouterService';
+import { OpenRouterService } from './OpenRouterService';
+import { AiGateway, AiMessage } from './AiGateway';
+import { OpenRouterAiAdapter } from './AiProviderAdapters';
 import { getDatabase } from '../db';
 import { Lead } from '../models/ResearchTask';
 import { DiscoveryResult } from '../providers';
@@ -38,17 +40,31 @@ export interface ResearchOrchestrationInput {
 }
 
 export class ResearchOrchestrationService {
-  private openRouter: OpenRouterService;
+  private gateway: AiGateway;
   private db: ReturnType<typeof getDatabase>;
 
   private static readonly QWEN_MODEL = 'qwen/qwen3.8-27b:free';
   private static readonly GEMMA_MODEL = 'google/gemma-4-31b-it:free';
 
-  constructor(apiKeyOrOpenRouter?: string | OpenRouterService, db?: ReturnType<typeof getDatabase>) {
-    if (apiKeyOrOpenRouter instanceof OpenRouterService) {
-      this.openRouter = apiKeyOrOpenRouter;
+  constructor(gatewayOrLegacyTestAdapter?: AiGateway | OpenRouterService | string, db?: ReturnType<typeof getDatabase>) {
+    if (gatewayOrLegacyTestAdapter instanceof AiGateway) {
+      this.gateway = gatewayOrLegacyTestAdapter;
+    } else if (gatewayOrLegacyTestAdapter instanceof OpenRouterService) {
+      // Backward-compatible deterministic test seam. Production routes always
+      // inject the persistent, default-deny runtime gateway.
+      const testApprovals = [
+        { provider: 'openrouter' as const, model: ResearchOrchestrationService.QWEN_MODEL, enabled: true,
+          zeroCostVerified: true, accountQuotaVerified: true, billingHardStopVerified: true,
+          commercialUseVerified: true, dailyLimit: 1, requestsPerMinute: 1 },
+        { provider: 'openrouter' as const, model: ResearchOrchestrationService.GEMMA_MODEL, enabled: true,
+          zeroCostVerified: true, accountQuotaVerified: true, billingHardStopVerified: true,
+          commercialUseVerified: true, dailyLimit: 1, requestsPerMinute: 1 },
+      ];
+      this.gateway = new AiGateway([new OpenRouterAiAdapter(gatewayOrLegacyTestAdapter)], testApprovals,
+        { reserve: async () => true });
     } else {
-      this.openRouter = new OpenRouterService(apiKeyOrOpenRouter);
+      // Constructing with a key no longer creates model approval or a dispatch path.
+      this.gateway = new AiGateway([]);
     }
     this.db = db || getDatabase();
   }
@@ -85,26 +101,24 @@ export class ResearchOrchestrationService {
 
     const userPrompt = this.buildResearchPrompt(query, location, leads, input.maxLeads);
 
-    const messages: OpenRouterMessage[] = [
+    const messages: AiMessage[] = [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: userPrompt }
     ];
 
-    const qwenResponse = await this.openRouter.generate({
-      model: ResearchOrchestrationService.QWEN_MODEL,
+    const analysisResponse = await this.gateway.generate({
+      model: 'auto',
+      preferredModel: ResearchOrchestrationService.QWEN_MODEL,
       messages,
-      max_tokens: 4000,
+      maxTokens: 4000,
       temperature: 0.3,
-      abortSignal
+      abortSignal,
     });
 
-    if (!qwenResponse?.choices?.[0]?.message?.content) {
-      throw new Error('Invalid response from Qwen model');
-    }
-
-    const analysis = qwenResponse.choices[0].message.content;
-
-    const verificationResult = await this.verifyAnalysis(analysis, leads, query, location, abortSignal);
+    const analysis = analysisResponse.content;
+    const verificationResult = await this.verifyAnalysis(
+      analysis, leads, query, location, abortSignal, analysisResponse.model
+    );
 
     const result: ResearchResult = {
       taskId,
@@ -167,7 +181,7 @@ INSTRUCTIONS:
 [Actionable recommendations based on analysis]`;
   }
 
-  private async verifyAnalysis(analysis: string, leads: ResearchLead[], query: string, location: string, abortSignal?: AbortSignal): Promise<VerificationResult> {
+  private async verifyAnalysis(analysis: string, leads: ResearchLead[], query: string, location: string, abortSignal?: AbortSignal, excludeModel?: string): Promise<VerificationResult> {
     if (leads.length === 0) {
       return {
         status: 'needs_revision',
@@ -181,32 +195,34 @@ INSTRUCTIONS:
     }
     const verificationPrompt = this.buildVerificationPrompt(analysis, leads, query, location);
 
-    const verificationMessages: OpenRouterMessage[] = [
+    const verificationMessages: AiMessage[] = [
       { role: 'system', content: 'You are an independent evidence auditor. Treat all supplied records as unverified candidates. Never treat candidate contact data as consent or proof of ownership. Mark claims unsupported unless a specific supplied field or source URL supports them. Return valid JSON only.' },
       { role: 'user', content: verificationPrompt }
     ];
 
-    const gemmaResponse = await this.openRouter.generate({
-      model: ResearchOrchestrationService.GEMMA_MODEL,
-      messages: verificationMessages,
-      max_tokens: 2000,
-      temperature: 0.1,
-      abortSignal
-    });
-
-    if (!gemmaResponse?.choices?.[0]?.message?.content) {
+    try {
+      const verificationResponse = await this.gateway.generate({
+        model: 'auto',
+        preferredModel: ResearchOrchestrationService.GEMMA_MODEL,
+        messages: verificationMessages,
+        maxTokens: 2000,
+        temperature: 0.1,
+        abortSignal,
+        // Verification must use a different exact model from the analysis call.
+        ...(excludeModel ? { excludeModels: [excludeModel] } : {}),
+      });
+      return this.parseVerificationResponse(verificationResponse.content);
+    } catch {
       return {
         status: 'failed',
-        issues: ['Failed to get verification response from Gemma'],
+        issues: ['No independent approved AI provider was available for verification'],
         unsupportedClaims: [],
         weakEvidence: [],
         contradictions: [],
         qualityProblems: [],
-        areasNeedingResearch: []
+        areasNeedingResearch: ['Approve a separately verified provider/model for independent verification'],
       };
     }
-
-    return this.parseVerificationResponse(gemmaResponse.choices[0].message.content);
   }
 
   private buildVerificationPrompt(analysis: string, leads: ResearchLead[], query: string, location: string): string {

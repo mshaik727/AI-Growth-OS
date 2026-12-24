@@ -419,7 +419,7 @@ async function runTests(): Promise<void> {
       }
     }),
 
-    test('orchestrateResearch handles missing Qwen response content', async () => {
+    test('orchestrateResearch rejects an empty gateway response', async () => {
       const mockOpenRouter = new MockOpenRouterService();
 
       const qwenEmptyResponse: OpenRouterResponse = {
@@ -462,7 +462,7 @@ async function runTests(): Promise<void> {
         throw new Error('should have thrown for empty response');
       } catch (e) {
         const msg = (e as Error).message;
-        if (!msg.includes('Invalid response from Qwen')) {
+        if (!msg.includes('empty or unsupported response')) {
           throw e;
         }
       }

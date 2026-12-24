@@ -11,6 +11,9 @@ export interface AiGenerationRequest {
   maxTokens?: number;
   temperature?: number;
   abortSignal?: AbortSignal;
+  excludeProviders?: AiProviderId[];
+  excludeModels?: string[];
+  preferredModel?: string;
 }
 
 export interface AiGenerationResponse {
@@ -119,7 +122,11 @@ export class AiGateway {
 
     const attempts: AiGatewayResult['attempts'] = [];
     const orderedApprovals = PROVIDER_PRIORITY.flatMap(provider =>
-      this.approvals.filter(approval => approval.provider === provider && approval.enabled)
+      this.approvals.filter(approval => approval.provider === provider && approval.enabled &&
+        (!request.excludeProviders || !request.excludeProviders.includes(provider)) &&
+        (!request.excludeModels || !request.excludeModels.includes(approval.model)) &&
+        (request.model === 'auto' || approval.model === request.model))
+        .sort((a, b) => Number(b.model === request.preferredModel) - Number(a.model === request.preferredModel))
     );
 
     if (orderedApprovals.length === 0) {

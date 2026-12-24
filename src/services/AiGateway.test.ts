@@ -22,7 +22,7 @@ function adapter(
 }
 
 const quota: AiQuotaReservation = { reserve: async () => true };
-const request = { model: 'ignored-by-gateway', messages: [{ role: 'user' as const, content: 'fixture' }] };
+const request = { model: 'auto', messages: [{ role: 'user' as const, content: 'fixture' }] };
 
 testRunner('default gateway is fail-closed', async () => {
   const gateway = new AiGateway([], [], quota);
