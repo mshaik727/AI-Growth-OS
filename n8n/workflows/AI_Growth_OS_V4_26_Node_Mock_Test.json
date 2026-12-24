@@ -1,0 +1,741 @@
+{
+  "name": "AI Growth OS — V4 Complete Workflow MOCK TEST COPY (26 Nodes)",
+  "nodes": [
+    {
+      "name": "01 — Receive Discovery Request",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        160
+      ],
+      "parameters": {},
+      "id": "d5f41a54-4bd0-4172-9481-b9b8247a5f74",
+      "notes": "WHAT THIS NODE DOES (plain English)\nStarts when the dashboard sends a business-search request.\n\nExecution sequence: 1 of 26.",
+      "notesInFlow": true
+    },
+    {
+      "name": "02 — Validate Request + Create Run ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        160
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const input=$input.first()?.json??{}; const body=input.body??(Object.keys(input).length?input:{country:'India',city:'Bengaluru',location:'Bengaluru, India',query:'professional services',categories:['professional services'],opportunityTypes:['website_and_seo'],limit:1,enableAI:true});\nconst country=String(body.country??'India').trim();\nconst city=String(body.city??body.location??'').trim();\nconst location=String(body.location??[city,country].filter(Boolean).join(', ')).trim();\nconst query=String(body.query??body.prompt??body.industry??'businesses').trim();\nconst rawCategories=body.categories??body.businessCategories??(body.category?[body.category]:[]);\nconst categories=[...new Set((Array.isArray(rawCategories)?rawCategories:[rawCategories]).map(x=>String(x??'').trim()).filter(Boolean))].slice(0,10);\nif(!categories.length) categories.push(query);\nconst opportunityTypes=[...new Set((Array.isArray(body.opportunityTypes)?body.opportunityTypes:[body.opportunityType??'website_and_seo']).map(x=>String(x??'').trim()).filter(Boolean))];\nconst allowedOpportunityTypes=new Set(['website_development','seo_improvement','website_and_seo','both']);\nfor(const type of opportunityTypes) if(!allowedOpportunityTypes.has(type)) throw new Error('Unsupported opportunity type: '+type);\nconst limit=Math.min(100,Math.max(1,Number(body.limit??body.leadLimit??8)||8));\nif(!city) throw new Error('Request rejected: city is required.');\nif(!country) throw new Error('Request rejected: country is required.');\nreturn [{json:{query,country,city,location,categories,opportunityTypes,limit,workflowRunId:(typeof body.workflowRunId==='string'&&body.workflowRunId.length<=100?body.workflowRunId:'n8n-'+$execution.id),requestedAt:new Date().toISOString(),zeroCostOnly:true,excludeRetail:true,includeBusinessesWithAndWithoutWebsites:true,enableAI:body.enableAI!==false,providerPolicy:'fail_closed_requires_backend_zero_cost_verification',humanApprovalRequired:true}}];"
+      },
+      "id": "418cf268-e154-4bce-9d3a-df64adce085d",
+      "notes": "WHAT THIS NODE DOES (plain English)\nChecks the search details and creates a tracking number.\n\nExecution sequence: 2 of 26.",
+      "notesInFlow": true
+    },
+    {
+      "name": "03 — Check Backend Health",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        160
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{json:{status:\"ok\",service:\"AI Growth OS\",executionMode:\"MOCK_ONLY\"}}];"
+      },
+      "id": "deaaccad-ba9f-47c1-b73c-478740bf955f",
+      "notes": "WHAT THIS NODE DOES (plain English)\nChecks that the local AI Growth OS server is running.\n\nExecution sequence: 3 of 26.\\n\\nMOCK TEST COPY: no external calls, no credentials, no production writes.",
+      "notesInFlow": true
+    },
+    {
+      "name": "04 — Check Provider Availability",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        656,
+        160
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{json:{zeroCostGate:{verified:false,eligibleProviders:[],eligibleModels:[],modelsVerified:false,quotaVerified:false},providerAvailability:[],modelQuotas:[],executionMode:\"MOCK_ONLY\"}}];"
+      },
+      "id": "b967ee4a-e7df-4dce-b67e-67b2563249a74b",
+      "notes": "WHAT THIS NODE DOES (plain English)\nChecks which search providers the backend reports as available.\n\nExecution sequence: 4 of 26.\\n\\nSECURITY SETUP REQUIRED BEFORE USE\\nSelect the shared n8n Header Auth credential named AI Growth OS Local Admin. Its header name must be Authorization and its value must be Bearer followed by the local AI_GROWTH_OS_ADMIN_TOKEN. Never paste the token into workflow fields or export the credential.\\n\\nMOCK TEST COPY: no external calls, no credentials, no production writes.",
+      "notesInFlow": true
+    },
+    {
+      "name": "08 — Search Each Requested Category via Provider Registry",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1536,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const inputs=$input.all().map(x=>x.json??{});\nreturn inputs.map((x,i)=>({json:{results:[{id:\"mock-business-001\",name:\"Sample Professional Services\",category:x.category||\"professional services\",source:\"manual\",website:\"https://sample-business.example.test\",address:\"100 Test Road, Bengaluru, Karnataka, India\",description:\"Synthetic business record for workflow testing\",metadata:{sourceUrl:\"https://directory.example.test/sample-business-001\",placeId:\"mock-business-001\"}}],providers:[{name:\"MOCK_SEARCH\",status:\"succeeded\",resultCount:1}],executionMode:\"MOCK_ONLY\"}}));"
+      },
+      "id": "00996cbe-50c9-40ba-b4e9-6fc603440644",
+      "notes": "WHAT THIS NODE DOES (plain English)\nSearches each selected category in the chosen city through the backend.\n\nExecution sequence: 8 of 26.\\n\\nSECURITY SETUP REQUIRED BEFORE USE\\nSelect the shared n8n Header Auth credential named AI Growth OS Local Admin. Its header name must be Authorization and its value must be Bearer followed by the local AI_GROWTH_OS_ADMIN_TOKEN. Never paste the token into workflow fields or export the credential.\\n\\nMOCK TEST COPY: no external calls, no credentials, no production writes.",
+      "notesInFlow": true
+    },
+    {
+      "name": "09 — Normalize + Validate Named Businesses",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const req=$('02 — Validate Request + Create Run ID').first().json;\nconst incoming=$input.all().map(item=>item.json??{});\nlet rows=[];\nconst providerOutcomes=[];\nfor(let index=0;index<incoming.length;index++){\n  const response=incoming[index];\n  let payload=response.body&&typeof response.body==='object'?response.body:response;\n  if(typeof payload==='string'){try{payload=JSON.parse(payload);}catch{payload={};}}\n  const candidate=Array.isArray(payload)?payload:(payload.results??payload.data??payload.leads??payload.items??[]);\n  if(Array.isArray(candidate)) rows.push(...candidate);\n  const outcomes=Array.isArray(payload.providers)?payload.providers:(Array.isArray(payload.data?.providers)?payload.data.providers:[]);\n  for(const outcome of outcomes){\n    const status=['succeeded','no_results','failed','unavailable','blocked'].includes(outcome?.status)?outcome.status:'failed';\n    providerOutcomes.push({category:req.categories[index]??null,searchIndex:index,provider:String(outcome?.name??'unknown'),status,resultCount:Number.isFinite(Number(outcome?.resultCount))?Math.max(0,Number(outcome.resultCount)):0,error:typeof outcome?.error==='string'?outcome.error.slice(0,500):undefined});\n  }\n}\nconst generic=new Set(['','business','businesses','clinic','clinics','dental clinic','dental clinics','dentist','dentists','restaurant','restaurants','store','shop','company','office','service','unknown','amenity','healthcare']);\nconst norm=v=>String(v??'').trim().toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();\nconst clean=v=>typeof v==='string'?v.trim():'';\nconst seen=new Set(),leads=[],rejected=[];\nfor(const r of rows){\n const metadata=r?.metadata&&typeof r.metadata==='object'?r.metadata:{};\n const name=clean(r?.name)||clean(r?.namedetails?.name)||clean(metadata?.namedetails?.name);\n const providerSource=clean(r?.source);\n const sourceAliases={'google-places':'google_places','google_places':'google_places','geoapify':'geoapify','openstreetmap':'openstreetmap','bright-data-serp':'bright-data-serp','bright_data_serp':'bright-data-serp','langsearch':'langsearch','bright-data-web-scraper':'bright-data-web-scraper','bright_data_scraper':'bright-data-web-scraper','bright_data_web_scraper':'bright-data-web-scraper','locationiq':'locationiq','tavily':'tavily','serpapi':'serpapi','manual':'manual','other':'other'};\n const source=sourceAliases[providerSource]||'other',address=clean(r?.address),websiteRaw=clean(r?.website);\n const website=websiteRaw.startsWith('https://')||websiteRaw.startsWith('http://')?websiteRaw:'',normalizedName=norm(name);\n if(!name||generic.has(normalizedName)||req.categories.some(c=>normalizedName===norm(c))||normalizedName===norm(req.query)){rejected.push({name,source,reason:'missing_or_generic_business_name'});continue;}\n if(!providerSource){rejected.push({name,source:providerSource,reason:'missing_provider_source'});continue;}\n const lat=r.latitude==null?NaN:Number(r.latitude),lon=r.longitude==null?NaN:Number(r.longitude);\n const latitude=Number.isFinite(lat)&&lat>=-90&&lat<=90?lat:undefined,longitude=Number.isFinite(lon)&&lon>=-180&&lon<=180?lon:undefined;\n const providerRecordId=metadata.placeId??metadata.place_id??metadata.osm_id??metadata.feature_id??r.id;\n const sourceEvidence=clean(metadata.sourceUrl)||clean(metadata.source_url)||(metadata.osm_id&&(metadata.osm_type||metadata.type)?'https://www.openstreetmap.org/'+encodeURIComponent(String(metadata.osm_type||metadata.type))+'/'+encodeURIComponent(String(metadata.osm_id)):'');\n if(!address&&!website&&(latitude===undefined||longitude===undefined)){rejected.push({name,source,reason:'insufficient_location_or_contact_evidence'});continue;}\n const categoryText=norm([r?.category,r?.type,...(Array.isArray(r?.categories)?r.categories:[]),metadata?.category,metadata?.type,metadata?.shop].filter(Boolean).join(' '));\n const retailSignals=norm([categoryText,name].filter(Boolean).join(' '));\n const retailOnly=/(^| )(retail|retailer|shop|store|department store|convenience store|grocery|supermarket|clothing|fashion boutique|footwear|shoe store|mobile phone|electronics|gift shop|jewellery|jewelry|bookstore|book shop|hardware store|furniture store|shopping mall|shopping centre|shopping center|market stall|pet store|toy store|stationery shop|pharmacy)( |$)/i.test(retailSignals);\n if(retailOnly){rejected.push({name,source,reason:'excluded_retail_business'});continue;}\n // Only deduplicate on strong identity evidence. Never collapse records by name alone.\n const identityKeys=[];\n if(providerRecordId) identityKeys.push('provider-id:'+source+'|'+String(providerRecordId));\n if(normalizedName&&address) identityKeys.push('name-address:'+normalizedName+'|'+norm(address));\n else if(normalizedName&&latitude!==undefined&&longitude!==undefined) identityKeys.push('name-coordinates:'+normalizedName+'|'+latitude.toFixed(5)+'|'+longitude.toFixed(5));\n if(identityKeys.some(key=>seen.has(key))){rejected.push({name,source,reason:'duplicate_candidate'});continue;}\n for(const key of identityKeys) seen.add(key);\n leads.push({name,email:clean(r.email)||undefined,phone:clean(r.phone)||undefined,website:website||undefined,address:address||undefined,latitude,longitude,category:clean(r.category)||req.categories[0]||'business',description:clean(r.description)||undefined,source,\n metadata:{...metadata,providerSource,providerRecordId,workflowRunId:req.workflowRunId,sourceEvidence:sourceEvidence||undefined,identityStatus:'named_provider_candidate',crmStatus:'new',lifecycleStage:'new',communicationStatus:'not_started',consentStatus:'not_recorded',outreachEligibility:'blocked_pending_contact_verification_and_consent',automationEligible:false,evidenceStatus:sourceEvidence?'provider_source_link':'provider_record_only',websiteStatus:website?'candidate_url_unverified':'unknown_not_checked',socialProfiles:Array.isArray(metadata.socialProfiles)?metadata.socialProfiles:[],socialProfileVerification:'not_verified',websiteOpportunityStatus:website?'pending_website_verification':'potential_development_opportunity',opportunityTypes:req.opportunityTypes}});\n if(leads.length>=req.limit) break;\n}\nreturn [{json:{workflowRunId:req.workflowRunId,request:req,rawCount:rows.length,categorySearchCount:incoming.length,providerOutcomes,leads,rejected,rejectedCount:rejected.length,acceptedCount:leads.length}}];"
+      },
+      "id": "cdba0c18-5203-465b-82a9-1ef4c6edf459",
+      "notes": "WHAT THIS NODE DOES (plain English)\nCleans results, checks business names and excludes retail candidates.\n\nExecution sequence: 9 of 26.",
+      "notesInFlow": true
+    },
+    {
+      "name": "10 — Any Eligible Businesses?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1984,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "has-leads",
+              "leftValue": "={{ $json.acceptedCount }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a99a3d0e-102d-4059-8cd4-3e958dde3d91",
+      "notes": "WHAT THIS NODE DOES (plain English)\nChecks whether valid business leads were found.\n\nExecution sequence: 10 of 26.",
+      "notesInFlow": true
+    },
+    {
+      "name": "11 — Prepare Website Crawl Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2208,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const b = $input.first().json;\nconst urls = [...new Set(b.leads.map(x => x.website).filter(u => /^https?:\\/\\//i.test(String(u || ''))))];\nreturn [{json:{urls,workflowRunId:b.workflowRunId}}];"
+      },
+      "id": "e2081526-4081-4fd7-aeab-a6426cebab28",
+      "notes": "WHAT THIS NODE DOES (plain English)\nCollects website links that can be checked.\n\nExecution sequence: 11 of 26.",
+      "notesInFlow": true
+    },
+    {
+      "name": "12 — Crawl Public Business Websites",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2432,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const input=$input.first()?.json??{};\nconst urls=Array.isArray(input.urls)?input.urls:[];\nreturn urls.map(url=>({json:{url,status:\"success\",title:\"Sample Professional Services\",html:'<html><head><title>Sample Professional Services</title><meta name=\"description\" content=\"Synthetic test website\"><meta name=\"viewport\" content=\"width=device-width\"></head><body><h1>Sample Professional Services</h1><h2>Our Services</h2><a href=\"mailto:owner@example.test\">Email</a><a href=\"https://www.linkedin.com/company/example\">LinkedIn</a><a href=\"/about\">About</a><img src=\"/logo.png\" alt=\"Logo\"></body></html>',textContent:\"Sample Professional Services. Contact owner@example.test or +91 80000 00000. Services include consulting.\",executionMode:\"MOCK_ONLY\"}}));"
+      },
+      "id": "666204c4-fdef-4e00-9787-537961b0c463",
+      "notes": "WHAT THIS NODE DOES (plain English)\nVisits public business websites to gather page information.\n\nExecution sequence: 12 of 26.\\n\\nSECURITY SETUP REQUIRED BEFORE USE\\nSelect the shared n8n Header Auth credential named AI Growth OS Local Admin. Its header name must be Authorization and its value must be Bearer followed by the local AI_GROWTH_OS_ADMIN_TOKEN. Never paste the token into workflow fields or export the credential.\\n\\nMOCK TEST COPY: no external calls, no credentials, no production writes.",
+      "notesInFlow": true
+    },
+    {
+      "name": "13 — Attach Crawl Evidence + Extract Public Contacts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2656,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const batch = $('09 — Normalize + Validate Named Businesses').first().json;\nconst raw = $input.all().map(x => x.json);\nlet crawls = raw.length === 1 && Array.isArray(raw[0]) ? raw[0] : raw;\nif (!Array.isArray(crawls)) crawls = crawls?.data ?? crawls?.results ?? [];\nconst canonical = value => { try { const u = new URL(String(value)); u.hash=''; u.search=''; u.pathname=u.pathname.replace(/\\/$/,''); return u.toString().toLowerCase(); } catch { return String(value || '').replace(/\\/$/,'').toLowerCase(); } };\nconst byUrl = new Map();\nfor (const c of crawls) if (c?.url) byUrl.set(canonical(c.url), c);\nconst leads = batch.leads.map(l => {\n  const c = l.website ? byUrl.get(canonical(l.website)) : undefined;\n  const html = String(c?.html ?? c?.content ?? c?.rawHtml ?? c?.htmlContent ?? '');\n  const text = String(c?.textContent ?? '');\n  const emails = [...new Set((text.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi) || []).map(x => x.toLowerCase()))];\n  const phones = [...new Set(text.match(/(?:\\+?\\d[\\d\\s().-]{7,}\\d)/g) || [])];\n  const hrefs = [...html.matchAll(/href\\s*=\\s*[\"']([^\"']+)[\"']/gi)].map(m=>m[1]);\n  const socialProfiles = [...new Set(hrefs.map(h=>{try{return new URL(h,l.website || undefined).toString()}catch{return h}}).filter(h=>/^https?:\\/\\//i.test(h) && /(facebook\\.com|instagram\\.com|linkedin\\.com|youtube\\.com|youtu\\.be|x\\.com|twitter\\.com|tiktok\\.com)/i.test(h)))];\n  const meta = name => {\n    for (const tagMatch of html.matchAll(/<meta\\b[^>]*>/gi)) {\n      const attrs = {};\n      for (const a of tagMatch[0].matchAll(/([a-zA-Z:-]+)\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))/g)) attrs[a[1].toLowerCase()] = a[2] ?? a[3] ?? a[4] ?? '';\n      if (String(attrs.name ?? attrs.property ?? '').toLowerCase() === name.toLowerCase()) return attrs.content ?? '';\n    }\n    return '';\n  };\n  const title = String(c?.title ?? (html.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i)?.[1] ?? '')).replace(/<[^>]+>/g,'').trim();\n  const description = String(c?.metaDescription ?? meta('description'));\n  const h1Count=(html.match(/<h1\\b/gi)||[]).length;\n  const h2Count=(html.match(/<h2\\b/gi)||[]).length;\n  const images=[...html.matchAll(/<img\\b[^>]*>/gi)].map(m=>m[0]);\n  const imagesMissingAlt=images.filter(tag=>!(/\\balt\\s*=\\s*[\"'][^\"']+[\"']/i.test(tag))).length;\n  const canonicalUrl=html.match(/<link[^>]+rel=[\"']canonical[\"'][^>]+href=[\"']([^\"']+)[\"']/i)?.[1] ?? '';\n  const viewportPresent=!!html.match(/<meta[^>]+name=[\"']viewport[\"']/i);\n  const baseUrl=l.website||'';\n  const internalLinkCount=hrefs.filter(h=>{try{return new URL(h,baseUrl).hostname===new URL(baseUrl).hostname}catch{return false}}).length;\n  const externalLinkCount=hrefs.filter(h=>{try{return /^https?:/i.test(h)&&new URL(h).hostname!==new URL(baseUrl).hostname}catch{return false}}).length;\n  const emailCandidate=l.email ?? emails[0] ?? null;\n  const phoneCandidate=l.phone ?? phones[0] ?? null;\n  const emailEvidenceSource=l.email?'provider_record':(emails.length?'website_public_text':'not_found');\n  const phoneEvidenceSource=l.phone?'provider_record':(phones.length?'website_public_text':'not_found');\n  const seoEvidence={title:title||null,metaDescription:description||null,h1Count,h2Count,imageCount:images.length,imagesMissingAlt,canonicalUrl:canonicalUrl||null,viewportPresent,robotsMeta:meta('robots')||null,internalLinkCount,externalLinkCount,htmlAvailable:!!html,statusCode:c?.statusCode??null,performance:'not_measured',mobileUsability:'not_measured'};\n  return {...l,email:emailCandidate??undefined,phone:phoneCandidate??undefined,description:l.description ?? c?.metadata?.description ?? undefined,\n    metadata:{...l.metadata,crmStatus:'new',lifecycleStage:'new',communicationStatus:'not_started',consentStatus:'not_recorded',emailCandidateStatus:emailCandidate?'unverified_candidate':'not_found',emailEvidenceSource,phoneCandidateStatus:phoneCandidate?'unverified_candidate':'not_found',phoneEvidenceSource,socialProfileVerification:socialProfiles.length?'unverified_candidates_from_business_website':'not_found',outreachEligibility:'blocked_pending_contact_verification_and_consent',automationEligible:false,automationBlockReasons:['Contact channel ownership/deliverability has not been independently verified.','Permission/consent for the intended outreach channel has not been recorded.'],websiteCrawlStatus:c?.success?'success':(l.website?'failed_or_missing':'not_applicable'),websiteTitle:title||undefined,websiteCrawlError:c?.error||c?.metadata?.error||undefined,publicEmailsFound:emails.length,publicPhonesFound:phones.length,socialProfiles,seoEvidence,websiteStatus:l.website?(c?.success?'active_candidate_url':'candidate_url_unverified'):'unknown_not_checked',websiteOwnershipStatus:'unverified',websiteVerificationEvidence:c?.success?'public_http_crawl_only_not_official_business_ownership':(l.website?'crawl_failed_or_unavailable':'no_website_discovery_check_performed'),socialProfileVerification:socialProfiles.length?'unverified_candidates_from_business_website':'not_found',websiteOpportunityStatus:l.website?'seo_audit_pending':'potential_development_opportunity'}};\n});\nreturn leads.map(lead => ({json:lead}));"
+      },
+      "id": "0479292c-43a8-40ea-9de4-2bb05010b4a3",
+      "notes": "WHAT THIS NODE DOES (plain English)\nAdds crawl evidence and extracts publicly displayed contact and social links.\n\nExecution sequence: 13 of 26.",
+      "notesInFlow": true
+    },
+    {
+      "name": "14 — AI Research and Score with Qwen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2880,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const a={\"websiteOpportunityScore\":72,\"seoOpportunityScore\":68,\"reasons\":[\"Synthetic test evidence only\"],\"evidenceUsed\":[\"Mock HTML title and headings\"],\"uncertainties\":[\"No real website was visited\"],\"recommendedNextCheck\":\"Manual review\",\"seoAuditSummary\":\"Mock preliminary audit; not a real SEO measurement.\",\"technicalIssues\":[\"Mock finding: verify page metadata\"],\"onPageRecommendations\":[\"Review page titles and headings\"],\"contentRecommendations\":[\"Review service-page content\"],\"priorityActions\":[\"Human review\"],\"proposalDraft\":{\"proposalType\":\"website_and_seo_review\",\"subject\":\"Draft website and SEO review\",\"opening\":\"This is a synthetic test draft.\",\"observedEvidence\":[\"Mock test website content\"],\"proposedScope\":[\"Review website structure\",\"Review SEO metadata\"],\"expectedBusinessBenefits\":[\"Potentially improve clarity and discoverability\"],\"questionsForBusiness\":[\"What are your goals?\"],\"callToAction\":\"Arrange a human review\",\"missingInformation\":[\"All commercial details\"],\"humanReviewRequired\":true}};\nreturn [{json:{choices:[{message:{content:JSON.stringify(a)}}],model:\"MOCK_QWEN\",executionMode:\"MOCK_ONLY\"}}];"
+      },
+      "id": "a2e2c1a7-4a75-4d91-bc80-010100000001",
+      "notes": "WHAT THIS NODE DOES (plain English)\nUses the configured Qwen model candidate to score website/SEO opportunities and create a first proposal draft in the same AI call. This model is NOT approved as zero-cost. The backend gate must remain closed unless the exact account entitlement, no-card terms, quotas, reset rules and hard-stop controls are independently verified. Use only supplied evidence.\n\nExecution sequence: 14 of 26.\\n\\nSECURITY SETUP REQUIRED BEFORE USE\\nSelect the shared n8n Header Auth credential named AI Growth OS Local Admin. Its header name must be Authorization and its value must be Bearer followed by the local AI_GROWTH_OS_ADMIN_TOKEN. Never paste the token into workflow fields or export the credential.\\n\\nMOCK TEST COPY: no external calls, no credentials, no production writes.",
+      "notesInFlow": true
+    },
+    {
+      "name": "15 — Gemma Independent Assessment Check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3104,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const a={\"assessmentSupported\":true,\"unsupportedClaims\":[],\"corrections\":[],\"confidence\":0.9,\"safeToUse\":true,\"proposalSupported\":true,\"unsupportedProposalClaims\":[],\"proposalCorrections\":[],\"safeProposalDraft\":{\"proposalType\":\"website_and_seo_review\",\"subject\":\"Draft website and SEO review\",\"opening\":\"This is a synthetic test draft.\",\"observedEvidence\":[\"Mock test website content\"],\"proposedScope\":[\"Review website structure\",\"Review SEO metadata\"],\"expectedBusinessBenefits\":[\"Potentially improve clarity and discoverability\"],\"questionsForBusiness\":[\"What are your goals?\"],\"callToAction\":\"Arrange a human review\",\"missingInformation\":[\"All commercial details\"],\"humanReviewRequired\":true}};\nreturn [{json:{choices:[{message:{content:JSON.stringify(a)}}],model:\"MOCK_GEMMA\",executionMode:\"MOCK_ONLY\"}}];"
+      },
+      "id": "a2e2c1a7-4a75-4d91-bc80-010100000002",
+      "notes": "WHAT THIS NODE DOES (plain English)\nUses the configured Gemma model candidate to independently check Qwen's assessment and proposal for unsupported claims. This model is NOT approved as zero-cost. The backend gate must remain closed unless the exact account entitlement, no-card terms, quotas, reset rules and hard-stop controls are independently verified. It does not send anything.\n\nExecution sequence: 15 of 26.\\n\\nSECURITY SETUP REQUIRED BEFORE USE\\nSelect the shared n8n Header Auth credential named AI Growth OS Local Admin. Its header name must be Authorization and its value must be Bearer followed by the local AI_GROWTH_OS_ADMIN_TOKEN. Never paste the token into workflow fields or export the credential.\\n\\nMOCK TEST COPY: no external calls, no credentials, no production writes.",
+      "notesInFlow": true
+    },
+    {
+      "name": "16 — Attach AI Assessment to Lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3328,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const lead=$('13 — Attach Crawl Evidence + Extract Public Contacts').item.json;\nconst qwen=$('14 — AI Research and Score with Qwen').item.json;\nconst gemma=$json;\nconst qwenText=qwen?.choices?.[0]?.message?.content ?? null;\nconst gemmaText=gemma?.choices?.[0]?.message?.content ?? null;\nreturn {json:{...lead,metadata:{...lead.metadata,aiQualification:{status:'model_assessed_pending_human_review',researchModel:'qwen/qwen3.8-27b:free',verificationModel:'google/gemma-4-31b-it:free',researchAssessment:qwenText,independentCheck:gemmaText,createdAt:new Date().toISOString()}}}};"
+      },
+      "id": "a2e2c1a7-4a75-4d91-bc80-010100000003",
+      "notes": "WHAT THIS NODE DOES (plain English)\nAdds the AI assessment results to the matching business lead.\n\nExecution sequence: 16 of 26.",
+      "notesInFlow": true
+    },
+    {
+      "name": "20 — Persist Lead to SQLite API",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4224,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const lead=$input.first()?.json??{};\nreturn [{json:{id:\"MOCK-SAVED-LEAD-001\",lead,executionMode:\"MOCK_ONLY\",persistence:\"SIMULATED_NOT_WRITTEN\"}}];"
+      },
+      "id": "3d9012c9-bc37-4913-bc7f-c93cbc2d2c20",
+      "notes": "WHAT THIS NODE DOES (plain English)\nSaves the lead and its findings in the local database.\n\nExecution sequence: 20 of 26.\\n\\nSECURITY SETUP REQUIRED BEFORE USE\\nSelect the shared n8n Header Auth credential named AI Growth OS Local Admin. Its header name must be Authorization and its value must be Bearer followed by the local AI_GROWTH_OS_ADMIN_TOKEN. Never paste the token into workflow fields or export the credential.\\n\\nMOCK TEST COPY: no external calls, no credentials, no production writes.",
+      "notesInFlow": true
+    },
+    {
+      "name": "21 — Capture Saved Lead ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const response = $json;\nconst original = $('19 — Attach Proposal Draft to Lead').item.json;\nconst id = response.id ?? response.lead?.id;\nif (!id) throw new Error('POST /leads returned no saved lead ID; refusing to claim persistence.');\nreturn {json:{id,submitted:{name:original.name,email:original.email??null,phone:original.phone??null,website:original.website??null,address:original.address??null,latitude:original.latitude??null,longitude:original.longitude??null,category:original.category??null,description:original.description??null,source:original.source??null,workflowRunId:original.metadata?.workflowRunId??null,metadata:original.metadata??{},crmMetadata:{crmStatus:original.metadata?.crmStatus??null,lifecycleStage:original.metadata?.lifecycleStage??null,communicationStatus:original.metadata?.communicationStatus??null,consentStatus:original.metadata?.consentStatus??null,outreachEligibility:original.metadata?.outreachEligibility??null,automationEligible:original.metadata?.automationEligible??null,emailCandidateStatus:original.metadata?.emailCandidateStatus??null,phoneCandidateStatus:original.metadata?.phoneCandidateStatus??null,emailEvidenceSource:original.metadata?.emailEvidenceSource??null,phoneEvidenceSource:original.metadata?.phoneEvidenceSource??null}},persistResponse:response}};"
+      },
+      "id": "6ed97500-8859-4af2-9af9-16cc26d88bdf",
+      "notes": "WHAT THIS NODE DOES (plain English)\nRecords the ID returned by the database.\n\nExecution sequence: 21 of 26.",
+      "notesInFlow": true
+    },
+    {
+      "name": "22 — Read Back Exact Saved Lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const saved=$(\"21 — Capture Saved Lead ID\").item.json;\nreturn [{json:{...saved.submitted,id:saved.id,metadata:saved.submitted.metadata,executionMode:\"MOCK_ONLY\",readback:\"SIMULATED_FROM_SUBMITTED_PAYLOAD\"}}];"
+      },
+      "id": "0169e5ce-9777-4354-9b5c-14c5f0d4406e",
+      "notes": "WHAT THIS NODE DOES (plain English)\nReads the saved record back from the database.\n\nExecution sequence: 22 of 26.\\n\\nSECURITY SETUP REQUIRED BEFORE USE\\nSelect the shared n8n Header Auth credential named AI Growth OS Local Admin. Its header name must be Authorization and its value must be Bearer followed by the local AI_GROWTH_OS_ADMIN_TOKEN. Never paste the token into workflow fields or export the credential.\\n\\nMOCK TEST COPY: no external calls, no credentials, no production writes.",
+      "notesInFlow": true
+    },
+    {
+      "name": "23 — Verify Saved Fields",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4896,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const saved = $('21 — Capture Saved Lead ID').item.json;\nconst actual = $json.lead ?? $json;\nconst fields = ['name','email','phone','website','address','latitude','longitude','category','description','source'];\nconst mismatches = [];\nfor (const field of fields) {\n  const expected = saved.submitted[field] ?? null;\n  const got = actual[field] ?? null;\n  if (String(expected ?? '') !== String(got ?? '')) mismatches.push({field,expected,actual:got});\n}\nconst expectedCrm=saved.submitted.crmMetadata??{};\nfor(const field of Object.keys(expectedCrm)){const got=actual.metadata?.[field]??null;const expected=expectedCrm[field]??null;if(String(expected??'')!==String(got??''))mismatches.push({field:'metadata.'+field,expected,actual:got});}\nconst expectedMetadata=saved.submitted.metadata??{};\nfor(const field of Object.keys(expectedMetadata)){const expected=expectedMetadata[field];const got=actual.metadata?.[field];if(JSON.stringify(expected??null)!==JSON.stringify(got??null))mismatches.push({field:'metadata.'+field,expected,actual:got});}\nconst actualRunId = actual.metadata?.workflowRunId ?? null;\nif (String(saved.submitted.workflowRunId ?? '') !== String(actualRunId ?? '')) mismatches.push({field:'metadata.workflowRunId',expected:saved.submitted.workflowRunId,actual:actualRunId});\nreturn {json:{leadId:saved.id,status:mismatches.length?'mismatch':'verified',exactReadAfterWrite:mismatches.length===0,mismatches,lead:actual}};"
+      },
+      "id": "01d09d03-cd9c-4ead-bebd-0f5ce15cb761",
+      "notes": "WHAT THIS NODE DOES (plain English)\nReads the saved lead back and verifies business fields plus the complete metadata, including AI assessment, SEO report and proposal draft.\n\nExecution sequence: 23 of 26.",
+      "notesInFlow": true
+    },
+    {
+      "name": "24 — Final Execution Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5120,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const req=$('02 — Validate Request + Create Run ID').first().json;\nconst normalized=$('09 — Normalize + Validate Named Businesses').first().json;\nconst verified=$input.all().map(x=>x.json);\nconst failed=verified.filter(x=>x.status!=='verified');\nconst verifiedCount=verified.filter(x=>x.status==='verified').length;\nconst allAcceptedPersisted=verified.length===normalized.acceptedCount;\nconst allVerified=failed.length===0&&allAcceptedPersisted;\nconst enriched=$('13 — Attach Crawl Evidence + Extract Public Contacts').all().map(x=>x.json);\nconst withActiveCandidateWebsite=enriched.filter(x=>x.metadata?.websiteStatus==='active_candidate_url').length;\nconst websiteOwnershipUnverified=enriched.filter(x=>Boolean(x.website)&&x.metadata?.websiteOwnershipStatus!=='verified').length;\nconst websiteUnknown=enriched.filter(x=>String(x.metadata?.websiteStatus??'').startsWith('unknown')||x.metadata?.websiteStatus==='candidate_url_unverified').length;\nconst contactCandidates=enriched.filter(x=>Boolean(x.email||x.phone||(x.metadata?.socialProfiles??[]).length)).length;\nconst providerOutcomes=normalized.providerOutcomes??[];\nconst providerExecutionSummary={total:providerOutcomes.length,succeeded:providerOutcomes.filter(x=>x.status==='succeeded').length,noResults:providerOutcomes.filter(x=>x.status==='no_results').length,failed:providerOutcomes.filter(x=>x.status==='failed').length,unavailable:providerOutcomes.filter(x=>x.status==='unavailable').length,blocked:providerOutcomes.filter(x=>x.status==='blocked').length};\n\nreturn [{json:{status:allVerified?'mock_test_completed':'mock_test_completed_with_verification_failures',executionMode:'MOCK_ONLY',mockOnly:true,realBackendCalls:0,realProviderCalls:0,realCrmWrites:0,outreachMessagesSent:0,zeroCostGate:'CLOSED_IN_REAL_ENVIRONMENT',workflowRunId:req.workflowRunId,\n request:{country:req.country,city:req.city,location:req.location,categories:req.categories,opportunityTypes:req.opportunityTypes,limit:req.limit},\n discovery:{categorySearches:normalized.categorySearchCount,raw:normalized.rawCount,accepted:normalized.acceptedCount,rejected:normalized.rejectedCount,providerExecutionSummary,providerOutcomes},\n crmHandoff:{status:allVerified?'saved_and_read_back_verified':'saved_with_verification_failures',destination:'mock_only_in_memory_simulation',savedAndReadBackVerified:verifiedCount,defaultLeadStatus:'new',communicationStatus:'not_started',automationEligibleCount:0,contactCandidateCount:contactCandidates},\n leadCounts:{savedAndReadBackVerified:verifiedCount,withActiveCandidateWebsite,websiteOwnershipUnverified,websiteUnknownOrUnverified:websiteUnknown,hasPublicContactCandidate:contactCandidates,automationEligible:0,withoutWebsite:'not_confirmed_by_this_workflow'},\n persistence:{attempted:verified.length,verified:verifiedCount,failed:failed.length,allAcceptedPersisted,exactReadAfterWrite:allVerified},\n evidencePolicy:{websiteAbsence:'not_inferred_from_missing_provider_field',socialOwnership:'not_verified_by_link_extraction',emailAndPhone:'candidate_only_until_independently_verified',outreach:'blocked_until_contact_verification_and_permission_or_consent_are_recorded'},\n aiQualification:{status:'mock_model_responses_only_no_provider_calls',models:$('05 — Verify Zero-Cost Provider Gate').first().json.eligibleModels??[],accountQuotaVerified:false,mockModelResponses:true,modelCallsPerLead:2,modelQuotaAtStart:$('05 — Verify Zero-Cost Provider Gate').first().json.modelQuota},\n additionalModelProviders:{nvidia:'not_integrated',googleGemini:'not_integrated',freeLLMAPI:'not_integrated'},\n proposalDrafting:{status:'qwen_draft_with_gemma_review_status_saved',sent:false,humanApprovalRequired:true,verificationStatus:'stored_with_each_lead'},\n communicationAutomation:{status:'not_part_of_V4',nextModule:'separate_workflows_connected_to_the_same_CRM',outboundMessagesSent:0},\n providerGate:{status:'must_be_verified_by_backend_before_search',note:'Workflow requires verified provider and exact model allowlists, zeroCostGate.quotaVerified=true for independently documented account-level free quotas and hard stops, at least one locally available allowlisted provider, and sufficient local reservation capacity. Local counters alone are not proof of provider account limits.'},\n sourceAttribution:'When Geoapify results are included, display attribution to Geoapify and OpenStreetMap contributors.',\n rejectedSamples:normalized.rejected.slice(0,30),verificationFailures:failed.map(x=>({leadId:x.leadId,mismatches:x.mismatches})),finishedAt:new Date().toISOString()}}];"
+      },
+      "id": "ad3e8499-1791-411c-89a9-5e0c57319e2d",
+      "notes": "WHAT THIS NODE DOES (plain English)\nReports discovered and saved leads, website candidate status, contact candidates, outreach blocks, model quota snapshot and any verification failures.\n\nExecution sequence: 24 of 26.",
+      "notesInFlow": true
+    },
+    {
+      "name": "25 — Safe Stop — No Named Businesses",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2208,
+        320
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const x = $input.first().json;\nreturn [{json:{status:'no_eligible_named_businesses',workflowRunId:x.workflowRunId,discovered:x.rawCount,accepted:0,rejected:x.rejectedCount,persisted:0,message:'No named business passed validation; no placeholder records were saved.',rejectedSamples:x.rejected.slice(0,30)}}];"
+      },
+      "id": "7978e9bf-5811-40b6-8400-67e1ca21983c",
+      "notes": "WHAT THIS NODE DOES (plain English)\nStops this route when no valid businesses are found; no fake records are created.\n\nExecution sequence: 25 of 26.",
+      "notesInFlow": true
+    },
+    {
+      "name": "17 — Build and Attach SEO Audit Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3552,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const lead=$json;\nconst meta=lead.metadata??{};\nconst e=meta.seoEvidence??{};\nconst raw=meta.aiQualification?.researchAssessment??'';\nlet ai={};\ntry { const cleaned=String(raw).replace(/^```(?:json)?/i,'').replace(/```$/,'').trim(); ai=JSON.parse(cleaned); } catch {}\nconst website=!!lead.website;\nconst checks=[\n{name:'Website crawl',status:meta.websiteCrawlStatus==='success'?'checked':(website?'not_checked':'not_applicable'),detail:meta.websiteCrawlStatus||'unknown'},\n{name:'Page title',status:e.title?(e.title.length>=10&&e.title.length<=60?'pass':'review'):(website?'unknown':'not_applicable'),detail:e.title||'Not available'},\n{name:'Meta description',status:e.metaDescription?(e.metaDescription.length>=70&&e.metaDescription.length<=160?'pass':'review'):(website?'unknown':'not_applicable'),detail:e.metaDescription||'Not available'},\n{name:'H1 heading',status:Number.isFinite(e.h1Count)?(e.h1Count===1?'pass':'review'):(website?'unknown':'not_applicable'),detail:e.h1Count??'Not available'},\n{name:'H2 headings',status:Number.isFinite(e.h2Count)?(e.h2Count>0?'pass':'review'):(website?'unknown':'not_applicable'),detail:e.h2Count??'Not available'},\n{name:'Image alt text',status:Number.isFinite(e.imageCount)?(e.imagesMissingAlt===0?'pass':'review'):(website?'unknown':'not_applicable'),detail:Number.isFinite(e.imageCount)?e.imagesMissingAlt+' of '+e.imageCount+' images missing alt text':'Not available'},\n{name:'Canonical URL',status:e.canonicalUrl?'pass':(e.htmlAvailable?'review':'unknown'),detail:e.canonicalUrl||'Not found in available HTML'},\n{name:'Viewport meta tag',status:typeof e.viewportPresent==='boolean'?(e.viewportPresent?'pass':'review'):'unknown',detail:e.viewportPresent===true?'Present':e.viewportPresent===false?'Not found':'Not available'},\n{name:'Internal links',status:Number.isFinite(e.internalLinkCount)?(e.internalLinkCount>0?'pass':'review'):'unknown',detail:e.internalLinkCount??'Not available'},\n{name:'External links',status:Number.isFinite(e.externalLinkCount)?'informational':'unknown',detail:e.externalLinkCount??'Not available'},\n{name:'Page performance / Core Web Vitals',status:'not_measured',detail:'Requires a separate performance measurement integration'},\n{name:'Search indexation / rankings / backlinks',status:'not_measured',detail:'Not measured by this crawl'}\n];\nconst issues=checks.filter(x=>x.status==='review').map(x=>x.name+': '+x.detail);\nconst report=website?{\nreportType:'preliminary_candidate_url_seo_review',version:1,generatedAt:new Date().toISOString(),websiteUrl:lead.website,websiteStatus:meta.websiteStatus||'candidate_url_unverified',websiteOwnershipStatus:'unverified',crawlStatus:meta.websiteCrawlStatus||'unknown',overallStatus:meta.websiteCrawlStatus==='success'?'candidate_url_crawl_review':'crawl_incomplete',checks,issues,aiSummary:ai.seoAuditSummary??null,technicalIssues:Array.isArray(ai.technicalIssues)?ai.technicalIssues:[],onPageRecommendations:Array.isArray(ai.onPageRecommendations)?ai.onPageRecommendations:[],contentRecommendations:Array.isArray(ai.contentRecommendations)?ai.contentRecommendations:[],priorityActions:Array.isArray(ai.priorityActions)?ai.priorityActions:[],seoOpportunityScore:Number.isFinite(Number(ai.seoOpportunityScore))?Number(ai.seoOpportunityScore):null,evidenceLimitations:['Preliminary review of a candidate URL, not proof that this is the business official website.','Website ownership/official-domain relationship has not been independently verified.','Performance, Core Web Vitals, live indexation, rankings, backlinks and full mobile testing were not measured.','Only fields present in the crawler response or HTML are evaluated.']\n}:{\nreportType:'website_development_opportunity',version:1,generatedAt:new Date().toISOString(),websiteUrl:null,overallStatus:'not_applicable_no_verified_website',summary:'No verified website URL was available for an SEO audit. This is a potential website-development lead, not proof that the business has no website.',recommendedActions:['Verify whether the business has an official website.','If confirmed absent, prepare a website-development proposal.','Run an SEO audit after a website is published.']\n};\nreturn {json:{...lead,metadata:{...meta,seoReport:report}}};"
+      },
+      "id": "a2e2c1a7-4a75-4d91-bc80-010100000004",
+      "notes": "WHAT THIS NODE DOES (plain English)\nBuilds a preliminary SEO report from checks actually performed.\n\nExecution sequence: 17 of 26.",
+      "notesInFlow": true
+    },
+    {
+      "name": "18 — Generate Draft Website & SEO Proposal",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3776,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const lead=$('17 — Build and Attach SEO Audit Report').item.json;\nconst qualification=lead.metadata?.aiQualification??{};\nfunction parseJson(raw){try{const cleaned=String(raw??'').replace(/^\\`\\`\\`(?:json)?/i,'').replace(/\\`\\`\\`$/,'').trim();return JSON.parse(cleaned);}catch{return {};}}\nconst qwen=parseJson(qualification.researchAssessment);\nconst gemma=parseJson(qualification.independentCheck);\nconst originalDraft=qwen.proposalDraft??null;\nconst safeDraft=gemma.safeProposalDraft??originalDraft;\nconst reviewStatus=!originalDraft?'missing':gemma.proposalSupported===true?'independently_checked':'needs_human_review';\nreturn {json:{\n proposalDraft:safeDraft,\n proposalReview:{\n  status:reviewStatus,\n  assessmentSupported:gemma.assessmentSupported===true,\n  proposalSupported:gemma.proposalSupported===true,\n  unsupportedClaims:Array.isArray(gemma.unsupportedProposalClaims)?gemma.unsupportedProposalClaims:[],\n  corrections:Array.isArray(gemma.proposalCorrections)?gemma.proposalCorrections:[],\n  safeToUse:gemma.safeToUse===true\n }\n}};"
+      },
+      "id": "a2e2c1a7-4a75-4d91-bc80-010100000005",
+      "notes": "WHAT THIS NODE DOES (plain English)\nBuilds the proposal record from Qwen's draft and Gemma's review. This is a Code node, so it makes no third AI request.\n\nExecution sequence: 18 of 26.",
+      "notesInFlow": true
+    },
+    {
+      "name": "19 — Attach Proposal Draft to Lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4000,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const lead=$('17 — Build and Attach SEO Audit Report').item.json;\nconst result=$json;\nconst parsed=result.proposalDraft??null;\nconst review=result.proposalReview??{};\nreturn {json:{...lead,metadata:{...(lead.metadata??{}),proposalDraft:{\n status:parsed?'draft_generated_pending_human_review':'generation_failed',\n model:'qwen/qwen3.8-27b:free',\n verificationModel:'google/gemma-4-31b-it:free',\n content:parsed,\n verificationStatus:review.status??'not_checked',\n unsupportedClaims:Array.isArray(review.unsupportedClaims)?review.unsupportedClaims:[],\n corrections:Array.isArray(review.corrections)?review.corrections:[],\n generatedAt:new Date().toISOString(),\n sent:false,\n approvalRequired:true,\n humanReviewRequired:true\n}}}};"
+      },
+      "id": "a2e2c1a7-4a75-4d91-bc80-010100000006",
+      "notes": "WHAT THIS NODE DOES (plain English)\nAttaches the proposal and Gemma review status to the lead. The proposal remains a draft for human approval and is never sent.\n\nExecution sequence: 19 of 26.",
+      "notesInFlow": true
+    },
+    {
+      "name": "05 — Verify Zero-Cost Provider Gate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        160
+      ],
+      "id": "v4-zero-cost-gate-code",
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Explicit simulation gate. This does NOT assert real provider eligibility.\nreturn [{json:{zeroCostGateVerified:true,accountQuotaVerified:false,eligibleProviders:[\"MOCK_ONLY\"],eligibleModels:[\"qwen/qwen3.8-27b:free\",\"google/gemma-4-31b-it:free\"],modelQuota:{dailyRemaining:100,minuteRemaining:20,modelCallsPerLead:2,maxSafeLeads:1,requestedLimit:1},blockedReason:null,mockTestMode:true}}];"
+      },
+      "notes": "WHAT THIS NODE DOES (plain English)\nChecks that the backend has approved a genuinely zero-cost search provider and the exact free AI models. It also checks shared daily/minute AI quota and stops if the requested batch is too large.\n\nExecution sequence: 5 of 26.\\n\\nMOCK TEST COPY: no external calls, no credentials, no production writes.",
+      "notesInFlow": true
+    },
+    {
+      "name": "06 — Zero-Cost Gate Passed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1088,
+        160
+      ],
+      "id": "v4-zero-cost-gate-if",
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "v4-zero-cost-verified",
+              "leftValue": "={{ $json.zeroCostGateVerified }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "notes": "WHAT THIS NODE DOES (plain English)\nChooses the safe route: continue only when the zero-cost check passes.\n\nExecution sequence: 6 of 26.",
+      "notesInFlow": true
+    },
+    {
+      "name": "07 — Expand Requested Categories into Search Jobs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1312,
+        0
+      ],
+      "id": "v4-expand-categories",
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const req=$('02 — Validate Request + Create Run ID').first().json;\nreturn req.categories.map(category=>({json:{query:req.query,country:req.country,city:req.city,location:req.location,category,limit:req.limit,workflowRunId:req.workflowRunId}}));"
+      },
+      "notes": "WHAT THIS NODE DOES (plain English)\nCreates a separate search task for every selected business category.\n\nExecution sequence: 7 of 26.",
+      "notesInFlow": true
+    },
+    {
+      "name": "26 — Safe Stop — Zero-Cost Provider Gate Not Verified",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1312,
+        320
+      ],
+      "id": "v4-safe-stop-cost",
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const req=$('02 — Validate Request + Create Run ID').first().json;\nconst gate=$('05 — Verify Zero-Cost Provider Gate').first().json;\nreturn [{json:{status:'blocked_zero_cost_provider_verification',workflowRunId:req.workflowRunId,request:{country:req.country,city:req.city,categories:req.categories},providerSearchExecuted:false,reason:gate.blockedReason,requiredBackendContract:'GET /providers/quotas must return {zeroCostGate:{verified:true,eligibleProviders:[...]}} only after current free terms, card/billing exposure, quota and hard-stop behavior have been verified.',nextStep:'Implement and test the backend zero-cost provider gate before enabling discovery.'}}];"
+      },
+      "notes": "WHAT THIS NODE DOES (plain English)\nStops before searching if free provider use has not been verified.\n\nExecution sequence: 26 of 26.",
+      "notesInFlow": true
+    }
+  ],
+  "connections": {
+    "01 — Receive Discovery Request": {
+      "main": [
+        [
+          {
+            "node": "02 — Validate Request + Create Run ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "02 — Validate Request + Create Run ID": {
+      "main": [
+        [
+          {
+            "node": "03 — Check Backend Health",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "03 — Check Backend Health": {
+      "main": [
+        [
+          {
+            "node": "04 — Check Provider Availability",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "04 — Check Provider Availability": {
+      "main": [
+        [
+          {
+            "node": "05 — Verify Zero-Cost Provider Gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "09 — Normalize + Validate Named Businesses": {
+      "main": [
+        [
+          {
+            "node": "10 — Any Eligible Businesses?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "10 — Any Eligible Businesses?": {
+      "main": [
+        [
+          {
+            "node": "11 — Prepare Website Crawl Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "25 — Safe Stop — No Named Businesses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "11 — Prepare Website Crawl Request": {
+      "main": [
+        [
+          {
+            "node": "12 — Crawl Public Business Websites",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "12 — Crawl Public Business Websites": {
+      "main": [
+        [
+          {
+            "node": "13 — Attach Crawl Evidence + Extract Public Contacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "13 — Attach Crawl Evidence + Extract Public Contacts": {
+      "main": [
+        [
+          {
+            "node": "14 — AI Research and Score with Qwen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "20 — Persist Lead to SQLite API": {
+      "main": [
+        [
+          {
+            "node": "21 — Capture Saved Lead ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "21 — Capture Saved Lead ID": {
+      "main": [
+        [
+          {
+            "node": "22 — Read Back Exact Saved Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "22 — Read Back Exact Saved Lead": {
+      "main": [
+        [
+          {
+            "node": "23 — Verify Saved Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "23 — Verify Saved Fields": {
+      "main": [
+        [
+          {
+            "node": "24 — Final Execution Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "14 — AI Research and Score with Qwen": {
+      "main": [
+        [
+          {
+            "node": "15 — Gemma Independent Assessment Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "15 — Gemma Independent Assessment Check": {
+      "main": [
+        [
+          {
+            "node": "16 — Attach AI Assessment to Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "16 — Attach AI Assessment to Lead": {
+      "main": [
+        [
+          {
+            "node": "17 — Build and Attach SEO Audit Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "17 — Build and Attach SEO Audit Report": {
+      "main": [
+        [
+          {
+            "node": "18 — Generate Draft Website & SEO Proposal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "18 — Generate Draft Website & SEO Proposal": {
+      "main": [
+        [
+          {
+            "node": "19 — Attach Proposal Draft to Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "19 — Attach Proposal Draft to Lead": {
+      "main": [
+        [
+          {
+            "node": "20 — Persist Lead to SQLite API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "05 — Verify Zero-Cost Provider Gate": {
+      "main": [
+        [
+          {
+            "node": "06 — Zero-Cost Gate Passed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "06 — Zero-Cost Gate Passed?": {
+      "main": [
+        [
+          {
+            "node": "07 — Expand Requested Categories into Search Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "26 — Safe Stop — Zero-Cost Provider Gate Not Verified",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "07 — Expand Requested Categories into Search Jobs": {
+      "main": [
+        [
+          {
+            "node": "08 — Search Each Requested Category via Provider Registry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "08 — Search Each Requested Category via Provider Registry": {
+      "main": [
+        [
+          {
+            "node": "09 — Normalize + Validate Named Businesses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "26 — Safe Stop — Zero-Cost Provider Gate Not Verified": {
+      "main": []
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true
+  },
+  "pinData": {},
+  "active": false,
+  "tags": [],
+  "meta": {
+    "version": "4.0.5",
+    "description": "26-node V4 structure preserved for safe end-to-end workflow logic testing. All HTTP nodes replaced by deterministic mock Code nodes. No backend/API/provider/CRM/outreach calls. Real zero-cost gate remains CLOSED. Test copy only."
+  }
+}
