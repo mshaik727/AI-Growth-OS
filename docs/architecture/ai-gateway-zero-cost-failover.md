@@ -45,29 +45,32 @@ AI Growth OS Internal AI Gateway
         +-- Shared task-level retry and quota controls
         +-- Audit metadata (provider, model, attempt, status)
         |
-        +--> Google AI Studio adapter
-        +--> OpenRouter adapter
         +--> FreeLLMAPI adapter (loopback only)
+        +--> OpenRouter adapter
+        +--> Google AI Studio adapter
 ```
 
 ## Implementation sequence
 
 1. Provider-neutral request/response contracts, deterministic mock tests, and adapters for FreeLLMAPI, OpenRouter, and Google AI Studio have been merged into `feature/ai-gateway-zero-cost`.
 2. The gateway coordinator enforces FreeLLMAPI → OpenRouter → Google AI Studio priority and requires exact per-model approvals plus a quota reservation implementation.
-3. **Remaining:** wire provider credentials/adapters into backend startup without enabling them; production configuration must default to no approvals.
-4. **Remaining:** implement persistent, provider-specific quota reservations and a persistent exact provider/model approval registry. Existing OpenRouter quota storage is provider-specific and must not be treated as proof for FreeLLMAPI or Google AI Studio.
-5. **Remaining:** route existing research and verification tasks through the gateway, removing direct provider bypasses while preserving evidence prompts and cancellation.
-6. **Remaining:** add safe backend readiness/status reporting and update the existing workflow's gate contract only where necessary.
-7. Run mocked unit/integration tests, TypeScript checks, build and workflow validation. No live generation calls in this phase.
-8. Verify each upstream provider's current account-specific free terms, quotas, resets, commercial rights, payment/card exposure, overage rules and hard-stop behavior using authoritative evidence.
+3. **Implemented:** backend startup loads FreeLLMAPI, OpenRouter and Gemini credentials into adapters; credentials never create approvals. FreeLLMAPI is restricted to the loopback endpoint and exact upstream route evidence.
+4. **Implemented:** SQLite stores exact provider/model approval records with required evidence fields, and atomic quota reservations. Quota counts are shared across every model on the same provider and use the strictest approved provider limit.
+5. **Implemented:** research analysis and verification call the gateway; verification excludes the exact analysis model. The legacy generation endpoint also dispatches only through the gateway. No direct model-generation bypass remains in the production research/API paths.
+6. **Implemented:** an authenticated, read-only `/ai-gateway/status` endpoint reports approval readiness without exposing credentials or evidence payloads.
+7. **In validation:** mocked unit/integration tests, TypeScript checks, production build and workflow validation. No live generation calls are part of this phase.
+8. **External evidence still required:** verify each upstream provider's current account-specific free terms, quotas, resets, commercial rights, payment/card exposure, overage rules and hard-stop behavior using authoritative evidence.
 9. Keep all providers blocked until the evidence is recorded and explicitly approved; keep n8n inactive until a separate activation approval.
 
 ## Current verified facts
 
 - OpenRouter adapter exists and wraps the existing service, which has live pricing verification, local OpenRouter quota reservation, circuit breaker, timeout/cancellation, and disabled provider fallback.
 - Google AI Studio direct Gemini adapter and FreeLLMAPI loopback adapter have been implemented with mocked contract tests; neither has been approved for live generation.
-- The gateway coordinator exists and remains default-deny, but it is not yet wired into backend startup or the existing research/verification paths. The API route and research service still contain direct OpenRouter calls; eliminating these bypasses is a required integration task.
-- The backend startup configuration currently reads OpenRouter credentials only; FreeLLMAPI and Gemini environment variables are not yet wired into the adapter construction.
+- The gateway is wired into backend startup and production research/generation routes. Persistent approvals are empty by default; credentials alone do not authorize dispatch.
+- SQLite approval records require exact provider/model identity, five HTTPS evidence references, verification timestamp, approver, and positive quota limits. No HTTP route is provided to enable a model.
+- Quota reservations are atomic and provider-shared across models; the strictest approved daily and per-minute limits for a provider are applied to all its models.
+- Research analysis prefers the legacy Qwen model ID only if that exact ID is approved; verification prefers the legacy Gemma model ID only if approved and excludes the analysis model. If a separate approved model is unavailable, verification fails rather than reusing the same model.
+- `/ai-gateway/status` exposes safe readiness metadata only. Existing `/openrouter/generate` endpoint is retained for compatibility but dispatches through the gateway and requires exact persistent approval.
 - FreeLLMAPI local gateway was previously reachable on `127.0.0.1:31415`; the updated `FREE_LLMAPI_API_KEY` authenticated successfully to the read-only `GET /v1/models` endpoint (HTTP 200). The alternate `FREE_LLM_API_KEY` returned HTTP 401.
 - The configured public hostname `free-llm-api.com` failed DNS resolution in the user's environment. The confirmed local desktop gateway is the only endpoint approved for adapter design at this stage.
 - Successful authentication and a model catalogue response do not prove upstream free eligibility or zero billing exposure.
