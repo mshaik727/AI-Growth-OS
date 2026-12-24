@@ -946,8 +946,18 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     if (!data.messages || !Array.isArray(data.messages)) {
       return reply.status(400).send({ error: 'messages array required' });
     }
-    if (!zeroCostPolicy.eligibleModels.includes(data.model)) {
-      return reply.status(403).send({ error: 'Requested model is not on the exact verified zero-cost allowlist.', type: 'model_not_allowlisted' });
+    const persistedModelApproval = db.getAiModelApprovals().some(item =>
+      item.model === data.model && item.enabled && item.zeroCostVerified &&
+      item.accountQuotaVerified && item.billingHardStopVerified && item.commercialUseVerified &&
+      Number.isSafeInteger(item.dailyLimit) && item.dailyLimit > 0 &&
+      Number.isSafeInteger(item.requestsPerMinute) && item.requestsPerMinute > 0
+    );
+    const testModelApproval = Boolean(dependencies.zeroCostPolicy &&
+      dependencies.zeroCostPolicy.modelsVerified === true &&
+      dependencies.zeroCostPolicy.quotaVerified === true &&
+      dependencies.zeroCostPolicy.eligibleModels.includes(data.model));
+    if (!persistedModelApproval && !testModelApproval) {
+      return reply.status(403).send({ error: 'Requested model is not on the exact persistent zero-cost approval allowlist.', type: 'model_not_allowlisted' });
     }
 
     try {
