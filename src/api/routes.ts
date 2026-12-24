@@ -13,14 +13,12 @@ import { SerpApiProvider } from '../providers/SerpApiProvider';
 import { CrawlerService } from '../services/CrawlerService';
 import { ContentExtractor } from '../services/ContentExtractor';
 import { OpenRouterService } from '../services/OpenRouterService';
+import { AiGateway } from '../services/AiGateway';
+import { OpenRouterAiAdapter } from '../services/AiProviderAdapters';
+import { createRuntimeAiGateway } from '../services/AiGatewayRuntime';
 import { ResearchOrchestrationService, ResearchResult } from '../services/ResearchOrchestrationService';
 import { Lead, LeadInput, LeadModel, normalizeLeadSource, MetadataValidationError } from '../models/Lead';
 import { randomUUID } from 'crypto';
-
-// The current ResearchOrchestrationService deliberately uses these two exact
-// model IDs. Never allow a different policy list to pass the task route while
-// the service still calls hard-coded model identifiers.
-const RESEARCH_REQUIRED_MODELS = ['qwen/qwen3.8-27b:free', 'google/gemma-4-31b-it:free'] as const;
 
 const MAX_LEAD_METADATA_BYTES = 64 * 1024;
 const LEAD_STRING_LIMITS: Record<string, number> = {
@@ -288,6 +286,7 @@ showLogin('');
 export interface RouteDependencies {
   registry?: ProviderRegistry;
   openRouterService?: OpenRouterService;
+  aiGateway?: AiGateway;
   crawler?: CrawlerService;
   extractor?: ContentExtractor;
   // Explicit dependency injection for deterministic tests only. Production startup
@@ -309,6 +308,17 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
   const crawler = dependencies.crawler || new CrawlerService();
   const extractor = dependencies.extractor || new ContentExtractor();
   const openRouterService = dependencies.openRouterService || new OpenRouterService(config.OPENROUTER_API_KEY, config.OPENROUTER_BASE_URL);
+  // The legacy policy injection exists only for deterministic route tests. Real
+  // startup always loads exact approvals from SQLite and has no seeded models.
+  const aiGateway = dependencies.aiGateway || (dependencies.zeroCostPolicy
+    ? new AiGateway([new OpenRouterAiAdapter(openRouterService)],
+        (dependencies.zeroCostPolicy.eligibleModels || []).map((model: string) => ({
+          provider: 'openrouter' as const, model, enabled: true, zeroCostVerified: true,
+          accountQuotaVerified: true, billingHardStopVerified: true, commercialUseVerified: true,
+          dailyLimit: 50, requestsPerMinute: 20,
+        })),
+        { reserve: async () => true })
+    : createRuntimeAiGateway(db, config));
 
   // Register every adapter so the dashboard can show configured and blocked
   // providers. Missing credentials and zero-cost policy are checked before use.
@@ -598,8 +608,19 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     if (unsupportedTaskField) {
       return reply.status(400).send({ error: `Unsupported research task field: ${unsupportedTaskField}` });
     }
-    if (zeroCostPolicy.verified !== true || zeroCostPolicy.eligibleProviders.length === 0 || zeroCostPolicy.modelsVerified !== true || zeroCostPolicy.quotaVerified !== true || zeroCostPolicy.eligibleModels.length !== RESEARCH_REQUIRED_MODELS.length || !RESEARCH_REQUIRED_MODELS.every((modelId, index) => zeroCostPolicy.eligibleModels[index] === modelId)) {
-      return reply.status(503).send({ error: 'Blocked by zero-cost policy: discovery providers, AI models and account-level model quotas are not all verified and allowlisted.', type: 'zero_cost_gate_blocked' });
+    const persistedApprovals = db.getAiModelApprovals().filter(item =>
+      item.enabled && item.zeroCostVerified && item.accountQuotaVerified &&
+      item.billingHardStopVerified && item.commercialUseVerified &&
+      Number.isSafeInteger(item.dailyLimit) && item.dailyLimit > 0 &&
+      Number.isSafeInteger(item.requestsPerMinute) && item.requestsPerMinute > 0
+    );
+    const testApprovalsPresent = Boolean(dependencies.zeroCostPolicy &&
+      dependencies.zeroCostPolicy.modelsVerified === true &&
+      dependencies.zeroCostPolicy.quotaVerified === true &&
+      (dependencies.zeroCostPolicy.eligibleModels?.length || 0) >= 2);
+    if (zeroCostPolicy.verified !== true || zeroCostPolicy.eligibleProviders.length === 0 ||
+        (persistedApprovals.length < 2 && !testApprovalsPresent)) {
+      return reply.status(503).send({ error: 'Blocked by zero-cost policy: discovery providers and at least two independently approved AI models with account-level quotas and billing hard-stops are required.', type: 'zero_cost_gate_blocked' });
     }
     const id = randomUUID();
 
@@ -616,7 +637,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     }
 
     try {
-      await processResearchTask(id, db, registry, openRouterService, extractor, zeroCostPolicy.eligibleProviders);
+      await processResearchTask(id, db, registry, aiGateway, extractor, zeroCostPolicy.eligibleProviders);
     } catch (error) {
       console.error('Research task processing error:', error);
     }
@@ -905,8 +926,10 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
   });
 
   app.post('/openrouter/generate', async (request, reply) => {
-    if (zeroCostPolicy.modelsVerified !== true || zeroCostPolicy.quotaVerified !== true || zeroCostPolicy.eligibleModels.length === 0) {
-      return reply.status(503).send({ error: 'Blocked by zero-cost policy: model access, account-level free quotas and hard-stop protections are not all independently verified.', type: 'zero_cost_gate_blocked' });
+    if (!db.getAiModelApprovals().some(item => item.enabled && item.zeroCostVerified &&
+      item.accountQuotaVerified && item.billingHardStopVerified && item.commercialUseVerified &&
+      item.dailyLimit > 0 && item.requestsPerMinute > 0) && !dependencies.zeroCostPolicy) {
+      return reply.status(503).send({ error: 'Blocked by zero-cost policy: no exact provider/model approval is stored.', type: 'zero_cost_gate_blocked' });
     }
     const data = request.body as {
       model: string;
@@ -928,14 +951,20 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
     }
 
     try {
-      const response = await openRouterService.generate({
+      const response = await aiGateway.generate({
         model: data.model,
         messages: data.messages,
-        max_tokens: data.max_tokens,
+        maxTokens: data.max_tokens,
         temperature: data.temperature,
-        top_p: data.top_p,
       });
-      return response;
+      return {
+        id: response.providerRequestId,
+        provider: response.provider,
+        model: response.model,
+        choices: [{ index: 0, message: { role: 'assistant', content: response.content }, finish_reason: 'stop' }],
+        usage: response.usage,
+        attempts: response.attempts,
+      };
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error';
       if (message.includes('operator-reset') || message.includes('Quota reservation failed')) {
@@ -950,7 +979,7 @@ async function processResearchTask(
   id: string,
   db: LeadDatabase,
   registry: ProviderRegistry,
-  openRouterService: OpenRouterService,
+  aiGateway: AiGateway,
   extractor: ContentExtractor,
   allowedProviderNames: string[]
 ) {
@@ -973,7 +1002,7 @@ async function processResearchTask(
     const searchResult = searchOutcome.results;
 
     // Step 2: Create orchestration service and run AI analysis
-    const orchestrator = new ResearchOrchestrationService(openRouterService, db);
+    const orchestrator = new ResearchOrchestrationService(aiGateway, db);
 
     let researchResult: ResearchResult | null = null;
     let quotaError = false;
