@@ -16,7 +16,7 @@ function isLoopbackBaseUrl(value: string): URL | null {
   try {
     const url = new URL(value);
     if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) ||
-        url.pathname.replace(/\\/+$/, '') !== '/v1' || url.search || url.hash || url.username || url.password) return null;
+        (url.pathname.endsWith('/') ? url.pathname.slice(0, -1) : url.pathname) !== '/v1' || url.search || url.hash || url.username || url.password) return null;
     return url;
   } catch {
     return null;
@@ -76,7 +76,7 @@ export class FreeLLMAPIAdapter implements AiProviderAdapter {
 
     let response: Response;
     try {
-      response = await fetch(new URL(`${this.baseUrl.href.replace(/\\/+$/, '')}/chat/completions`), {
+      response = await fetch(new URL(`${(this.baseUrl.href.endsWith('/') ? this.baseUrl.href.slice(0, -1) : this.baseUrl.href)}/chat/completions`), {
         method: 'POST',
         headers: { Authorization: `Bearer ${this.apiKey}`, 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
