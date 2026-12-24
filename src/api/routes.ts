@@ -854,6 +854,11 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
       ? zeroCostPolicy.eligibleModels.map(modelId => ({
           modelId,
           provider: 'openrouter',
+          enabled: true,
+          zeroCostVerified: true,
+          accountQuotaVerified: true,
+          billingHardStopVerified: true,
+          commercialUseVerified: true,
           ...openRouterService.getQuotaInfo(modelId),
           quotaAuthority: 'test fixture local counters only',
         }))
