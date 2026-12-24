@@ -81,7 +81,9 @@ export class AiGatewayBlockedError extends Error {
   }
 }
 
-const PROVIDER_PRIORITY: AiProviderId[] = ['google-ai-studio', 'openrouter', 'freellmapi'];
+// Product-approved routing order: FreeLLMAPI primary, then OpenRouter, then direct Google AI Studio.
+// A provider is still skipped unless its exact model passes every zero-cost approval check.
+const PROVIDER_PRIORITY: AiProviderId[] = ['freellmapi', 'openrouter', 'google-ai-studio'];
 
 function isFailoverEligible(error: unknown): 'unavailable' | 'rate_limited' | 'quota_exhausted' | null {
   if (error instanceof AiProviderUnavailableError) return 'unavailable';
