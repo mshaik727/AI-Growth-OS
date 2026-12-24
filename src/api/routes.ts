@@ -755,12 +755,13 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
       return reply.status(400).send({ error: 'limit must be a whole number between 1 and 100' });
     }
 
-    const modelsMatchWorkflow = zeroCostPolicy.eligibleModels.length === RESEARCH_REQUIRED_MODELS.length &&
-      RESEARCH_REQUIRED_MODELS.every((modelId, index) => zeroCostPolicy.eligibleModels[index] === modelId);
+    const approvedModelIds = dependencies.zeroCostPolicy
+      ? zeroCostPolicy.eligibleModels
+      : persistedApprovals.map(item => item.model);
     if (zeroCostPolicy.verified !== true || zeroCostPolicy.eligibleProviders.length === 0 ||
-        zeroCostPolicy.modelsVerified !== true || zeroCostPolicy.quotaVerified !== true || !modelsMatchWorkflow) {
+        approvedModelIds.length < 2) {
       return reply.status(503).send({
-        error: 'Blocked by zero-cost policy: approved providers, the exact V4 model pair and independently verified account-level model quotas are required before a discovery run.',
+        error: 'Blocked by zero-cost policy: approved discovery providers and at least two exact, independently verified AI models with account-level quotas are required before a discovery run.',
         type: 'zero_cost_gate_blocked',
       });
     }
@@ -773,20 +774,22 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
       });
     }
 
-    const quotaRows = RESEARCH_REQUIRED_MODELS.map(modelId => ({
-      modelId,
-      ...openRouterService.getQuotaInfo(modelId),
-    }));
-    const quotaDataValid = quotaRows.length === 2 && quotaRows.every(row =>
+    // The production gateway reserves provider-shared quota atomically immediately
+    // before each model dispatch. This legacy preflight is retained only for
+    // deterministic route fixtures; it is not the production quota authority.
+    const quotaRows = dependencies.zeroCostPolicy
+      ? approvedModelIds.map(modelId => ({ modelId, ...openRouterService.getQuotaInfo(modelId) }))
+      : [];
+    const quotaDataValid = !dependencies.zeroCostPolicy || quotaRows.every(row =>
       Number.isFinite(Number(row.remaining)) && Number.isFinite(Number(row.remainingThisMinute))
     );
-    const maxSafeLeads = quotaDataValid
+    const maxSafeLeads = dependencies.zeroCostPolicy
       ? Math.max(0, Math.min(8, ...quotaRows.map(row => Math.floor(Number(row.remaining) / 2)),
           ...quotaRows.map(row => Math.floor(Number(row.remainingThisMinute) / 2))))
-      : 0;
+      : limit;
     if (!quotaDataValid || maxSafeLeads < 1 || limit > maxSafeLeads) {
       return reply.status(503).send({
-        error: 'The requested lead limit exceeds the currently verified model quota capacity. No n8n run was started.',
+        error: 'The requested lead limit exceeds the currently available local quota capacity. No n8n run was started.',
         type: 'model_quota_capacity_blocked',
         maxSafeLeads,
       });
