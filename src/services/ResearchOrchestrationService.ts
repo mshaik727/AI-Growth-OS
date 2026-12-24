@@ -107,7 +107,9 @@ export class ResearchOrchestrationService {
     ];
 
     const analysisResponse = await this.gateway.generate({
-      model: 'auto',
+      // Pin the requested model exactly. "auto" would permit a different approved
+      // model to be selected by provider priority, silently changing the analysis model.
+      model: ResearchOrchestrationService.QWEN_MODEL,
       preferredModel: ResearchOrchestrationService.QWEN_MODEL,
       messages,
       maxTokens: 4000,
@@ -202,7 +204,9 @@ INSTRUCTIONS:
 
     try {
       const verificationResponse = await this.gateway.generate({
-        model: 'auto',
+        // Keep independent verification pinned to its exact model. Provider
+        // failover may occur only for this same model, never to an arbitrary model.
+        model: ResearchOrchestrationService.GEMMA_MODEL,
         preferredModel: ResearchOrchestrationService.GEMMA_MODEL,
         messages: verificationMessages,
         maxTokens: 2000,
