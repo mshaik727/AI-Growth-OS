@@ -34,20 +34,20 @@ testRunner('requires quota reservation implementation', async () => {
   await assert.rejects(gateway.generate(request), /quota reservation service is unavailable/);
 });
 
-testRunner('uses provider priority and fails over only on typed availability errors', async () => {
+testRunner('uses FreeLLMAPI → OpenRouter → Google AI Studio priority and fails over only on typed availability errors', async () => {
   const calls: string[] = [];
   const gateway = new AiGateway([
-    adapter('google-ai-studio', async () => { calls.push('google'); throw new AiProviderUnavailableError(); }),
+    adapter('google-ai-studio', async () => { calls.push('google'); return { content: 'unused' }; }),
     adapter('openrouter', async () => { calls.push('openrouter'); return { content: 'ok' }; }),
-    adapter('freellmapi', async () => { calls.push('freellmapi'); return { content: 'unused' }; }),
+    adapter('freellmapi', async () => { calls.push('freellmapi'); throw new AiProviderUnavailableError(); }),
   ], [
-    approval('freellmapi', 'local-model'),
-    approval('openrouter', 'openrouter-model'),
     approval('google-ai-studio', 'gemini-model'),
+    approval('openrouter', 'openrouter-model'),
+    approval('freellmapi', 'local-model'),
   ], quota);
 
   const result = await gateway.generate(request);
-  assert.deepEqual(calls, ['google', 'openrouter']);
+  assert.deepEqual(calls, ['freellmapi', 'openrouter']);
   assert.equal(result.provider, 'openrouter');
   assert.deepEqual(result.attempts.map(item => item.outcome), ['unavailable', 'success']);
 });
