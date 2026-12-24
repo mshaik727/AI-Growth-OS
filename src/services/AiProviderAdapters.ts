@@ -76,7 +76,7 @@ export class FreeLLMAPIAdapter implements AiProviderAdapter {
 
     let response: Response;
     try {
-      response = await fetch(new URL('chat/completions', this.baseUrl), {
+      response = await fetch(new URL(`${this.baseUrl.href.replace(/\\/+$/, '')}/chat/completions`), {
         method: 'POST',
         headers: { Authorization: `Bearer ${this.apiKey}`, 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
@@ -122,7 +122,7 @@ export class FreeLLMAPIAdapter implements AiProviderAdapter {
 export class OpenRouterAiAdapter implements AiProviderAdapter {
   readonly id: AiProviderId = 'openrouter';
   constructor(private readonly service: OpenRouterService) {}
-  isConfigured(): boolean { return true; }
+  isConfigured(): boolean { return this.service.isConfigured(); }
 
   async generate(request: AiGenerationRequest): Promise<AiGenerationResponse> {
     try {
