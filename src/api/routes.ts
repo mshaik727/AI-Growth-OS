@@ -867,6 +867,7 @@ export function registerRoutes(app: FastifyInstance, config: any = {}, dependenc
           provider: item.provider,
           dailyLimit: item.dailyLimit,
           requestsPerMinute: item.requestsPerMinute,
+          enabled: item.enabled,
           approvalEnabled: item.enabled,
           zeroCostVerified: item.zeroCostVerified,
           accountQuotaVerified: item.accountQuotaVerified,
